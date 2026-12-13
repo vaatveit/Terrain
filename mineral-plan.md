@@ -300,7 +300,7 @@ The rules got better inputs. None of the papers removes a gap in the model itsel
 
 ## What the prototype measured
 
-A throwaway script ran the rules on six production worlds (seeds 42, 1, 149, 999, 99, pi),
+A throwaway script, [deposit_rules.py](spikes/minerals/deposit_rules.py), ran the rules on six production worlds (seeds 42, 1, 149, 999, 99, pi),
 using each world's own belt widths. These figures come from before the gap additions, whose results
 are in [the next section](#reducing-the-biggest-gaps).
 
@@ -332,7 +332,8 @@ ground would round to zero. Store these fields in 16 bits, or export the deposit
 ## Reducing the biggest gaps
 
 Eight additions, all computed after the world is built, from fields that saved worlds already
-hold. I tested 1 to 7 on all nine saved worlds, but not yet their effect on the lead, flint, gold
+hold. I tested 1 to 7 on all nine saved worlds with
+[gap_additions.py](spikes/minerals/gap_additions.py), but not yet their effect on the lead, flint, gold
 and iron splits. They change where ore goes, not the terrain.
 
 | # | Addition | Gaps | Basis | Used by |
@@ -666,4 +667,6 @@ The flint, limestone and existing copper, iron and gold rules still rest mostly 
 shares rest on a published table. The other pre-industrial shares are judgements: the sources
 support the direction of each change, not its size. The gap additions rest mostly on abstracts,
 and the old belts and cratons are invented. The
-prototype shows that the rules cover sensible amounts of ground and can be balanced. It does not show that the maps look right: nobody has viewed them, and the prototype was not kept.
+prototype shows that the rules cover sensible amounts of ground and can be balanced. It does not show that the maps look right: nobody has viewed them. The
+prototype is kept in [spikes/minerals](spikes/minerals/common.py), with its results, so the figures
+can be measured again if the terrain, plates or climate change.

@@ -1,0 +1,1460 @@
+{
+ "world_149_v": {
+  "LS mass now/with stretch/with stretch & arc only beside ocean": [
+   18.4,
+   18.7,
+   5.9
+  ],
+  "T": {
+   "coal_new": 69.81,
+   "coal_now": 44.9,
+   "hs": 11.95,
+   "iocg": 8.306,
+   "ls": 18.55,
+   "porphyry": 20.0,
+   "porphyry_old": 27.5,
+   "seafloor": 17.53,
+   "sediment": 1.647,
+   "sediment_today": 1.316,
+   "supergene": 5.694,
+   "tin": 84.53,
+   "tin_present": 53.27,
+   "vein": 95.57,
+   "vein_present": 62.29
+  },
+  "arc score mass beside ocean %": 12,
+  "back-arc stretched band cov>.1 %": 1.4,
+  "boundary cells stretched>.2 %": 24,
+  "closing boundary length counted ocean-side (coll<.5) %": 69,
+  "closing boundary on continental crust: other side <.25/.25-.75/>.75 continental %": [
+   0,
+   2,
+   98
+  ],
+  "closing boundary: km to ocean crust p10/25/50/75/90": [
+   0.5,
+   1.2,
+   2.5,
+   4.6,
+   6.9
+  ],
+  "coal cov>.1/>.3: now": [
+   12.4,
+   5.6
+  ],
+  "coal cov>.1/>.3: rewound": [
+   16.3,
+   10.9
+  ],
+  "continental land in present belt>.3 / old belt>.3 / old & not present / neither %": [
+   19.7,
+   17.3,
+   14.9,
+   65.4
+  ],
+  "corr stretch,slip share on o-c": -0.04,
+  "corr with old ocean-distance proxy": 0.24,
+  "cov>.1 %": {
+   "gold_old": 9.7,
+   "sut_now": 1.0,
+   "sut_old": 2.9,
+   "tin_now": 20.7,
+   "tin_old": 13.5,
+   "vein_old": 14.1
+  },
+  "cratons: pieces>50km2, largest share, old-belt overlap %": [
+   20,
+   0.1,
+   0.0
+  ],
+  "evaporite term>.5: today's dryness / past latitude": [
+   44.7,
+   38.1
+  ],
+  "limestone level m, flooded %, plain": [
+   8.4,
+   19.3
+  ],
+  "limestone level m, flooded %, warm past": [
+   12.2,
+   27.1
+  ],
+  "mass": {
+   "gold_old": 26.31,
+   "sut_now": 3.04,
+   "sut_old": 14.51,
+   "tin_now": 53.27,
+   "tin_old": 36.67,
+   "vein_old": 37.86
+  },
+  "motion rebuilt, max err mm/yr": 0.0,
+  "nitrate %land P<15 ok: all / 15-45 deg": [
+   0.4,
+   0.1
+  ],
+  "noise cratons: same": [
+   28,
+   0.1,
+   16.7
+  ],
+  "ocean-continent closing: upper plate retreats >5 / within 5 / advances >5 mm/yr %": [
+   38,
+   12,
+   50
+  ],
+  "of fill>.5: in present foreland or rift band %": 10,
+  "past |lat| 100 Myr: land share 0-15/15-35/35-60/60-90": [
+   21.2,
+   29.7,
+   34.9,
+   14.2
+  ],
+  "past |lat| 300 Myr: land share 0-15/15-35/35-60/60-90": [
+   25.9,
+   41.2,
+   22.6,
+   10.2
+  ],
+  "peak sut": 1.0,
+  "porphyry mass kept / LS mass kept %": [
+   73,
+   101
+  ],
+  "porphyry now/ocean only .8": [
+   27.5,
+   8.0
+  ],
+  "rewound coal: on ground too dry today / in old forelands / on polar cold ground T<-5 %": [
+   30,
+   23,
+   6
+  ],
+  "rock: cut as fraction of peak": {
+   "alluvium": 0.07,
+   "basement": 0.07,
+   "granite": 0.43,
+   "metamorphic": 0.55,
+   "seafloor": 0.53,
+   "volcanic": 0.24
+  },
+  "rock: limestone / other sediment %": [
+   17.9,
+   35.9
+  ],
+  "rock: solved share of ice-free %": {
+   "alluvium": 15.5,
+   "basement": 11.5,
+   "granite": 7.4,
+   "metamorphic": 4.1,
+   "seafloor": 1.0,
+   "volcanic": 6.7
+  },
+  "sediment fill cov>.1/>.5 %": [
+   18.4,
+   3.7
+  ],
+  "sut mass all": 17.53,
+  "today same bands": [
+   26.8,
+   21.3,
+   31.6,
+   20.2
+  ]
+ },
+ "world_1_v": {
+  "LS mass now/with stretch/with stretch & arc only beside ocean": [
+   24.8,
+   25.0,
+   7.2
+  ],
+  "T": {
+   "coal_new": 75.12,
+   "coal_now": 23.78,
+   "hs": 7.919,
+   "iocg": 7.699,
+   "ls": 21.18,
+   "porphyry": 11.83,
+   "porphyry_old": 17.75,
+   "seafloor": 16.27,
+   "sediment": 2.556,
+   "sediment_today": 2.723,
+   "supergene": 3.905,
+   "tin": 80.43,
+   "tin_present": 49.37,
+   "vein": 87.32,
+   "vein_present": 54.9
+  },
+  "arc score mass beside ocean %": 12,
+  "back-arc stretched band cov>.1 %": 1.2,
+  "boundary cells stretched>.2 %": 27,
+  "closing boundary length counted ocean-side (coll<.5) %": 67,
+  "closing boundary on continental crust: other side <.25/.25-.75/>.75 continental %": [
+   0,
+   2,
+   98
+  ],
+  "closing boundary: km to ocean crust p10/25/50/75/90": [
+   0.5,
+   1.3,
+   2.8,
+   4.9,
+   7.3
+  ],
+  "coal cov>.1/>.3: now": [
+   6.8,
+   2.9
+  ],
+  "coal cov>.1/>.3: rewound": [
+   18.3,
+   11.8
+  ],
+  "continental land in present belt>.3 / old belt>.3 / old & not present / neither %": [
+   21.3,
+   17.3,
+   13.7,
+   65.0
+  ],
+  "corr stretch,slip share on o-c": 0.04,
+  "corr with old ocean-distance proxy": 0.27,
+  "cov>.1 %": {
+   "gold_old": 9.8,
+   "sut_now": 0.9,
+   "sut_old": 2.6,
+   "tin_now": 17.7,
+   "tin_old": 13.7,
+   "vein_old": 13.4
+  },
+  "cratons: pieces>50km2, largest share, old-belt overlap %": [
+   26,
+   0.1,
+   0.0
+  ],
+  "evaporite term>.5: today's dryness / past latitude": [
+   47.3,
+   30.1
+  ],
+  "limestone level m, flooded %, plain": [
+   7.8,
+   19.7
+  ],
+  "limestone level m, flooded %, warm past": [
+   10.9,
+   27.5
+  ],
+  "mass": {
+   "gold_old": 26.22,
+   "sut_now": 3.12,
+   "sut_old": 13.17,
+   "tin_now": 49.37,
+   "tin_old": 35.22,
+   "vein_old": 35.58
+  },
+  "motion rebuilt, max err mm/yr": 0.0,
+  "nitrate %land P<15 ok: all / 15-45 deg": [
+   0.7,
+   0.3
+  ],
+  "noise cratons: same": [
+   29,
+   0.08,
+   18.9
+  ],
+  "ocean-continent closing: upper plate retreats >5 / within 5 / advances >5 mm/yr %": [
+   33,
+   21,
+   45
+  ],
+  "of fill>.5: in present foreland or rift band %": 10,
+  "past |lat| 100 Myr: land share 0-15/15-35/35-60/60-90": [
+   22.6,
+   23.2,
+   28.9,
+   25.3
+  ],
+  "past |lat| 300 Myr: land share 0-15/15-35/35-60/60-90": [
+   26.0,
+   37.2,
+   33.1,
+   3.7
+  ],
+  "peak sut": 1.0,
+  "porphyry mass kept / LS mass kept %": [
+   67,
+   85
+  ],
+  "porphyry now/ocean only .8": [
+   17.7,
+   5.2
+  ],
+  "rewound coal: on ground too dry today / in old forelands / on polar cold ground T<-5 %": [
+   70,
+   20,
+   2
+  ],
+  "rock: cut as fraction of peak": {
+   "alluvium": 0.06,
+   "basement": 0.08,
+   "granite": 0.85,
+   "metamorphic": 0.51,
+   "seafloor": 0.43,
+   "volcanic": 0.21
+  },
+  "rock: limestone / other sediment %": [
+   16.4,
+   37.4
+  ],
+  "rock: solved share of ice-free %": {
+   "alluvium": 15.5,
+   "basement": 11.5,
+   "granite": 7.4,
+   "metamorphic": 4.1,
+   "seafloor": 1.0,
+   "volcanic": 6.7
+  },
+  "sediment fill cov>.1/>.5 %": [
+   19.4,
+   3.8
+  ],
+  "sut mass all": 16.27,
+  "today same bands": [
+   31.3,
+   31.9,
+   27.7,
+   9.1
+  ]
+ },
+ "world_2067063222_v": {
+  "LS mass now/with stretch/with stretch & arc only beside ocean": [
+   13.8,
+   14.3,
+   5.2
+  ],
+  "T": {
+   "coal_new": 72.95,
+   "coal_now": 45.09,
+   "hs": 6.749,
+   "iocg": 6.78,
+   "ls": 17.58,
+   "porphyry": 13.27,
+   "porphyry_old": 15.38,
+   "seafloor": 13.18,
+   "sediment": 4.907,
+   "sediment_today": 3.411,
+   "supergene": 3.498,
+   "tin": 72.1,
+   "tin_present": 39.52,
+   "vein": 72.24,
+   "vein_present": 39.41
+  },
+  "arc score mass beside ocean %": 21,
+  "back-arc stretched band cov>.1 %": 1.9,
+  "boundary cells stretched>.2 %": 37,
+  "closing boundary length counted ocean-side (coll<.5) %": 86,
+  "closing boundary on continental crust: other side <.25/.25-.75/>.75 continental %": [
+   0,
+   3,
+   97
+  ],
+  "closing boundary: km to ocean crust p10/25/50/75/90": [
+   0.3,
+   0.7,
+   1.6,
+   3.1,
+   4.5
+  ],
+  "coal cov>.1/>.3: now": [
+   11.2,
+   6.1
+  ],
+  "coal cov>.1/>.3: rewound": [
+   16.7,
+   11.0
+  ],
+  "continental land in present belt>.3 / old belt>.3 / old & not present / neither %": [
+   19.0,
+   17.8,
+   14.1,
+   66.9
+  ],
+  "corr stretch,slip share on o-c": 0.28,
+  "corr with old ocean-distance proxy": 0.22,
+  "cov>.1 %": {
+   "gold_old": 9.8,
+   "sut_now": 0.3,
+   "sut_old": 2.5,
+   "tin_now": 14.2,
+   "tin_old": 13.9,
+   "vein_old": 13.7
+  },
+  "cratons: pieces>50km2, largest share, old-belt overlap %": [
+   28,
+   0.09,
+   0.0
+  ],
+  "evaporite term>.5: today's dryness / past latitude": [
+   45.2,
+   45.2
+  ],
+  "limestone level m, flooded %, plain": [
+   6.6,
+   18.8
+  ],
+  "limestone level m, flooded %, warm past": [
+   7.8,
+   22.4
+  ],
+  "mass": {
+   "gold_old": 26.12,
+   "sut_now": 0.84,
+   "sut_old": 12.33,
+   "tin_now": 39.52,
+   "tin_old": 35.72,
+   "vein_old": 34.62
+  },
+  "motion rebuilt, max err mm/yr": 0.0,
+  "nitrate %land P<15 ok: all / 15-45 deg": [
+   0.6,
+   0.2
+  ],
+  "noise cratons: same": [
+   30,
+   0.13,
+   17.0
+  ],
+  "ocean-continent closing: upper plate retreats >5 / within 5 / advances >5 mm/yr %": [
+   34,
+   14,
+   52
+  ],
+  "of fill>.5: in present foreland or rift band %": 9,
+  "past |lat| 100 Myr: land share 0-15/15-35/35-60/60-90": [
+   30.7,
+   35.6,
+   26.7,
+   7.1
+  ],
+  "past |lat| 300 Myr: land share 0-15/15-35/35-60/60-90": [
+   25.4,
+   35.8,
+   34.9,
+   3.9
+  ],
+  "peak sut": 1.0,
+  "porphyry mass kept / LS mass kept %": [
+   86,
+   127
+  ],
+  "porphyry now/ocean only .8": [
+   15.4,
+   6.3
+  ],
+  "rewound coal: on ground too dry today / in old forelands / on polar cold ground T<-5 %": [
+   36,
+   32,
+   12
+  ],
+  "rock: cut as fraction of peak": {
+   "alluvium": 0.07,
+   "basement": 0.08,
+   "granite": 0.62,
+   "metamorphic": 0.48,
+   "seafloor": 0.42,
+   "volcanic": 0.24
+  },
+  "rock: limestone / other sediment %": [
+   17.3,
+   36.5
+  ],
+  "rock: solved share of ice-free %": {
+   "alluvium": 15.5,
+   "basement": 11.5,
+   "granite": 7.4,
+   "metamorphic": 4.1,
+   "seafloor": 1.0,
+   "volcanic": 6.7
+  },
+  "sediment fill cov>.1/>.5 %": [
+   19.8,
+   3.4
+  ],
+  "sut mass all": 13.18,
+  "today same bands": [
+   23.4,
+   31.4,
+   29.1,
+   16.2
+  ]
+ },
+ "world_42_v": {
+  "LS mass now/with stretch/with stretch & arc only beside ocean": [
+   15.7,
+   15.9,
+   4.8
+  ],
+  "T": {
+   "coal_new": 73.97,
+   "coal_now": 16.15,
+   "hs": 6.142,
+   "iocg": 5.786,
+   "ls": 13.29,
+   "porphyry": 10.58,
+   "porphyry_old": 15.88,
+   "seafloor": 17.77,
+   "sediment": 1.788,
+   "sediment_today": 1.446,
+   "supergene": 3.074,
+   "tin": 78.37,
+   "tin_present": 40.6,
+   "vein": 79.79,
+   "vein_present": 42.22
+  },
+  "arc score mass beside ocean %": 12,
+  "back-arc stretched band cov>.1 %": 1.1,
+  "boundary cells stretched>.2 %": 23,
+  "closing boundary length counted ocean-side (coll<.5) %": 64,
+  "closing boundary on continental crust: other side <.25/.25-.75/>.75 continental %": [
+   0,
+   2,
+   98
+  ],
+  "closing boundary: km to ocean crust p10/25/50/75/90": [
+   0.6,
+   1.5,
+   3.0,
+   5.3,
+   8.7
+  ],
+  "coal cov>.1/>.3: now": [
+   4.8,
+   1.9
+  ],
+  "coal cov>.1/>.3: rewound": [
+   18.1,
+   11.1
+  ],
+  "continental land in present belt>.3 / old belt>.3 / old & not present / neither %": [
+   15.7,
+   20.5,
+   17.5,
+   66.8
+  ],
+  "corr stretch,slip share on o-c": 0.17,
+  "corr with old ocean-distance proxy": 0.27,
+  "cov>.1 %": {
+   "gold_old": 12.0,
+   "sut_now": 0.8,
+   "sut_old": 3.3,
+   "tin_now": 15.5,
+   "tin_old": 17.0,
+   "vein_old": 17.3
+  },
+  "cratons: pieces>50km2, largest share, old-belt overlap %": [
+   24,
+   0.08,
+   0.0
+  ],
+  "evaporite term>.5: today's dryness / past latitude": [
+   46.7,
+   45.0
+  ],
+  "limestone level m, flooded %, plain": [
+   9.1,
+   19.0
+  ],
+  "limestone level m, flooded %, warm past": [
+   10.3,
+   21.7
+  ],
+  "mass": {
+   "gold_old": 31.53,
+   "sut_now": 2.35,
+   "sut_old": 15.45,
+   "tin_now": 40.6,
+   "tin_old": 44.02,
+   "vein_old": 42.67
+  },
+  "motion rebuilt, max err mm/yr": 0.0,
+  "nitrate %land P<15 ok: all / 15-45 deg": [
+   0.4,
+   0.3
+  ],
+  "noise cratons: same": [
+   32,
+   0.09,
+   19.1
+  ],
+  "ocean-continent closing: upper plate retreats >5 / within 5 / advances >5 mm/yr %": [
+   39,
+   9,
+   51
+  ],
+  "of fill>.5: in present foreland or rift band %": 5,
+  "past |lat| 100 Myr: land share 0-15/15-35/35-60/60-90": [
+   38.3,
+   34.6,
+   20.8,
+   6.2
+  ],
+  "past |lat| 300 Myr: land share 0-15/15-35/35-60/60-90": [
+   41.0,
+   34.9,
+   13.9,
+   10.2
+  ],
+  "peak sut": 1.0,
+  "porphyry mass kept / LS mass kept %": [
+   67,
+   85
+  ],
+  "porphyry now/ocean only .8": [
+   15.9,
+   5.0
+  ],
+  "rewound coal: on ground too dry today / in old forelands / on polar cold ground T<-5 %": [
+   68,
+   32,
+   6
+  ],
+  "rock: cut as fraction of peak": {
+   "alluvium": 0.04,
+   "basement": 0.07,
+   "granite": 0.58,
+   "metamorphic": 0.54,
+   "seafloor": 0.52,
+   "volcanic": 0.19
+  },
+  "rock: limestone / other sediment %": [
+   17.1,
+   36.7
+  ],
+  "rock: solved share of ice-free %": {
+   "alluvium": 15.5,
+   "basement": 11.5,
+   "granite": 7.4,
+   "metamorphic": 4.1,
+   "seafloor": 1.0,
+   "volcanic": 6.7
+  },
+  "sediment fill cov>.1/>.5 %": [
+   18.6,
+   4.5
+  ],
+  "sut mass all": 17.77,
+  "today same bands": [
+   27.4,
+   37.4,
+   25.2,
+   10.0
+  ]
+ },
+ "world_5742340278_v": {
+  "LS mass now/with stretch/with stretch & arc only beside ocean": [
+   15.6,
+   16.2,
+   5.4
+  ],
+  "T": {
+   "coal_new": 65.57,
+   "coal_now": 35.88,
+   "hs": 5.529,
+   "iocg": 5.852,
+   "ls": 16.41,
+   "porphyry": 8.796,
+   "porphyry_old": 13.4,
+   "seafloor": 15.25,
+   "sediment": 3.315,
+   "sediment_today": 2.419,
+   "supergene": 2.926,
+   "tin": 64.81,
+   "tin_present": 36.22,
+   "vein": 69.77,
+   "vein_present": 39.57
+  },
+  "arc score mass beside ocean %": 17,
+  "back-arc stretched band cov>.1 %": 1.9,
+  "boundary cells stretched>.2 %": 24,
+  "closing boundary length counted ocean-side (coll<.5) %": 61,
+  "closing boundary on continental crust: other side <.25/.25-.75/>.75 continental %": [
+   0,
+   2,
+   98
+  ],
+  "closing boundary: km to ocean crust p10/25/50/75/90": [
+   0.4,
+   1.0,
+   2.7,
+   6.1,
+   9.6
+  ],
+  "coal cov>.1/>.3: now": [
+   8.8,
+   5.0
+  ],
+  "coal cov>.1/>.3: rewound": [
+   15.4,
+   9.4
+  ],
+  "continental land in present belt>.3 / old belt>.3 / old & not present / neither %": [
+   13.7,
+   15.2,
+   13.0,
+   73.2
+  ],
+  "corr stretch,slip share on o-c": 0.41,
+  "corr with old ocean-distance proxy": 0.26,
+  "cov>.1 %": {
+   "gold_old": 9.1,
+   "sut_now": 0.8,
+   "sut_old": 2.5,
+   "tin_now": 12.7,
+   "tin_old": 11.6,
+   "vein_old": 12.0
+  },
+  "cratons: pieces>50km2, largest share, old-belt overlap %": [
+   22,
+   0.1,
+   0.0
+  ],
+  "evaporite term>.5: today's dryness / past latitude": [
+   45.3,
+   43.4
+  ],
+  "limestone level m, flooded %, plain": [
+   8.4,
+   18.7
+  ],
+  "limestone level m, flooded %, warm past": [
+   9.1,
+   20.2
+  ],
+  "mass": {
+   "gold_old": 23.54,
+   "sut_now": 2.34,
+   "sut_old": 12.91,
+   "tin_now": 36.22,
+   "tin_old": 31.26,
+   "vein_old": 32.29
+  },
+  "motion rebuilt, max err mm/yr": 0.0,
+  "nitrate %land P<15 ok: all / 15-45 deg": [
+   0.3,
+   0.1
+  ],
+  "noise cratons: same": [
+   30,
+   0.15,
+   16.9
+  ],
+  "ocean-continent closing: upper plate retreats >5 / within 5 / advances >5 mm/yr %": [
+   51,
+   9,
+   39
+  ],
+  "of fill>.5: in present foreland or rift band %": 14,
+  "past |lat| 100 Myr: land share 0-15/15-35/35-60/60-90": [
+   33.9,
+   33.4,
+   27.7,
+   5.0
+  ],
+  "past |lat| 300 Myr: land share 0-15/15-35/35-60/60-90": [
+   37.9,
+   39.8,
+   14.3,
+   8.1
+  ],
+  "peak sut": 1.0,
+  "porphyry mass kept / LS mass kept %": [
+   66,
+   105
+  ],
+  "porphyry now/ocean only .8": [
+   13.4,
+   5.0
+  ],
+  "rewound coal: on ground too dry today / in old forelands / on polar cold ground T<-5 %": [
+   44,
+   27,
+   4
+  ],
+  "rock: cut as fraction of peak": {
+   "alluvium": 0.03,
+   "basement": 0.09,
+   "granite": 0.31,
+   "metamorphic": 0.44,
+   "seafloor": 0.48,
+   "volcanic": 0.15
+  },
+  "rock: limestone / other sediment %": [
+   16.6,
+   37.2
+  ],
+  "rock: solved share of ice-free %": {
+   "alluvium": 15.5,
+   "basement": 11.5,
+   "granite": 7.4,
+   "metamorphic": 4.1,
+   "seafloor": 1.0,
+   "volcanic": 6.7
+  },
+  "sediment fill cov>.1/>.5 %": [
+   18.2,
+   3.2
+  ],
+  "sut mass all": 15.25,
+  "today same bands": [
+   25.4,
+   41.7,
+   29.8,
+   3.0
+  ]
+ },
+ "world_999_v": {
+  "LS mass now/with stretch/with stretch & arc only beside ocean": [
+   18.3,
+   18.6,
+   5.6
+  ],
+  "T": {
+   "coal_new": 59.45,
+   "coal_now": 41.77,
+   "hs": 9.76,
+   "iocg": 7.276,
+   "ls": 18.47,
+   "porphyry": 15.2,
+   "porphyry_old": 20.35,
+   "seafloor": 16.11,
+   "sediment": 4.096,
+   "sediment_today": 2.734,
+   "supergene": 3.984,
+   "tin": 83.2,
+   "tin_present": 46.3,
+   "vein": 87.5,
+   "vein_present": 51.07
+  },
+  "arc score mass beside ocean %": 13,
+  "back-arc stretched band cov>.1 %": 0.8,
+  "boundary cells stretched>.2 %": 24,
+  "closing boundary length counted ocean-side (coll<.5) %": 78,
+  "closing boundary on continental crust: other side <.25/.25-.75/>.75 continental %": [
+   0,
+   2,
+   98
+  ],
+  "closing boundary: km to ocean crust p10/25/50/75/90": [
+   0.4,
+   0.9,
+   1.9,
+   3.7,
+   6.2
+  ],
+  "coal cov>.1/>.3: now": [
+   10.6,
+   5.3
+  ],
+  "coal cov>.1/>.3: rewound": [
+   14.1,
+   8.2
+  ],
+  "continental land in present belt>.3 / old belt>.3 / old & not present / neither %": [
+   20.5,
+   20.6,
+   17.0,
+   62.5
+  ],
+  "corr stretch,slip share on o-c": -0.06,
+  "corr with old ocean-distance proxy": 0.24,
+  "cov>.1 %": {
+   "gold_old": 11.4,
+   "sut_now": 0.5,
+   "sut_old": 2.8,
+   "tin_now": 16.7,
+   "tin_old": 15.9,
+   "vein_old": 15.5
+  },
+  "cratons: pieces>50km2, largest share, old-belt overlap %": [
+   24,
+   0.08,
+   0.0
+  ],
+  "evaporite term>.5: today's dryness / past latitude": [
+   45.6,
+   47.6
+  ],
+  "limestone level m, flooded %, plain": [
+   7.8,
+   19.8
+  ],
+  "limestone level m, flooded %, warm past": [
+   8.4,
+   21.3
+  ],
+  "mass": {
+   "gold_old": 30.15,
+   "sut_now": 1.73,
+   "sut_old": 14.41,
+   "tin_now": 46.3,
+   "tin_old": 42.35,
+   "vein_old": 41.4
+  },
+  "motion rebuilt, max err mm/yr": 0.0,
+  "nitrate %land P<15 ok: all / 15-45 deg": [
+   0.4,
+   0.1
+  ],
+  "noise cratons: same": [
+   33,
+   0.14,
+   23.2
+  ],
+  "ocean-continent closing: upper plate retreats >5 / within 5 / advances >5 mm/yr %": [
+   15,
+   31,
+   54
+  ],
+  "of fill>.5: in present foreland or rift band %": 15,
+  "past |lat| 100 Myr: land share 0-15/15-35/35-60/60-90": [
+   21.5,
+   38.9,
+   31.0,
+   8.6
+  ],
+  "past |lat| 300 Myr: land share 0-15/15-35/35-60/60-90": [
+   19.6,
+   33.5,
+   39.2,
+   7.6
+  ],
+  "peak sut": 1.0,
+  "porphyry mass kept / LS mass kept %": [
+   75,
+   101
+  ],
+  "porphyry now/ocean only .8": [
+   20.3,
+   6.6
+  ],
+  "rewound coal: on ground too dry today / in old forelands / on polar cold ground T<-5 %": [
+   29,
+   42,
+   23
+  ],
+  "rock: cut as fraction of peak": {
+   "alluvium": 0.05,
+   "basement": 0.08,
+   "granite": 0.76,
+   "metamorphic": 0.56,
+   "seafloor": 0.46,
+   "volcanic": 0.25
+  },
+  "rock: limestone / other sediment %": [
+   17.1,
+   36.7
+  ],
+  "rock: solved share of ice-free %": {
+   "alluvium": 15.5,
+   "basement": 11.5,
+   "granite": 7.4,
+   "metamorphic": 4.1,
+   "seafloor": 1.0,
+   "volcanic": 6.7
+  },
+  "sediment fill cov>.1/>.5 %": [
+   18.6,
+   3.6
+  ],
+  "sut mass all": 16.11,
+  "today same bands": [
+   21.6,
+   36.2,
+   30.2,
+   11.9
+  ]
+ },
+ "world_99_v": {
+  "LS mass now/with stretch/with stretch & arc only beside ocean": [
+   13.8,
+   14.1,
+   4.8
+  ],
+  "T": {
+   "coal_new": 69.61,
+   "coal_now": 22.74,
+   "hs": 7.409,
+   "iocg": 6.674,
+   "ls": 15.89,
+   "porphyry": 13.46,
+   "porphyry_old": 16.6,
+   "seafloor": 16.12,
+   "sediment": 2.757,
+   "sediment_today": 2.366,
+   "supergene": 3.941,
+   "tin": 80.68,
+   "tin_present": 40.55,
+   "vein": 81.79,
+   "vein_present": 41.56
+  },
+  "arc score mass beside ocean %": 18,
+  "back-arc stretched band cov>.1 %": 1.4,
+  "boundary cells stretched>.2 %": 31,
+  "closing boundary length counted ocean-side (coll<.5) %": 78,
+  "closing boundary on continental crust: other side <.25/.25-.75/>.75 continental %": [
+   0,
+   3,
+   97
+  ],
+  "closing boundary: km to ocean crust p10/25/50/75/90": [
+   0.4,
+   1.0,
+   2.3,
+   3.7,
+   6.4
+  ],
+  "coal cov>.1/>.3: now": [
+   6.5,
+   2.7
+  ],
+  "coal cov>.1/>.3: rewound": [
+   16.0,
+   10.5
+  ],
+  "continental land in present belt>.3 / old belt>.3 / old & not present / neither %": [
+   15.0,
+   20.6,
+   18.3,
+   66.7
+  ],
+  "corr stretch,slip share on o-c": 0.14,
+  "corr with old ocean-distance proxy": 0.25,
+  "cov>.1 %": {
+   "gold_old": 14.4,
+   "sut_now": 0.4,
+   "sut_old": 2.8,
+   "tin_now": 14.8,
+   "tin_old": 16.6,
+   "vein_old": 16.3
+  },
+  "cratons: pieces>50km2, largest share, old-belt overlap %": [
+   28,
+   0.09,
+   0.0
+  ],
+  "evaporite term>.5: today's dryness / past latitude": [
+   46.9,
+   43.4
+  ],
+  "limestone level m, flooded %, plain": [
+   8.4,
+   18.9
+  ],
+  "limestone level m, flooded %, warm past": [
+   10.3,
+   23.3
+  ],
+  "mass": {
+   "gold_old": 34.46,
+   "sut_now": 1.41,
+   "sut_old": 14.72,
+   "tin_now": 40.55,
+   "tin_old": 44.14,
+   "vein_old": 43.19
+  },
+  "motion rebuilt, max err mm/yr": 0.0,
+  "nitrate %land P<15 ok: all / 15-45 deg": [
+   0.7,
+   0.5
+  ],
+  "noise cratons: same": [
+   29,
+   0.08,
+   15.9
+  ],
+  "ocean-continent closing: upper plate retreats >5 / within 5 / advances >5 mm/yr %": [
+   38,
+   3,
+   59
+  ],
+  "of fill>.5: in present foreland or rift band %": 15,
+  "past |lat| 100 Myr: land share 0-15/15-35/35-60/60-90": [
+   27.9,
+   34.6,
+   18.9,
+   18.6
+  ],
+  "past |lat| 300 Myr: land share 0-15/15-35/35-60/60-90": [
+   19.2,
+   29.9,
+   37.5,
+   13.4
+  ],
+  "peak sut": 1.0,
+  "porphyry mass kept / LS mass kept %": [
+   81,
+   115
+  ],
+  "porphyry now/ocean only .8": [
+   16.6,
+   5.9
+  ],
+  "rewound coal: on ground too dry today / in old forelands / on polar cold ground T<-5 %": [
+   58,
+   37,
+   6
+  ],
+  "rock: cut as fraction of peak": {
+   "alluvium": 0.05,
+   "basement": 0.08,
+   "granite": 0.47,
+   "metamorphic": 0.54,
+   "seafloor": 0.5,
+   "volcanic": 0.22
+  },
+  "rock: limestone / other sediment %": [
+   15.8,
+   38.0
+  ],
+  "rock: solved share of ice-free %": {
+   "alluvium": 15.5,
+   "basement": 11.5,
+   "granite": 7.4,
+   "metamorphic": 4.1,
+   "seafloor": 1.0,
+   "volcanic": 6.7
+  },
+  "sediment fill cov>.1/>.5 %": [
+   18.8,
+   3.2
+  ],
+  "sut mass all": 16.12,
+  "today same bands": [
+   30.4,
+   30.7,
+   31.5,
+   7.4
+  ]
+ },
+ "world_deadbeef_v": {
+  "LS mass now/with stretch/with stretch & arc only beside ocean": [
+   13.2,
+   13.5,
+   4.4
+  ],
+  "T": {
+   "coal_new": 52.74,
+   "coal_now": 32.13,
+   "hs": 8.59,
+   "iocg": 6.797,
+   "ls": 15.1,
+   "porphyry": 13.28,
+   "porphyry_old": 17.3,
+   "seafloor": 10.2,
+   "sediment": 2.84,
+   "sediment_today": 2.488,
+   "supergene": 2.719,
+   "tin": 63.31,
+   "tin_present": 41.82,
+   "vein": 65.23,
+   "vein_present": 42.97
+  },
+  "arc score mass beside ocean %": 13,
+  "back-arc stretched band cov>.1 %": 1.2,
+  "boundary cells stretched>.2 %": 26,
+  "closing boundary length counted ocean-side (coll<.5) %": 72,
+  "closing boundary on continental crust: other side <.25/.25-.75/>.75 continental %": [
+   0,
+   3,
+   97
+  ],
+  "closing boundary: km to ocean crust p10/25/50/75/90": [
+   0.4,
+   1.0,
+   2.4,
+   4.3,
+   5.9
+  ],
+  "coal cov>.1/>.3: now": [
+   8.5,
+   4.2
+  ],
+  "coal cov>.1/>.3: rewound": [
+   13.6,
+   7.8
+  ],
+  "continental land in present belt>.3 / old belt>.3 / old & not present / neither %": [
+   17.5,
+   12.2,
+   9.2,
+   73.3
+  ],
+  "corr stretch,slip share on o-c": 0.38,
+  "corr with old ocean-distance proxy": 0.28,
+  "cov>.1 %": {
+   "gold_old": 6.1,
+   "sut_now": 0.5,
+   "sut_old": 1.8,
+   "tin_now": 15.0,
+   "tin_old": 8.9,
+   "vein_old": 9.0
+  },
+  "cratons: pieces>50km2, largest share, old-belt overlap %": [
+   26,
+   0.1,
+   0.0
+  ],
+  "evaporite term>.5: today's dryness / past latitude": [
+   45.9,
+   43.1
+  ],
+  "limestone level m, flooded %, plain": [
+   9.1,
+   19.4
+  ],
+  "limestone level m, flooded %, warm past": [
+   10.9,
+   23.2
+  ],
+  "mass": {
+   "gold_old": 17.46,
+   "sut_now": 1.44,
+   "sut_old": 8.77,
+   "tin_now": 41.82,
+   "tin_old": 24.45,
+   "vein_old": 24.29
+  },
+  "motion rebuilt, max err mm/yr": 0.0,
+  "nitrate %land P<15 ok: all / 15-45 deg": [
+   0.4,
+   0.1
+  ],
+  "noise cratons: same": [
+   33,
+   0.1,
+   11.9
+  ],
+  "ocean-continent closing: upper plate retreats >5 / within 5 / advances >5 mm/yr %": [
+   34,
+   17,
+   49
+  ],
+  "of fill>.5: in present foreland or rift band %": 11,
+  "past |lat| 100 Myr: land share 0-15/15-35/35-60/60-90": [
+   26.0,
+   34.3,
+   27.7,
+   12.0
+  ],
+  "past |lat| 300 Myr: land share 0-15/15-35/35-60/60-90": [
+   26.2,
+   40.0,
+   29.0,
+   4.8
+  ],
+  "peak sut": 1.0,
+  "porphyry mass kept / LS mass kept %": [
+   77,
+   114
+  ],
+  "porphyry now/ocean only .8": [
+   17.3,
+   5.9
+  ],
+  "rewound coal: on ground too dry today / in old forelands / on polar cold ground T<-5 %": [
+   46,
+   26,
+   6
+  ],
+  "rock: cut as fraction of peak": {
+   "alluvium": 0.03,
+   "basement": 0.08,
+   "granite": 0.51,
+   "metamorphic": 0.44,
+   "seafloor": 0.3,
+   "volcanic": 0.22
+  },
+  "rock: limestone / other sediment %": [
+   17.7,
+   36.1
+  ],
+  "rock: solved share of ice-free %": {
+   "alluvium": 15.5,
+   "basement": 11.5,
+   "granite": 7.4,
+   "metamorphic": 4.1,
+   "seafloor": 1.0,
+   "volcanic": 6.7
+  },
+  "sediment fill cov>.1/>.5 %": [
+   17.4,
+   3.4
+  ],
+  "sut mass all": 10.2,
+  "today same bands": [
+   23.6,
+   38.3,
+   22.3,
+   15.8
+  ]
+ },
+ "world_pi_v": {
+  "LS mass now/with stretch/with stretch & arc only beside ocean": [
+   15.6,
+   16.1,
+   5.5
+  ],
+  "T": {
+   "coal_new": 67.86,
+   "coal_now": 47.45,
+   "hs": 8.405,
+   "iocg": 7.502,
+   "ls": 16.51,
+   "porphyry": 16.48,
+   "porphyry_old": 22.26,
+   "seafloor": 13.21,
+   "sediment": 1.65,
+   "sediment_today": 1.805,
+   "supergene": 4.241,
+   "tin": 77.77,
+   "tin_present": 48.87,
+   "vein": 81.21,
+   "vein_present": 51.38
+  },
+  "arc score mass beside ocean %": 15,
+  "back-arc stretched band cov>.1 %": 1.6,
+  "boundary cells stretched>.2 %": 22,
+  "closing boundary length counted ocean-side (coll<.5) %": 70,
+  "closing boundary on continental crust: other side <.25/.25-.75/>.75 continental %": [
+   0,
+   3,
+   97
+  ],
+  "closing boundary: km to ocean crust p10/25/50/75/90": [
+   0.3,
+   0.9,
+   2.2,
+   4.6,
+   7.1
+  ],
+  "coal cov>.1/>.3: now": [
+   12.3,
+   6.3
+  ],
+  "coal cov>.1/>.3: rewound": [
+   16.9,
+   10.4
+  ],
+  "continental land in present belt>.3 / old belt>.3 / old & not present / neither %": [
+   19.8,
+   14.1,
+   12.7,
+   67.5
+  ],
+  "corr stretch,slip share on o-c": 0.47,
+  "corr with old ocean-distance proxy": 0.25,
+  "cov>.1 %": {
+   "gold_old": 8.3,
+   "sut_now": 0.6,
+   "sut_old": 2.4,
+   "tin_now": 17.6,
+   "tin_old": 12.7,
+   "vein_old": 13.0
+  },
+  "cratons: pieces>50km2, largest share, old-belt overlap %": [
+   25,
+   0.07,
+   0.0
+  ],
+  "evaporite term>.5: today's dryness / past latitude": [
+   45.4,
+   36.5
+  ],
+  "limestone level m, flooded %, plain": [
+   7.8,
+   18.5
+  ],
+  "limestone level m, flooded %, warm past": [
+   11.6,
+   27.1
+  ],
+  "mass": {
+   "gold_old": 22.45,
+   "sut_now": 2.01,
+   "sut_old": 11.2,
+   "tin_now": 48.87,
+   "tin_old": 31.64,
+   "vein_old": 31.23
+  },
+  "motion rebuilt, max err mm/yr": 0.0,
+  "nitrate %land P<15 ok: all / 15-45 deg": [
+   0.4,
+   0.1
+  ],
+  "noise cratons: same": [
+   31,
+   0.22,
+   11.9
+  ],
+  "ocean-continent closing: upper plate retreats >5 / within 5 / advances >5 mm/yr %": [
+   47,
+   5,
+   48
+  ],
+  "of fill>.5: in present foreland or rift band %": 8,
+  "past |lat| 100 Myr: land share 0-15/15-35/35-60/60-90": [
+   14.7,
+   30.3,
+   41.3,
+   13.8
+  ],
+  "past |lat| 300 Myr: land share 0-15/15-35/35-60/60-90": [
+   27.8,
+   37.7,
+   26.4,
+   8.2
+  ],
+  "peak sut": 1.0,
+  "porphyry mass kept / LS mass kept %": [
+   74,
+   106
+  ],
+  "porphyry now/ocean only .8": [
+   22.3,
+   7.4
+  ],
+  "rewound coal: on ground too dry today / in old forelands / on polar cold ground T<-5 %": [
+   31,
+   29,
+   14
+  ],
+  "rock: cut as fraction of peak": {
+   "alluvium": 0.06,
+   "basement": 0.08,
+   "granite": 0.55,
+   "metamorphic": 0.48,
+   "seafloor": 0.45,
+   "volcanic": 0.24
+  },
+  "rock: limestone / other sediment %": [
+   17.3,
+   36.5
+  ],
+  "rock: solved share of ice-free %": {
+   "alluvium": 15.5,
+   "basement": 11.5,
+   "granite": 7.4,
+   "metamorphic": 4.1,
+   "seafloor": 1.0,
+   "volcanic": 6.7
+  },
+  "sediment fill cov>.1/>.5 %": [
+   18.4,
+   3.7
+  ],
+  "sut mass all": 13.21,
+  "today same bands": [
+   26.2,
+   27.7,
+   26.9,
+   19.2
+  ]
+ }
+}
