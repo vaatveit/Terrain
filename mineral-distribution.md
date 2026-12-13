@@ -487,6 +487,9 @@ it did not move; `boundary_types` says why it was left.
 lead-zinc, phosphate, ironstone, tin-tungsten, lithium and beach sands. The research on them
 stays above; none is scheduled. `Climate.wind` no longer needs exporting.
 
+[mineral-plan.md](mineral-plan.md) proposes reopening this decision for coal, lead and tin, and
+adding silver, mercury, flint and nitrates. It is not approved or built.
+
 **Leave alone:** turning on deposition (`G > 0`) and simulating plate history. Both are L,
 both would disturb calibrated stages, and neither buys much mineral realism that the proxies
 above do not.
