@@ -557,17 +557,17 @@ def test_closed_basins_survive_erosion():
     kept = stage2.evolve(g, crust.elevation, crust.uplift, is_ocean, n_steps=120)
     with_exemption = _depression_area(g, kept.elevation, is_ocean)
 
-    real_diffuse, real_solve = stage2.hillslope_diffusion, stage2.solve_stream_power
+    real_diffuse, real_solve = stage2.diffuse, stage2.solve_stream_power
     try:
-        stage2.hillslope_diffusion = (
-            lambda z, nb, e, a, ar, D, dt, fx, il, dz:
-            real_diffuse(z, nb, e, a, ar, D, dt, fx, np.zeros_like(il), dz))
+        stage2.diffuse = (
+            lambda z, nb, e, a, ar, D, dt, ns, fx, il, tmp:
+            real_diffuse(z, nb, e, a, ar, D, dt, ns, fx, np.zeros_like(il), tmp))
         stage2.solve_stream_power = (
             lambda z, o, r, s, ac, u, dt, K, m, n, fx, il, fl, ni, out:
             real_solve(z, o, r, s, ac, u, dt, K, m, n, fx, np.zeros_like(il), fl, ni, out))
         erased = stage2.evolve(g, crust.elevation, crust.uplift, is_ocean, n_steps=120)
     finally:
-        stage2.hillslope_diffusion, stage2.solve_stream_power = real_diffuse, real_solve
+        stage2.diffuse, stage2.solve_stream_power = real_diffuse, real_solve
     without = _depression_area(g, erased.elevation, is_ocean)
 
     assert with_exemption > 10.0 * max(without, 1e-6), (
