@@ -889,7 +889,7 @@ function renderLegend() {
   const e = shared.uElevRange.value;
   const classed = {
     koppen: ['Köppen-Geiger (land classes on either globe)', 'koppen', 'koppenPresent'],
-    biome: ['Whittaker biome', 'biomes', 'biomesPresent'],
+    biome: ['Biome', 'biomes', 'biomesPresent'],
     rock: ['rock at the surface', 'rocks', 'rockPresent'],
   }[key];
   if (classed) {

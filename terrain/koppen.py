@@ -6,10 +6,11 @@ same annual totals are the same biome to it -- they are not the same place at al
 asks when the rain falls and how cold the winter gets, which is why the survey named it the
 rigorous alternative, and which is why it had to wait for Stage 3 to grow a seasonal cycle.
 
-IT DOES NOT REPLACE WHITTAKER, deliberately. `field_biome` stays the renderer's colour
-source and the classification the tuning history is written against -- every biome share in
-terrain-algorithms.md is a Whittaker share, and switching would silently invalidate the lot.
-The two are exported side by side and disagree in informative places.
+IT DOES NOT REPLACE `field_biome`, deliberately. That one says what grows, from how many
+months are dry and how many are warm, and stays the renderer's colour source; this one says
+what the climate is, by Koppen's published rules. The two are exported side by side and
+disagree in informative places. Biome shares in terrain-algorithms.md from before December
+2026 are Whittaker's, on annual means, and compare with neither.
 
 TWELVE MONTHS FROM FOUR SAMPLES. Koppen's rules read the coldest month, the warmest month,
 the driest month and the summer/winter rainfall split, and Stage 3 solves four points in the

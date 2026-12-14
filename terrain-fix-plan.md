@@ -745,10 +745,10 @@ All limits are *judgement*.
 
 ### Task 31: Documentation
 
-- [ ] **Step 1:** Update README: options, output field table (every field added above, and the removed monthly rows), parameter tables, "Known limitations". Replace measured figures with Task 30's.
-- [ ] **Step 2:** Update terrain-algorithms.md: each stage section touched, the uplift table, the Köppen and biome shares.
-- [ ] **Step 3:** Update mineral-plan.md: mark Step 0 done and the items in the table near the top as replaced; its measured figures come from the old worlds and need re-running before it is built.
-- [ ] **Step 4:** Mark every row in terrain-review.md Fixed with its commit. Whole suite. Commit.
+- [x] **Step 1:** Update README: options, output field table (every field added above, and the removed monthly rows), parameter tables, "Known limitations". Replace measured figures with Task 30's.
+- [x] **Step 2:** Update terrain-algorithms.md: each stage section touched, the uplift table, the Köppen and biome shares.
+- [x] **Step 3:** Update mineral-plan.md: mark Step 0 done and the items in the table near the top as replaced; its measured figures come from the old worlds and need re-running before it is built.
+- [x] **Step 4:** Mark every row in terrain-review.md Fixed with its commit. Whole suite. Commit.
 
 ---
 

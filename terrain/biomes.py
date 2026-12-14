@@ -1,14 +1,15 @@
 """Stage 7: biome classification from temperature and precipitation.
 
-The Whittaker diagram: mean annual temperature against annual precipitation, partitioned
-into biomes. It is the simple approach. `koppen.py` holds the other one, Koppen-Geiger,
-which reads the twelve months interpolated from Stage 3's four solved seasons.
+Given the four solved seasons, `classify` counts the dry and the warm months and reads the
+biome off a table (`from_months`). Without them it falls back on the Whittaker diagram, mean
+annual temperature against annual precipitation. `koppen.py` holds Koppen-Geiger, which names
+the climate rather than what grows in it.
 
 This stage is nearly free, because Stage 3 already computed both axes. That is the whole
 reason it is worth doing before the remaining erosion stages: it turns the climate fields
 from numbers into something you can look at and immediately judge.
 
-Two things the classification needs beyond raw Whittaker:
+Two things the classification needs beyond the climate:
 
   * Permanent ice, which the diagram has no cell for. It comes from `glacial.ice_cover`,
     the balance of snowfall against melt that Stage 5 erodes with.
