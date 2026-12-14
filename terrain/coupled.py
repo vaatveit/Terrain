@@ -168,7 +168,8 @@ def routed_discharge(grid, z, weight, is_ocean):
 
 def run(grid, z0, uplift_m_per_myr, is_ocean, lem: stage2.LemParams = None,
         clim: climate_mod.ClimateParams = None, passes=3, steps_per_pass=200,
-        discharge_floor=DISCHARGE_FLOOR, verbose=False, seasonal=True) -> CoupledResult:
+        discharge_floor=DISCHARGE_FLOOR, verbose=False, seasonal=True,
+        erodibility=None) -> CoupledResult:
     """Alternate erosion and climate until the pair stops moving.
 
     The loop now runs in both directions. Climate drives erosion through discharge, as it
@@ -213,7 +214,7 @@ def run(grid, z0, uplift_m_per_myr, is_ocean, lem: stage2.LemParams = None,
         before = z.copy()
         res = stage2.evolve(grid, z, uplift_m_per_myr, is_ocean, lem,
                             n_steps=steps_per_pass, discharge_weight=weight,
-                            sediment_m=sediment)
+                            sediment_m=sediment, erodibility=erodibility)
         z, sediment = res.elevation, res.sediment_m
         discharge = routed_discharge(grid, z, weight, is_ocean)
 

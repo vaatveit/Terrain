@@ -189,12 +189,14 @@ class LemParams:
 
 @njit(cache=True)
 def solve_stream_power(z, order, rec, step_km, acc_km2, uplift_m, dt_yr,
-                       K, m, n, is_fixed, in_lake, filled, newton_iters, out):
+                       K, m, n, erodibility, is_fixed, in_lake, filled, newton_iters, out):
     """Implicit stream power, one pass in topological order.
 
     For n == 1 the discretisation is linear and solves exactly:
 
-        z_i = (z_i + U*dt + F*z_r) / (1 + F),   F = K * A^m * dt / L
+        z_i = (z_i + U*dt + F*z_r) / (1 + F),   F = K * k_i * A^m * dt / L
+
+    with k_i the cell's `erodibility`, 1 for the rock K was calibrated on.
 
     For n != 1 the same equation is nonlinear in z_i and needs a Newton iteration per node.
     That is the cost of choosing n != 1, and it is why n should be decided before the
@@ -237,7 +239,7 @@ def solve_stream_power(z, order, rec, step_km, acc_km2, uplift_m, dt_yr,
             out[i] = zi
             continue
 
-        f = K * (acc_km2[i] * SEC_PER_KM2) ** m * dt_yr / length_m
+        f = K * erodibility[i] * (acc_km2[i] * SEC_PER_KM2) ** m * dt_yr / length_m
 
         if n == 1.0:
             val = (zi + f * zr) / (1.0 + f)
@@ -543,7 +545,8 @@ def uplift_field(grid, land_mask, seed=0, u_max_m_per_myr=100.0, craton_floor=0.
 
 def evolve(grid, z0, uplift_m_per_myr, is_ocean, params: LemParams = None,
            n_steps=400, verbose=False, report_every=50,
-           base_level_m=0.0, discharge_weight=None, sediment_m=None) -> EvolveResult:
+           base_level_m=0.0, discharge_weight=None, sediment_m=None,
+           erodibility=None) -> EvolveResult:
     """Run the landscape evolution model to near steady state.
 
     `base_level_m` is the elevation ocean cells present to the land draining into them, and
@@ -561,6 +564,7 @@ def evolve(grid, z0, uplift_m_per_myr, is_ocean, params: LemParams = None,
     erodibility as K*P^m, but it needs no change to the solver at all.
 
     `sediment_m` is the sediment already standing, from an earlier call's result.
+    `erodibility` multiplies K cell by cell: `lithology.erodibility`.
     """
     p = params or LemParams()
     n_cells = grid.cell_count
@@ -603,6 +607,8 @@ def evolve(grid, z0, uplift_m_per_myr, is_ocean, params: LemParams = None,
               f"({dt_sub / 1e3:.1f} kyr per sub-step)", flush=True)
     out = np.empty(n_cells, dtype=np.float64)
     dz = np.empty(n_cells, dtype=np.float64)
+    rock = (np.ones(n_cells) if erodibility is None
+            else np.ascontiguousarray(erodibility, dtype=np.float64))
     depositing = p.G > 0.0
     sediment = (np.zeros(n_cells) if sediment_m is None
                 else np.asarray(sediment_m, dtype=np.float64).copy())
@@ -633,8 +639,8 @@ def evolve(grid, z0, uplift_m_per_myr, is_ocean, params: LemParams = None,
                 laid = np.where(in_lake, 0.0, deposit)      # a lake bed is not graded
                 source = uplift_m_per_yr + laid / dt_yr
             solve_stream_power(z, fr.order, fr.rec, fr.step, fr.acc, source,
-                               dt_yr, p.K, p.m, p.n, is_fixed, in_lake, fr.filled,
-                               p.newton_iters, out)
+                               dt_yr, p.K, p.m, p.n, rock, is_fixed, in_lake,
+                               fr.filled, p.newton_iters, out)
             if depositing:
                 erosion = np.maximum(z + source * dt_yr - out, 0.0)
                 erosion[is_fixed] = 0.0

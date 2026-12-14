@@ -49,7 +49,7 @@ these features:
 
 - **Linked views.** Both globes share one camera until you untick *link views*.
 - **Colour modes.** Elevation, Köppen, biome, temperature, precipitation, discharge, uplift,
-  plates and landmasses (the ten largest, each in its own colour).
+  plates, landmasses (the ten largest, each in its own colour) and rock.
 - **Shared colour scale.** Each mode's range is the union of the two worlds', so a colour
   means the same value on both globes.
 - **Stats strip.** Above each globe: land fraction, landmasses holding at least 5% of land,
@@ -65,7 +65,7 @@ these features:
   - Precipitation and discharge use log₂(A / B).
   - The scale saturates at the 98th percentile of the difference, so a few extreme cells
     don't wash out the rest.
-  - Köppen, biome and plates mark the cells whose class differs.
+  - Köppen, biome, plates and rock mark the cells whose class differs.
   - Landmasses shows the coastline change: land in A only (orange), B only (blue) or both.
   - Difference mode needs both worlds on the same grid (same `n`), where a cell id is the
     same place. It is most useful for one seed run with different settings, such as
@@ -228,6 +228,8 @@ grid, fields, meta = load_native("data/world01/world.npz")
 | `field_fossil_belt_dist_km` | float32 | km | distance to the nearest mountain belt of an older set of plates, worn flat; `1e30` beyond the uplift reach. See `terrain/fossil.py` |
 | `field_fossil_subduction` | float32 | 0–1 | how far that old belt subducted rather than collided |
 | `field_craton` | uint8 | — | 1 on old quiet continent: the 30% of continental crust farthest from any closing or opening boundary, present or fossil |
+| `field_rock` | uint8 | code | rock at the surface: `0` sea, `1` shield, `2` metamorphic, `3` granite, `4` volcanic, `5` carbonate, `6` clastic sediment, `7` basin fill, `8` ophiolite. Rivers cut each at its own rate. See `terrain/lithology.py` |
+| `field_paleolatitude_100myr_deg` | float32 | ° | latitude the cell's plate carried it through 100 Myr ago |
 | `field_boundary_dist_km` | float32 | km | great-circle distance to the nearest boundary cell. Beyond the uplift reach (0.35 R) it is a sentinel of 10× the reach, not a distance |
 | `field_nearest_boundary` | int32 | — | **cell id** of that nearest boundary cell; −1 beyond the reach. Index the three boundary fields with it to carry them inland |
 | `field_crust_thickness` | float32 | km | Stage 1 crust, after tectonic thickening and thinning |

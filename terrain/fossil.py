@@ -37,6 +37,7 @@ class FossilEpoch:
     overriding: np.ndarray      # (N,) bool, likewise
     rift_dist_km: np.ndarray    # (N,) f32 to the nearest old divergent boundary on continental crust
     craton: np.ndarray          # (N,) bool
+    quiet_km: np.ndarray        # (N,) f32 to the nearest closing or opening boundary of either epoch
 
 
 def fossil_epoch(grid, is_continental, present: plates.Plates,
@@ -65,15 +66,15 @@ def fossil_epoch(grid, is_continental, present: plates.Plates,
     reached = belt >= 0
     subduction = np.where(reached, conv.subduction[np.maximum(belt, 0)], 0.0)
 
+    moving = (plates.CONVERGENT, plates.DIVERGENT)
+    # Uncapped: the plates' own distance stops at the uplift reach, and the ground past it
+    # is exactly the ground to be ranked here.
+    quiet, _ = distance(np.isin(present.boundary_type, moving)
+                        | np.isin(old.boundary_type, moving), np.inf)
     craton = np.zeros(n, dtype=bool)
     if cont.any():
-        moving = (plates.CONVERGENT, plates.DIVERGENT)
-        # Uncapped: the plates' own distance stops at the uplift reach, and the ground past
-        # it is exactly the ground to be ranked here.
-        quiet, _ = distance(np.isin(present.boundary_type, moving)
-                            | np.isin(old.boundary_type, moving), np.inf)
         craton = cont & (quiet > area_quantile(quiet[cont], grid.area[cont],
                                                1.0 - craton_fraction))
     return FossilEpoch(belt_dist_km=belt_dist, subduction=subduction.astype(np.float32),
                        overriding=conv.overriding & reached, rift_dist_km=rift_dist,
-                       craton=craton)
+                       craton=craton, quiet_km=quiet)

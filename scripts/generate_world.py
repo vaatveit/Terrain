@@ -19,8 +19,8 @@ import numpy as np
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from terrain import (  # noqa: E402
-    biomes, climate, coupled, export, flow, glacial, hydrology, koppen, metrics, minerals,
-    plates, stage1, stage2,
+    biomes, climate, coupled, export, flow, glacial, hydrology, koppen, lithology, metrics,
+    minerals, plates, stage1, stage2,
 )
 from terrain.grid import Grid, build_goldberg, radius_for_cell_km  # noqa: E402
 
@@ -229,10 +229,17 @@ def main():
           f"{grid.area[land & (crust.uplift > 20.0)].sum() / grid.area[land].sum():.1%} "
           f"of land uplifting > 20 m/Myr")
 
+    rock = lithology.build(grid, crust, crust.fossil, seed=args.seed,
+                           plate_params=plate_params)
+    print("[1b] rocks: " + ", ".join(
+        f"{lithology.NAMES[k]} {grid.area[rock == k].sum() / grid.area[land].sum():.0%}"
+        for k in sorted(lithology.NAMES) if k != lithology.WATER))
+
     print(f"[2-4] landscape evolution, {args.passes} passes coupled with climate")
     per_pass = max(1, args.steps // args.passes)
     cres = coupled.run(grid, crust.elevation, crust.uplift, is_ocean,
                        passes=args.passes, steps_per_pass=per_pass, clim=clim_params,
+                       erodibility=lithology.erodibility(rock, grid.area, land),
                        verbose=True)
     z, clim = cres.elevation, cres.climate
     print(f"    {cres.seconds:.0f} s, peaks {z[land].max():,.0f} m")
@@ -405,6 +412,7 @@ def main():
         "lem": stage2.LemParams().__dict__, "climate": clim_params.__dict__,
         "glacial": None if args.no_glacial else glacial.GlacialParams().__dict__,
         "hydrology": hydrology.HydrologyParams().__dict__,
+        "lithology": lithology.LithologyParams().__dict__,
         "minerals": minerals.MineralParams().__dict__,
         "minerals_invented": (
             "field_resource_iron rests on iron-formation provinces drawn from noise inside "
@@ -437,6 +445,9 @@ def main():
         overriding_plate=crust.convergence.overriding, foreland=crust.foreland,
         fossil_belt_dist_km=crust.fossil.belt_dist_km,
         fossil_subduction=crust.fossil.subduction, craton=crust.fossil.craton,
+        rock=np.where(land, rock, lithology.WATER).astype(np.uint8),
+        paleolatitude_100myr_deg=plates.paleolatitude(
+            grid.xyz, crust.plates, 100.0).astype(np.float32),
         crust_thickness=crust.crust_thickness, uplift=crust.uplift,
         is_continental=crust.is_continental,
         resource_copper=ore["copper"], resource_iron=ore["iron"],

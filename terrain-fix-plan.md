@@ -583,7 +583,7 @@ Classes are assigned in that order, each cut with `area_quantile` on land not ye
 
 Limits to write into the docstring: it is a surface map with no layers, so no cuestas from dipping beds; erosion does not uncover deeper rock.
 
-- [ ] **Step 1: Failing tests**
+- [x] **Step 1: Failing tests**
 
 ```python
 def test_no_class_exceeds_its_share(world_crust):
@@ -605,7 +605,7 @@ def test_a_world_with_no_arcs_still_builds():  # no convergent boundary: those s
     assert set(np.unique(build_quiet_world())) <= set(range(9))
 ```
 
-- [ ] **Step 2:** Implement; export `rock` (u8) and `paleolatitude_100myr_deg` (f32). Add a rock colour mode to `view_worlds.py` and `viewer/app.js`, following the Köppen palette path. Run the new tests with `tests/test_stage2.py tests/test_coupled.py`; commit.
+- [x] **Step 2:** Implement; export `rock` (u8) and `paleolatitude_100myr_deg` (f32). Add a rock colour mode to `view_worlds.py` and `viewer/app.js`, following the Köppen palette path. Run the new tests with `tests/test_stage2.py tests/test_coupled.py`; commit.
 
 ### Task 21: Turn deposition on (G5)
 

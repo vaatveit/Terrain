@@ -563,8 +563,9 @@ def test_closed_basins_survive_erosion():
             lambda z, nb, e, a, ar, D, dt, ns, fx, il, tmp:
             real_diffuse(z, nb, e, a, ar, D, dt, ns, fx, np.zeros_like(il), tmp))
         stage2.solve_stream_power = (
-            lambda z, o, r, s, ac, u, dt, K, m, n, fx, il, fl, ni, out:
-            real_solve(z, o, r, s, ac, u, dt, K, m, n, fx, np.zeros_like(il), fl, ni, out))
+            lambda z, o, r, s, ac, u, dt, K, m, n, k, fx, il, fl, ni, out:
+            real_solve(z, o, r, s, ac, u, dt, K, m, n, k, fx, np.zeros_like(il), fl, ni,
+                                                  out))
         erased = stage2.evolve(g, crust.elevation, crust.uplift, is_ocean, n_steps=120)
     finally:
         stage2.diffuse, stage2.solve_stream_power = real_diffuse, real_solve
@@ -595,7 +596,7 @@ def test_a_river_entering_a_lake_grades_to_the_water_not_the_bed():
     in_lake = np.array([False, False, True, False])
     out = np.empty(4)
     stage2.solve_stream_power(z, order, rec, step, acc, np.zeros(4), 5.0e5, 1.2e-6, 0.45,
-                              1.0, is_fixed, in_lake, filled, 8, out)
+                              1.0, np.ones(4), is_fixed, in_lake, filled, 8, out)
     assert out[2] == 10.0, "the lake bed itself is not incised"
     assert 50.0 < out[3] < 60.0, (
         f"inflow cell went to {out[3]:.1f} m against a lake surface at 50 m")

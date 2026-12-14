@@ -606,6 +606,23 @@ def build_plates(grid, params: PlateParams = None, seed=0) -> Plates:
                   radius_km=float(grid.radius_km))
 
 
+def paleolatitude(xyz, plates: Plates, age_myr):
+    """(N,) latitude in degrees where each cell stood `age_myr` ago, carried by its plate.
+
+    Run back at today's speeds about today's pole. Speeds are Earth's, in mm/yr, so on this
+    smaller sphere the angle has to be the one Earth's radius gives: the world's latitudes
+    stand for Earth's, not its kilometres.
+    """
+    axis = plates.euler_axis[plates.plate_id]
+    angle = -plates.euler_rate[plates.plate_id] * age_myr * plates.radius_km / 6371.0
+    x = np.asarray(xyz, dtype=np.float64)
+    c, s = np.cos(angle), np.sin(angle)
+    along = np.einsum("ij,ij->i", axis, x)
+    cross_z = axis[:, 0] * x[:, 1] - axis[:, 1] * x[:, 0]
+    z = x[:, 2] * c + cross_z * s + axis[:, 2] * along * (1.0 - c)      # Rodrigues, z only
+    return np.degrees(np.arcsin(np.clip(z, -1.0, 1.0)))
+
+
 # --------------------------------------------------------------------------------------
 # 4. Uplift
 # --------------------------------------------------------------------------------------
