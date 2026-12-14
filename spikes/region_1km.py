@@ -13,12 +13,17 @@ moved to each small cell's own height. Nothing feeds back to the 10 km world. Ic
 The first run generates the 10 km world and keeps it in data/. That takes about half an hour
 at n=785; after it, a small landmass takes about a minute.
 
-`K` depends on cell size: at the 10 km world's 3.7e-6, 1 km cells raise the pilot landmass
-from 366 m to 560 m on average, and 5.5e-6 brings it back.
+The slope exponent is 2 here, not the 10 km world's 1. At 1, slope is proportional to uplift,
+so plains rising at 20 m/Myr beside mountains rising at 1,200 come out nearly flat.
+
+`K` depends on cell size and means something different for each exponent, so change them
+together. At 1 km, 3.2e-8 keeps the pilot landmass's mountains at their 10 km height with
+exponent 2, and 5.5e-6 does with exponent 1.
 
 Run:  .venv\\Scripts\\python.exe spikes\\region_1km.py --list
       .venv\\Scripts\\python.exe spikes\\region_1km.py
-      .venv\\Scripts\\python.exe spikes\\region_1km.py --landmass 6 --km 2 --K 5.5e-6
+      .venv\\Scripts\\python.exe spikes\\region_1km.py --landmass 6 --km 2
+      .venv\\Scripts\\python.exe spikes\\region_1km.py --exponent 1 --K 5.5e-6
       .venv\\Scripts\\python.exe spikes\\region_1km.py --map pilot.png
 """
 
@@ -43,6 +48,8 @@ PAD_KM = 30.0               # sea kept around the landmass
 CHANNEL_KM2 = 25.0          # drainage that makes a cell a channel, for heights above one
 FLOOR_M = 30.0              # height above the channel that still counts as valley floor
 SLOPED_DEG, STEEP_DEG = 2.0, 10.0
+CONCAVITY = 0.45            # m/n, as in the 10 km world
+SLOPE_EXPONENT = 2.0        # n; at 1 the plains come out nearly flat
 LANDFORMS = ("valley floor", "sloped", "high ground")
 ZONES = [koppen.NAMES[i].split()[0] for i in range(len(koppen.NAMES))]
 
@@ -160,9 +167,9 @@ class Region:
         values = np.asarray(field, float)[self.near]
         return LinearNDInterpolator(self.triangles, values, fill_value=0.0)(self.xy)
 
-    def erode(self, K, steps):
+    def erode(self, K, steps, exponent=SLOPE_EXPONENT):
         w, on_land = self.world, self.world["crust_land"]
-        lem = stage2.LemParams(**{**er.LEM, "K": K})
+        lem = stage2.LemParams(**{**er.LEM, "K": K, "n": exponent, "m": CONCAVITY * exponent})
         # Up to 1 m of roughness, or the smooth interpolated surface drains in straight lines.
         rough = np.random.default_rng(0).uniform(0, 1, len(self.land))
         z0 = np.where(self.land, np.maximum(self.interpolate(w["crust"]), 1.0) + rough, -100.0)
@@ -306,7 +313,9 @@ def main():
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--landmass", type=int, default=76, help="id from --list; ids change with --n and --seed")
     ap.add_argument("--km", type=float, default=1.0, help="small-cell spacing")
-    ap.add_argument("--K", type=float, default=5.5e-6, help="stream-power erodibility")
+    ap.add_argument("--K", type=float, default=3.2e-8,
+                    help="stream-power erodibility; needs retuning when --exponent changes")
+    ap.add_argument("--exponent", type=float, default=SLOPE_EXPONENT, help="slope exponent n")
     ap.add_argument("--steps", type=int, default=er.PASSES * er.STEPS_PER_PASS)
     ap.add_argument("--list", action="store_true", help="list the landmasses and stop")
     ap.add_argument("--map", type=pathlib.Path, help="also draw the result here")
@@ -319,8 +328,9 @@ def main():
 
     region = Region(g, world, args.landmass, args.km)
     print(f"landmass {args.landmass}: {g.area[region.members].sum():,.0f} km2, "
-          f"{region.land.sum():,} land cells at {args.km:g} km, K={args.K:g}", flush=True)
-    result = region.erode(args.K, args.steps)
+          f"{region.land.sum():,} land cells at {args.km:g} km, "
+          f"K={args.K:g}, n={args.exponent:g}", flush=True)
+    result = region.erode(args.K, args.steps, args.exponent)
     z, land = result.elevation, region.land
     print(f"eroded in {result.seconds:.0f} s; still moving {result.history[-1][1]:.1f} m/Myr")
 
@@ -338,7 +348,14 @@ def main():
     print("slope p50/p90/p99     "
           + " / ".join(f"{q:.1f}" for q in np.percentile(slope[land], [50, 90, 99])) + " deg")
 
-    high = mean > 1000
+    high = world["z"][cells] > 1000              # the same cells whatever K is
+    low = world["uplift"][cells] < 1.25 * er.UPLIFT["craton_floor_m_per_myr"]
+    if high.any():
+        print(f"mean of the {high.sum()} cells above 1,000 m at 10 km "
+              f"{world['z'][cells][high].mean():.0f} m, here {mean[high].mean():.0f} m")
+    if low.any():
+        print(f"the {low.sum()} plains cells: median height {np.median(mean[low]):.0f} m, "
+              f"spread inside {np.median(spread[low]):.1f} m")
     for label, codes in (("by slope", by_slope), ("by position", by_position)):
         s = region.shares(codes, 3, cells)
         overall = [(codes[land] == i).mean() for i in range(3)]

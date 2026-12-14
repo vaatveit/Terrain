@@ -31,10 +31,13 @@ def line_graph(n_cells, spacing_km=10.0, cell_area_km2=100.0):
 # --------------------------------------------------------------------------------------
 
 
-def test_implicit_solver_reaches_the_analytic_steady_state():
+@pytest.mark.parametrize("n", [1.0, 1.5, 2.0])
+def test_implicit_solver_reaches_the_analytic_steady_state(n):
     """At steady state U = K A^m S^n, so slope is exactly (U/K)^(1/n) A^(-m/n).
 
-    Checked on a single channel where drainage area is known in closed form.
+    Checked on a single channel where drainage area is known in closed form. The size of the
+    slope matters as well as its trend with area: `theta` is unmoved by a constant factor, so
+    the concavity tests cannot see a wrong one. K is set so every `n` has the same answer.
     """
     n_cells = 200
     spacing_km, cell_area = 10.0, 100.0
@@ -42,7 +45,7 @@ def test_implicit_solver_reaches_the_analytic_steady_state():
     is_ocean = np.zeros(n_cells, bool)
     is_ocean[0] = True
 
-    K, m, n = 1e-5, 0.5, 1.0
+    K, m = 1e-5 * (200.0 / 1e6 / 1e-5) ** (1.0 - n), 0.5 * n
     u_m_per_myr = np.where(is_ocean, 0.0, 200.0).astype(np.float32)
     z0 = np.zeros(n_cells, dtype=np.float32)
 
@@ -56,7 +59,7 @@ def test_implicit_solver_reaches_the_analytic_steady_state():
 
     fr = flow.route(res.elevation, nbr, arc, area, is_ocean)
     interior = slice(20, 180)
-    predicted = (200.0 / 1e6 / K) * (fr.acc[interior] * 1e6) ** (-m / n)
+    predicted = (200.0 / 1e6 / K) ** (1.0 / n) * (fr.acc[interior] * 1e6) ** (-m / n)
     measured = fr.slope[interior]
     assert np.allclose(measured, predicted, rtol=0.02), (
         f"steady-state slope off: {measured[:3]} vs {predicted[:3]}")

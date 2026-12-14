@@ -1,6 +1,7 @@
 # Earth radius: what happens if the sphere is full size
 
-**Status: an experiment, not a change.** No generator code or parameter was altered. Four
+**Status: an experiment, not a change.** No generator parameter was altered. The one code
+change it led to, a fix for slope exponents other than 1, leaves today's worlds identical. Four
 n=785 worlds were run on 2026-12-13 from the code at commit `b443bb6`, all with seed 42.
 
 **Question:** the world fixes its cell size at 100 m, which gives a radius of 64.9 km at
@@ -14,8 +15,8 @@ relief and rivers?
   also much flatter to stand on, because that height is spread over cells 98 times wider.
 - Rivers break without retuning and recover with it, but none is wider than a single cell.
 - What lies **inside** a 10 km cell (valley floor, slope, high ground, climate zones) is best
-  found by simulating the land again at 1 km. A pilot on one landmass worked, but its lowlands
-  are nearly featureless. See [Inside a 10 km cell](#inside-a-10-km-cell).
+  found by simulating the land again at 1 km. A pilot on one landmass worked. Its plains came
+  out nearly flat until the slope exponent of erosion was raised from 1 to 2. See [Inside a 10 km cell](#inside-a-10-km-cell).
 - **Recommendation: don't move the main world to Earth radius at n=785.** It suits a
   whole-planet map of climate zones, continents and major basins, and would be better as a
   separate preset. See [Recommendation](#recommendation).
@@ -145,7 +146,8 @@ later solve passed it. A real switch would need a proper fix.
 - **Retuned mountains are somewhat too tall**, against 8.8 km for Everest.
 - **Retuned lowlands are far too low.** Mean land height is 198 m against roughly 800 m on
   Earth. Raising `K` would probably lower peaks and lowlands together, so `K` alone cannot
-  fix both; `K` and `u_max_m_per_myr` need fresh tuning.
+  fix both. At 1 km, a slope exponent of 2 did raise lowlands without raising peaks much; see
+  [Why the plains were flat](#why-the-plains-were-flat). It was not tried at 10 km.
 - **The spread of land heights gets close to Earth's**, 671 m against about 800 m. This is
   the best argument for a full-size sphere: the README blames the small world's lack of
   vertical range for its weak temperature variation. Whether climate actually improves was
@@ -300,62 +302,96 @@ The pilot used landmass 76: 180,000 km², tropical, 75% of it below 100 m, with 
 **The method holds up.** Run at 10 km cells, the cut-out region matches the saved world's
 heights with a correlation of 0.97.
 
-**Erosion strength needs retuning for the cell size.** Mean land height, against 366 m in the
-10 km world:
+**It is fast enough.** Landmass 76 has 207,000 cells at 1 km and eroded in about 80 seconds.
+Landmass 6, with 692,000, took under five minutes. At that rate all of Earth's land, about
+178 million cells, is about 20 hours of erosion, plus climate. Other work was running at the
+time. The largest landmass is 76 million km², and whether it fits in memory was not tried.
 
-| `K` | 4 km cells | 2 km cells | 1 km cells |
-|---|---|---|---|
-| 3.7e-6 (the 10 km value) | 389 m | 454 m | 560 m |
-| 5.5e-6 | 261 m | 306 m | **369 m** |
-| 7e-6 | not run | 240 m | 291 m |
+#### Why the plains were flat
 
-5.5e-6 is not a final value. On a second landmass, number 6, it gave 72 m against 56 m.
+The first pilot used the 10 km world's erosion rule, and 62% of its cells were at least 95% one
+landform, nearly all flat plain. The cause is the slope exponent `n`. At 1, a river's slope is
+proportional to uplift. 75% of land rises at the 20 m/Myr minimum and mountains at up to 1,200,
+so plains get 1/60 of the mountains' slope. At `n` = 2 they get about 1/8. A
+[study of 59 regions](https://ui.adsabs.harvard.edu/abs/2016Geomo.268..184H) (Harel, Mudd and
+Attal, 2016) found real exponents generally above 1.
 
-**It is fast enough.** Landmass 76 has 207,000 cells at 1 km and eroded in under a minute.
-Landmass 6, with 692,000, took under three. At that rate all of Earth's land, about 178 million
-cells, is about 12 hours of erosion, plus climate. The largest landmass is 76 million km², and
-whether it fits in memory was not tried.
+Landmass 76 at 1 km, by position, with mountains kept at their 10 km height:
 
-What the 10 km cells hold:
+| | `n` = 1, `K` = 5.5e-6 | `n` = 2, `K` = 3.2e-8 |
+|---|---|---|
+| median height of plains cells | 12 m | 85 m |
+| height spread inside a plains cell | 2.1 m | 14 m |
+| plains: valley floor / high ground | 98% / 2% | 70% / 30% |
+| all cells at least 95% one landform | 62% | 10% |
+| mean of cells above 1,000 m (2,323 m at 10 km) | 2,312 m | 2,297 m |
+| peak (4,251 m at 10 km) | 5,352 m | 5,006 m |
+
+"Plains" are cells within 25% of the minimum uplift, and spread is a standard deviation.
+
+- **The plains' "high ground" is gentle.** It is land at least 30 m above its river, typically
+  sloping 0.9°. So the 30% depends on that cutoff, and "low divides" describes it better.
+- **Uneven rain flattens plains too.** At 2 km cells and `n` = 2, evening out the rain raised
+  the plains from 71 m to 245 m on landmass 76, and from 94 m to 234 m on landmass 6, while
+  peaks fell by about a third. The wettest 1% of land on the 10 km world gets at least 88 m of
+  rain a year, and landmass 76 is far wetter than most.
+- **Sediment deposition is not the answer.** With a version that conserves sediment, `G` = 0.2
+  and 0.5 (at `n` = 1) raised the mountains, but left the plains no higher and the landform
+  shares almost unchanged. The first pilot's heights overflowed with `G` on because the code
+  spread a whole basin's sediment over one cell and never subtracted what had settled. Commit
+  `b092511` replaced that code; the pilot keeps `G` = 0.
+
+**Erosion strength needs retuning for the cell size, and for `n`.** No one value suits every
+landmass. Mean height at 1 km of the cells above 1,000 m in the 10 km world:
+
+| `K`, `n` = 2 | landmass 76 | landmass 6 |
+|---|---|---|
+| 10 km world | 2,323 m | 1,245 m |
+| 2.5e-8 | 2,606 m | 2,027 m |
+| **3.2e-8** | **2,297 m** | 1,779 m |
+| 4e-8 | 2,033 m | 1,587 m |
+
+Landmass 6 rises more slowly, and `n` = 2 lifts all such ground, not only plains. At `n` = 1 and
+5.5e-6 it gave 1,302 m.
+
+#### What the 10 km cells hold
+
+With `n` = 2 and `K` = 3.2e-8, on landmass 76:
 
 | | valley floor | sloped | high ground |
 |---|---|---|---|
-| all land, by slope | 74% | 20% | 6% |
-| all land, by position | 78% | 11% | 11% |
+| all land, by slope | 52% | 22% | 26% |
+| all land, by position | 56% | 13% | 31% |
 | cells above 1,000 m, by slope | 1% | 99% | 0% |
-| cells above 1,000 m, by position | 12% | 60% | 28% |
+| cells above 1,000 m, by position | 14% | 60% | 27% |
 
 - **By slope** uses the 2° cutoff above, with valley floor reaching 30 m above the channel
   instead of 5 m. It calls nearly all mountain land sloped, which says little.
 - **By position** counts the lowest 15% of a cell's local relief as valley floor unless it is
   steeper than 10°, and the top 40% as high ground. The mix in mountains is more useful, but
   partly follows from those two numbers.
-- **Climate:** 18% of cells hold two or more zones, rising to 50% where height inside the cell
+- **Climate:** 18% of cells hold two or more zones, rising to 49% where height inside the cell
   spreads by 200 m or more.
 
-What is not good enough yet:
+#### What is not good enough yet
 
-- **Lowlands are nearly featureless.** By position, 64% of cells are at least 95% one landform,
-  nearly all "valley floor", which here means flat plain.
-- **Some shapes look artificial.** The range ends at a straight edge because uplift does, and
-  one side is a comb of parallel valleys.
-- **Rivers build no flat valley floors.** Sediment deposition is off (`G = 0`). Setting
-  `G` to 0.2 or 1.0 made heights overflow.
+- **Some shapes look artificial.** The range ends at a straight edge because uplift does, one
+  side is a comb of parallel valleys, and the landform shares show stripes across the plains.
+- **Plains may still be too low.** Nothing here was compared with real land.
 - **Rain still comes from 10 km cells,** so some of the climate mixing follows their jumps.
 - **Whether 1 km is fine enough is open.** Grouping today's 100 m world to 1 km averages first
   kept about 85% of landform area and 94% of climate area right per 10 km cell, but missed a
-  third of the land over 2°. A 500 m run of landmass 76 differed from the 1 km run by about
-  10% in both, but it had not settled (66 m/Myr) and stood too high (571 m), so that is not a
-  clean comparison.
+  third of the land over 2°. A 500 m run of landmass 76, at `n` = 1, differed from the 1 km run
+  by about 10% in both, but it had not settled (66 m/Myr) and stood too high (571 m), so that is
+  not a clean comparison.
 
 ### What building it would take
 
 By simulating at 1 km:
 
-1. Get deposition working, soften the uplift edges, and give lowlands some relief. Without
-   that, a full run would mostly produce cells that are 100% valley floor.
-2. Tune `K` at 1 km on several landmasses.
-3. Fix the 10 km world's rainfall roughness, described above.
+1. Fix the 10 km world's rainfall, described above. It sets how high the plains stand.
+2. Soften the uplift edges.
+3. Tune `K` at 1 km on more landmasses, and check heights against real elevation data.
 4. Run every landmass, and check that the largest fits in memory.
 
 By estimating:
@@ -381,10 +417,10 @@ to the rainfall check, and still has lowlands far below Earth's.
 separate preset so the current world is untouched. Before relying on it:
 
 1. Fix the first-pass rainfall check, rather than waiving it.
-2. Retune `K` and `u_max_m_per_myr` for lower peaks and higher lowlands.
+2. Try a slope exponent of 2, then retune `K` and `u_max_m_per_myr` for lower peaks.
 3. Check `max_subsidence_m` and `max_amplitude_m`, which are a guess and untested.
 4. Run more seeds.
-5. Fix cell-to-cell rainfall and the featureless lowlands before using within-cell shares. See
+5. Fix cell-to-cell rainfall before using within-cell shares. See
    [What building it would take](#what-building-it-would-take).
 
 **If the world only feels too small, try a middle size.** At n=785, 1 km cells give a radius
@@ -404,9 +440,12 @@ channel-head range, so expect most hillslope detail to go there too. This is unt
   scripts are not in the repo.
 - **The 1 km pilot is two landmasses from one world,** with the percentages above from one of
   them. Climate was fixed rather than updated as the land eroded, and ice was not run.
-- **No real elevation data was used** for either, and both used the same generator code as the
-  four worlds. That predates `7a02fb0`, which changed how lakes erode and the Köppen
-  dry-summer test.
+- **No real elevation data was used** for either.
+- **Two code versions are mixed.** The four worlds, the estimates and the saved 10 km world the
+  pilot starts from predate `7a02fb0`, which changed how lakes erode and the Köppen dry-summer
+  test. The pilot itself ran on code after it, except the 500 m run.
+- **The trials behind "Why the plains were flat"** with even rain and with deposition were
+  scratch scripts and are not in the repo.
 - **Earth and Amazon figures** are round reference values, not measured for this document.
 - **To repeat it,** run [spikes/earth_radius.py](spikes/earth_radius.py): about half an hour per
   world, or `--rain-check` for the rainfall table. It is a tidied copy of the script that made
