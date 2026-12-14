@@ -85,3 +85,15 @@ def test_a_world_without_continents_has_no_fossils():
     pl = plates.build_plates(g, None, 1)
     f = fossil.fossil_epoch(g, np.zeros(g.cell_count, dtype=bool), pl, seed=1)
     assert not f.craton.any() and (f.belt_dist_km > 1e29).all() and (f.rift_dist_km > 1e29).all()
+
+
+def test_a_single_plate_has_no_craton_and_no_crash():
+    """With no boundary anywhere, no ground is quieter than the rest."""
+    import dataclasses
+
+    g = build_goldberg(32)
+    pp = dataclasses.replace(plates.PlateParams(), plate_count=1)
+    crust = stage1.generate_crust_tectonic(g, seed=1, plate_params=pp)
+    assert not crust.fossil.craton.any()
+    invented = minerals.invent_cratons(g, 1, crust.land_mask, craton=crust.fossil.craton)
+    assert not invented["craton"].any() and not invented["iron_formation"].any()

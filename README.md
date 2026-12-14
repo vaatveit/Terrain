@@ -211,7 +211,7 @@ grid, fields, meta = load_native("data/world01/world.npz")
 | `field_precipitation_monthly_mm` | float32 | mm | **(12, N)**, rainfall *in* each month; sums to `field_precipitation_mm`. The same months Köppen classifies on. Rebuilt or stored as above |
 | `field_biome` | uint8 | code | Whittaker; see the biome table below |
 | `field_koppen` | int8 | code | Köppen–Geiger; −1 at sea. Alongside `field_biome`, not instead of it |
-| `field_slope` | float32 | m/m | gradient toward the flow receiver |
+| `field_slope` | float32 | m/m | gradient toward the flow receiver; down to the water where that is the sea, not to its bed |
 | `field_drainage_km2` | float32 | km² | upstream drainage area |
 | `field_flow_receiver` | int32 | — | **cell id** the water flows into, always a neighbour. `rec[i] == i` terminates the tree (ocean or outlet). Chain it to walk downstream |
 | `field_discharge_km3_per_yr` | float32 | km³/yr | water volume routed through the cell (Stage 6) |

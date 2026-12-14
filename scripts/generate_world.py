@@ -311,10 +311,11 @@ def main():
           f"max discharge {hyd.discharge.max():,.3g} km^3/yr")
 
     fr = flow.route(z, grid.neighbours, grid.arc_dist, grid.area, is_ocean)
+    slope = flow.ground_slope(fr, is_ocean)
     cell_km = float(np.mean(grid.arc_dist[grid.neighbours >= 0]))
     hyd_params = hydrology.HydrologyParams()
     wetness = np.where(land, hydrology.wetness_index(
-        fr.acc, fr.slope, cell_km, clim.precipitation_mm,
+        fr.acc, slope, cell_km, clim.precipitation_mm,
         hydrology.potential_evapotranspiration(clim.temperature_c, hyd_params)),
         0.0).astype(np.float32)
     wetland = hydrology.wetland(wetness, land, hyd.lake_mask, ice, hyd_params.wetland_wetness)
@@ -329,7 +330,7 @@ def main():
     shares = biomes.summary(biome, grid.area, land)
     print("    " + ", ".join(f"{n} {s:.0%}" for n, s in shares[:4]))
 
-    ground = soil.classify(land, hyd.lake_mask, ice, wetland, rock, sediment, fr.slope,
+    ground = soil.classify(land, hyd.lake_mask, ice, wetland, rock, sediment, slope,
                            clim.temperature_c, clim.precipitation_mm)
     print("    soil: " + ", ".join(
         f"{soil.NAMES[k]} {grid.area[land & (ground == k)].sum() / grid.area[land].sum():.0%}"
@@ -421,7 +422,7 @@ def main():
         # The climate that ships, solved on the reflooded coastline.
         precipitation_mm=clim.precipitation_mm, temperature_c=clim.temperature_c,
         # The rivers that ship, for what they carry off a lode and drop downstream.
-        flow_receiver=fr.rec, slope=fr.slope, river_width_m=hyd.river_width_m,
+        flow_receiver=fr.rec, slope=slope, river_width_m=hyd.river_width_m,
         cell_km=cell_km,
         radius_km=grid.radius_km, plate_params=plate_params,
         subduction=crust.convergence.subduction, overriding=crust.convergence.overriding)
@@ -447,7 +448,7 @@ def main():
         "steps": args.steps, "passes": args.passes,
     }
     res = export.export_world(
-        out_dir, grid, z, land, args.seed, slope=fr.slope, drainage_km2=fr.acc,
+        out_dir, grid, z, land, args.seed, slope=slope, drainage_km2=fr.acc,
         temperature_c=clim.temperature_c, precipitation_mm=clim.precipitation_mm,
         biome=biome, koppen=kop, flow_receiver=fr.rec, discharge=hyd.discharge,
         river_width_m=hyd.river_width_m, margin_class=margin,

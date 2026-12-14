@@ -182,6 +182,8 @@ def invent_cratons(grid, seed, is_continental, params: MineralParams = None, cra
     xyz = np.ascontiguousarray(grid.xyz)
 
     def province(name, frequency, within, fraction):
+        if not within.any():
+            return np.zeros(n, dtype=bool)
         field = np.empty(n, dtype=np.float64)
         noise.fbm(xyz, noise.permutation(noise.sub_seed(name, seed)), noise.GRAD3, 3,
                   frequency, 2.0, 0.5, field)

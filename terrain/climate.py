@@ -1602,7 +1602,7 @@ def open_water_fraction(discharge_km2, p: ClimateParams, spacing_km):
 
 def precipitation(grid, elevation_m, land_mask, temperature_c, wind, p: ClimateParams,
                   spacing_km=None, decl_deg=0.0, anchor=True, discharge=None, rev=None,
-                  meander=None, lake_mask=None):
+                  meander=None, lake_vapour=None):
     """Steady-state moisture transport with orographic and background rainout.
 
     `anchor=False` returns the pattern in the solver's own arbitrary units instead of
@@ -1612,8 +1612,10 @@ def precipitation(grid, elevation_m, land_mask, temperature_c, wind, p: ClimateP
     `discharge` is the routed accumulation over land, in km^2 of contributing area, and it
     is what lets an interior be watered by rain that fell somewhere else. None -- the first
     pass of `coupled.run`, and every caller that has no topography solved yet -- gives the
-    ocean-only model exactly. See `river_evaporation`. `lake_mask` cells are open water from
-    edge to edge.
+    ocean-only model exactly. See `river_evaporation`.
+
+    `lake_vapour` is the most a cell's lake may give off, in the solver's own units and zero
+    off the lakes. See `compute_seasons` for where it comes from.
     """
     n = grid.cell_count
     nbr = np.ascontiguousarray(grid.neighbours)
@@ -1634,12 +1636,13 @@ def precipitation(grid, elevation_m, land_mask, temperature_c, wind, p: ClimateP
     # The land source rides on the same deficit-filling mechanism the ocean uses in
     # `_advect_step`, which is what keeps it bounded: it can fill air up to saturation and
     # never past it, so no amount of river can make a cell diverge.
-    if p.river_evaporation > 0.0 and not (discharge is None and lake_mask is None):
-        water = (np.zeros(n) if discharge is None
-                 else open_water_fraction(discharge, p, spacing_km))
-        if lake_mask is not None:
-            water = np.where(lake_mask, 1.0, water)
-        source = np.where(land_mask, p.river_evaporation * capacity * water, source)
+    if discharge is not None and p.river_evaporation > 0.0:
+        river = (p.river_evaporation * capacity
+                 * open_water_fraction(discharge, p, spacing_km))
+        source = np.where(land_mask, river, source)
+    if lake_vapour is not None:
+        source = np.where(land_mask & (lake_vapour > 0.0),
+                          np.minimum(p.evaporation * capacity, lake_vapour), source)
 
     # Orographic loss: how much of an incoming parcel survives the forced ascent into
     # this cell. Averaged over the upwind neighbours, weighted by how much comes from each.
@@ -1935,8 +1938,10 @@ class ClimateSetup:
 
 def compute_climate(grid, elevation_m, land_mask, params: ClimateParams = None,
                     decl_deg=0.0, anchor=True, discharge=None,
-                    setup: ClimateSetup = None, lake_mask=None) -> Climate:
-    """One solve at one declination. `lake_mask` marks cells that are wholly open water."""
+                    setup: ClimateSetup = None, lake_mask=None,
+                    lake_vapour=None) -> Climate:
+    """One solve at one declination. Large lakes in `lake_mask` temper the air around them;
+    `lake_vapour` is what `precipitation` lets them give off."""
     p = params or ClimateParams()
     if setup is None:
         setup = ClimateSetup(grid, land_mask, p)
@@ -1963,12 +1968,24 @@ def compute_climate(grid, elevation_m, land_mask, params: ClimateParams = None,
     precip, moisture = precipitation(grid, elevation_m, land_mask, t, wind, p,
                                      setup.spacing_km, decl_deg=decl_deg, anchor=anchor,
                                      discharge=discharge, rev=setup.rev,
-                                     meander=setup.meander, lake_mask=lake_mask)
+                                     meander=setup.meander, lake_vapour=lake_vapour)
 
     return Climate(temperature_c=t, seasonality_c=seasonality,
                    wind=wind.astype(np.float32), precipitation_mm=precip,
                    moisture=moisture, coast_distance_km=setup.coast_distance_km,
                    sst_anomaly_c=anom)
+
+
+def _lake_vapour(grid, land_mask, lake_mask, seasons, p: ClimateParams):
+    """(N,) potential evaporation of the lakes in the solver's units, from a year's solves
+    that had none of it."""
+    from terrain import hydrology
+
+    precip = np.mean([s.precipitation_mm for s in seasons], axis=0)
+    mm_per_unit = _annual_anchor_scale(precip, grid.area, land_mask, p.target_median_precip_mm)
+    pet = hydrology.potential_evapotranspiration(
+        np.mean([s.temperature_c for s in seasons], axis=0), hydrology.HydrologyParams())
+    return np.where(lake_mask, p.river_evaporation * pet / mm_per_unit, 0.0)
 
 
 def compute_seasons(grid, elevation_m, land_mask, params: ClimateParams = None,
@@ -1983,6 +2000,13 @@ def compute_seasons(grid, elevation_m, land_mask, params: ClimateParams = None,
     year exactly -- mean, annual and semiannual -- which is what makes the twelve monthly
     values Koppen needs an interpolation rather than an assumption. Measured: the mean of
     the four reproduces the tuned annual temperature profile to 0.03 C.
+
+    LAKES are solved for twice. An ocean cell here gives off as much as the air will take,
+    thousands of mm a year, which is how the model moves rain at all. A lake given the same
+    rained 1.2 to 7.7 times its own possible evaporation back on itself, and so no dry basin
+    ever stayed closed. The first solve, without lake vapour, says how many millimetres one
+    unit of moisture is worth; the second lets each lake give off its potential evaporation
+    and no more.
     """
     p = params or ClimateParams()
     decls = [declination_deg(f * p.days_per_year, p) for f in SEASON_PHASE]
@@ -1993,10 +2017,13 @@ def compute_seasons(grid, elevation_m, land_mask, params: ClimateParams = None,
     # One discharge field for all four, not one per season. The river is the year's water:
     # it is routed from the annual precipitation the previous pass produced, and a season
     # does not get its own drainage network.
-    seasons = [compute_climate(grid, elevation_m, land_mask, p, decl_deg=d,
-                               anchor=False, discharge=discharge, setup=setup,
-                               lake_mask=lake_mask)
-               for d in decls]
+    def solve(vapour):
+        return [compute_climate(grid, elevation_m, land_mask, p, decl_deg=d, anchor=False,
+                                discharge=discharge, setup=setup, lake_mask=lake_mask,
+                                lake_vapour=vapour) for d in decls]
+    seasons = solve(None)
+    if lake_mask is not None and np.any(lake_mask) and p.river_evaporation > 0.0:
+        seasons = solve(_lake_vapour(grid, land_mask, lake_mask, seasons, p))
 
     t = np.mean([s.temperature_c for s in seasons], axis=0).astype(np.float32)
     precip = np.mean([s.precipitation_mm for s in seasons], axis=0)

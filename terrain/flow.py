@@ -353,6 +353,14 @@ def receiver_slope(z, rec, step, slope):
 # --------------------------------------------------------------------------------------
 
 
+def ground_slope(fr, is_ocean):
+    """(N,) f32 m/m: `fr.slope`, with a cell that drains into the sea measured down to the
+    water and not to the sea bed. What soil, marshes and river traps feel."""
+    to_sea = np.asarray(is_ocean)[fr.rec] & (fr.step > 0.0)
+    return np.where(to_sea, np.maximum(fr.filled, 0.0)
+                    / (np.where(to_sea, fr.step, 1.0) * 1000.0), fr.slope).astype(np.float32)
+
+
 @dataclasses.dataclass
 class FlowResult:
     filled: np.ndarray   # (N,) f32 m, depression-filled elevation

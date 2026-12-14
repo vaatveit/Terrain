@@ -404,3 +404,20 @@ def test_lakes_and_ice_are_never_wetland():
                                                          [0, 0, 1, 0]))
     assert hydrology.wetland(wet, land, lake, ice, 12.0).tolist() == [True, False, False, False]
     assert not hydrology.wetland(wet, land, lake, ice, 31.0).any()
+
+
+def test_a_coast_beside_deep_water_is_as_flat_as_its_land():
+    """Ground slope stops at sea level. Measured on down to the sea bed, every beach beside
+    deep water was a cliff: thin mountain soil, and never a marsh."""
+    g = build_goldberg(32)
+    r_km = np.arccos(np.clip(g.xyz[:, 2], -1, 1)) * g.radius_km
+    shore_km = 0.5 * r_km.max()
+    sea = r_km > shore_km
+    z = np.where(sea, -1500.0, 1.0 + 5.0 * (shore_km - r_km)).astype(np.float32)
+    fr = flow.route(z, g.neighbours, g.arc_dist, g.area, sea)
+    coast = ~sea & sea[fr.rec]
+    assert fr.slope[coast].min() > 5.0
+    slope = flow.ground_slope(fr, sea)
+    assert 0.0 < slope[coast].min() and slope[coast].max() < 0.05
+    inland = ~sea & ~coast
+    assert np.array_equal(slope[inland], fr.slope[inland])

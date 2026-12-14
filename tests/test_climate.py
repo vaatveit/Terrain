@@ -975,3 +975,16 @@ def test_a_pond_is_no_inland_sea(inland_sea):
     pond[np.flatnonzero(lake)[:2]] = True
     assert np.array_equal(setup.water_distance_km(pond), setup.coast_distance_km)
     assert setup.water_distance_km(lake)[lake].max() == 0.0
+
+
+def test_a_lake_rains_no_more_than_it_evaporates(inland_sea):
+    """The vapour a lake adds comes back as rain somewhere. All of it together is no more
+    than the lake can lose, so a lake cannot water itself into overflowing."""
+    from terrain import hydrology
+
+    g, z, land, lake, _ = inland_sea
+    dry = climate.compute_seasons(g, z, land)
+    wet = climate.compute_seasons(g, z, land, lake_mask=lake)
+    pet = hydrology.potential_evapotranspiration(wet.temperature_c, hydrology.HydrologyParams())
+    extra = ((wet.precipitation_mm - dry.precipitation_mm) * g.area)[lake].sum()
+    assert 0.0 < extra < (pet * g.area)[lake].sum()
