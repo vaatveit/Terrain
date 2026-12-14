@@ -46,8 +46,9 @@ that assume cost grows in step with cell count, from about 30 minutes at n=785.
 | 1 km | ~7,700 | ~593 million | 96× | ~2 days, and far more memory |
 | 100 m | ~77,000 | ~59 billion | 9,600× | not practical |
 
-`terrain-algorithms.md` gives the last row as 5.9×10¹³ cells and n ≈ 2.4M. That is a factor
-of 1,000 too high: 510.1×10⁶ km² ÷ 0.0086 km² is 5.9×10¹⁰. Its conclusion is unaffected.
+The message of commit `b51bf30` gives the last row as ~5.9e13 cells, which is 1,000 times too
+high: 510.1×10⁶ km² ÷ 0.0086 km² is 5.9×10¹⁰. `terrain-algorithms.md` repeated that figure
+until it was corrected alongside this document.
 
 ## Parameters that need retuning
 
