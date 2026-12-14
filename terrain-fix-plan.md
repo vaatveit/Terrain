@@ -662,8 +662,8 @@ def test_a_world_with_no_arcs_still_builds():  # no convergent boundary: those s
 
 Append `CWA 15, CWB 16, DWA 17, DWB 18, DWC 19`, so saved codes keep their meaning, with names and conventional colours. Dry winter: driest month of the cold half is under a tenth of the wettest month of the warm half. If a cell meets both the dry-summer and dry-winter rules, the half with more rain decides. The viewer reads names and colours from this module, so it needs no change.
 
-- [ ] **Step 1: Failing tests** `test_a_monsoon_is_dry_winter` (mean 20 °C, coldest 8 °C, monthly rain peaking at 300 mm in summer and 5 in winter → `CWA`; the same with even rain → `CFA`; the same with a coldest month of −10 °C → `DWA`) and `test_the_old_codes_have_not_moved` (`CSA == 7`, `EF == 14`).
-- [ ] **Step 2:** Implement; run; commit.
+- [x] **Step 1: Failing tests** `test_a_monsoon_is_dry_winter` (mean 20 °C, coldest 8 °C, monthly rain peaking at 300 mm in summer and 5 in winter → `CWA`; the same with even rain → `CFA`; the same with a coldest month of −10 °C → `DWA`) and `test_the_old_codes_have_not_moved` (`CSA == 7`, `EF == 14`).
+- [x] **Step 2:** Implement; run; commit.
 
 ### Task 27: Biomes from months (L1)
 

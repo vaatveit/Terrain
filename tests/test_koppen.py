@@ -148,3 +148,25 @@ def test_koppen_is_the_same_in_slices(monkeypatch):
     assert np.array_equal(koppen.classify(t, p, land, lat, annual_precip_mm=annual), whole)
     assert np.array_equal(koppen.classify(t, p, land, lat), whole)
     assert max(widest) == 500
+
+
+def _year(mean, swing, summer, winter):
+    """One cell: temperature and rain (mm a month) both peaking at the second sample."""
+    t = np.array([mean - swing, mean, mean + swing, mean])[:, None]
+    r = np.array([winter, (summer + winter) / 2, summer, (summer + winter) / 2])[:, None]
+    annual = koppen.monthly_from_seasons(r).sum(axis=0)
+    return int(koppen.classify(t, r, np.ones(1, bool), np.full(1, 30.0),
+                               annual_precip_mm=annual)[0])
+
+
+def test_a_monsoon_is_dry_winter():
+    assert _year(20.0, 12.0, 300.0, 5.0) == koppen.CWA
+    assert _year(20.0, 12.0, 150.0, 150.0) == koppen.CFA
+    assert _year(10.0, 20.0, 300.0, 5.0) == koppen.DWA       # coldest month -10 C
+    assert _year(12.0, 9.0, 300.0, 5.0) == koppen.CWB        # no month over 22 C
+
+
+def test_the_old_codes_have_not_moved():
+    assert (koppen.CSA, koppen.EF) == (7, 14)
+    assert (koppen.CWA, koppen.CWB, koppen.DWA, koppen.DWB, koppen.DWC) == (15, 16, 17, 18, 19)
+    assert set(koppen.COLOURS) == set(koppen.NAMES) == set(range(20))

@@ -44,6 +44,12 @@ DFB = 11  # continental, cool summer
 DFC = 12  # subarctic
 ET = 13   # tundra
 EF = 14   # ice cap
+# Dry winters, the monsoon's mark. Numbered after EF so that saved codes keep their meaning.
+CWA = 15  # humid subtropical, dry winter
+CWB = 16  # subtropical highland
+DWA = 17  # humid continental, dry winter
+DWB = 18  # continental, cool summer, dry winter
+DWC = 19  # subarctic, dry winter
 
 NAMES = {
     AF: "Af tropical rainforest", AM: "Am tropical monsoon", AW: "Aw tropical savanna",
@@ -52,6 +58,9 @@ NAMES = {
     CSA: "Csa mediterranean", CFA: "Cfa humid subtropical", CFB: "Cfb oceanic",
     DFA: "Dfa humid continental", DFB: "Dfb continental", DFC: "Dfc subarctic",
     ET: "ET tundra", EF: "EF ice cap",
+    CWA: "Cwa humid subtropical, dry winter", CWB: "Cwb subtropical highland",
+    DWA: "Dwa humid continental, dry winter", DWB: "Dwb continental, dry winter",
+    DWC: "Dwc subarctic, dry winter",
 }
 
 # Roughly conventional Koppen map colours, so the two classifications can be read side by
@@ -63,6 +72,8 @@ COLOURS = {
     CSA: (1.00, 1.00, 0.00), CFA: (0.78, 1.00, 0.39), CFB: (0.39, 1.00, 0.39),
     DFA: (0.34, 1.00, 1.00), DFB: (0.24, 0.78, 0.78), DFC: (0.24, 0.55, 0.78),
     ET: (0.70, 0.70, 0.70), EF: (0.40, 0.40, 0.40),
+    CWA: (0.59, 1.00, 0.59), CWB: (0.39, 0.78, 0.39),
+    DWA: (0.67, 0.69, 1.00), DWB: (0.35, 0.47, 0.86), DWC: (0.30, 0.31, 0.71),
 }
 
 
@@ -144,6 +155,8 @@ def _classify(temperature_season, precipitation_season, land_mask, lat_deg,
     p_dry_summer = np.where(p_m[warm_half, idx].size, p_m[warm_half, idx].min(axis=0), 0.0)
     cold_half = order[:t_m.shape[0] // 2, :]
     p_wet_winter = p_m[cold_half, idx].max(axis=0)
+    p_dry_winter = p_m[cold_half, idx].min(axis=0)
+    p_wet_summer = p_m[warm_half, idx].max(axis=0)
 
     out = np.full(t_mean.shape, -1, dtype=np.int8)
     land = np.asarray(land_mask, dtype=bool)
@@ -189,13 +202,24 @@ def _classify(temperature_season, precipitation_season, land_mask, lat_deg,
     # Against the WETTEST winter month, which is Koppen's rule. This compared against the
     # driest one, so a climate with one dry winter month could never be Mediterranean.
     dry_summer = (p_dry_summer < 40.0) & (p_dry_summer < p_wet_winter / 3.0)
-    out[c & dry_summer] = CSA
-    out[c & ~dry_summer & (t_hot >= 22.0)] = CFA
-    out[c & ~dry_summer & (t_hot < 22.0)] = CFB
+    dry_winter = p_dry_winter < p_wet_summer / 10.0
+    # A cell can pass both tests. The half of the year with more rain decides.
+    both = dry_summer & dry_winter
+    dry_summer &= ~(both & (p_summer >= p_winter))
+    dry_winter &= ~(both & (p_summer < p_winter))
 
-    out[d & (t_hot >= 22.0)] = DFA
-    out[d & (t_hot < 22.0) & (months_over_10 >= 4)] = DFB
-    out[d & (t_hot < 22.0) & (months_over_10 < 4)] = DFC
+    hot_summer = t_hot >= 22.0
+    long_summer = months_over_10 >= 4
+    out[c & hot_summer] = CFA
+    out[c & ~hot_summer] = CFB
+    out[c & dry_winter & hot_summer] = CWA
+    out[c & dry_winter & ~hot_summer] = CWB
+    out[c & dry_summer] = CSA
+
+    for dry, a_, b_, c_ in ((~dry_winter, DFA, DFB, DFC), (dry_winter, DWA, DWB, DWC)):
+        out[d & dry & hot_summer] = a_
+        out[d & dry & ~hot_summer & long_summer] = b_
+        out[d & dry & ~hot_summer & ~long_summer] = c_
 
     return out
 
