@@ -286,6 +286,7 @@ class TectonicCrust(Crust):
     margin_class: np.ndarray = None
     uplift: np.ndarray = None
     is_continental: np.ndarray = None
+    convergence: object = None      # plates.Convergence
 
 
 def generate_crust_tectonic(grid, params: CrustParams = None,
@@ -352,6 +353,8 @@ def generate_crust_tectonic(grid, params: CrustParams = None,
 
     # 7. Crustal root under orogens; thinning at rifts.
     near_type, strength = plates_mod.boundary_strength(pl, pp)
+    conv = plates_mod.convergence(grid, pl, is_continental, pp)
+    collision, _ = conv.weights()
     # Same world-scale rescale derive_uplift does; see PlateParams.for_radius.
     decay_km = pp.for_radius(pl.radius_km).orogen_decay_km if pl.radius_km \
         else pp.orogen_decay_km
@@ -359,7 +362,7 @@ def generate_crust_tectonic(grid, params: CrustParams = None,
 
     thickness = thickness + np.where(
         near_type == plates_mod.CONVERGENT,
-        pp.convergent_thickening_km * decay * strength * c, 0.0)
+        pp.convergent_thickening_km * decay * strength * c * collision, 0.0)
     thickness = thickness - np.where(
         near_type == plates_mod.DIVERGENT,
         pp.divergent_thinning_km * decay * strength * c, 0.0)
@@ -394,7 +397,8 @@ def generate_crust_tectonic(grid, params: CrustParams = None,
     # 11 + uplift.
     margin = plates_mod.classify_margins(grid, land, pl)
     uplift = plates_mod.derive_uplift(pl, is_continental, land, pp,
-                                      contrast_cap=uplift_contrast_cap)
+                                      contrast_cap=uplift_contrast_cap,
+                                      convergence=conv)
     log(f"uplift {uplift[land].min():.0f}..{uplift[land].max():.0f} m/Myr")
 
     return TectonicCrust(
@@ -412,6 +416,7 @@ def generate_crust_tectonic(grid, params: CrustParams = None,
         margin_class=margin,
         uplift=uplift,
         is_continental=is_continental,
+        convergence=conv,
     )
 
 

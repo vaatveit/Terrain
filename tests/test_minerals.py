@@ -22,7 +22,7 @@ FAR_KM = 6.0  # several arc widths and decay lengths out
 def belt(dist_km, *, speed=40.0, slip=0.0, closing=True, uplift=50.0,
          continental=True, land=True, reached=True, craton_margin_km=1e3,
          iron_formation=False, precipitation_mm=200.0, temperature_c=25.0,
-         downstream=False, slope=0.1, river=False):
+         downstream=False, slope=0.1, river=False, plate_params=plates.PlateParams()):
     """Cells at the given distances from ONE boundary cell, which is cell 0.
 
     Every cell takes its plate motion from that boundary cell, exactly as a world's cells
@@ -50,7 +50,7 @@ def belt(dist_km, *, speed=40.0, slip=0.0, closing=True, uplift=50.0,
                        else np.arange(n)).astype(np.int32),
         slope=np.broadcast_to(np.float32(slope), (n,)).copy(),
         river_width_m=np.broadcast_to(np.float32(river), (n,)) * np.float32(5.0),
-        cell_km=0.1, radius_km=R_WORLD_KM)
+        cell_km=0.1, radius_km=R_WORLD_KM, plate_params=plate_params)
 
 
 # A lode at the head of a river: orogenic gold on a transpressive, deeply eroded belt axis,
@@ -120,6 +120,36 @@ def test_porphyry_sits_in_the_arc_band_not_on_the_boundary():
     # Full closing rate, head-on, erosion at mid depth: the mid window peaks at one half.
     assert in_arc == pytest.approx(0.5)
     assert far < 0.01
+
+
+def test_wider_belts_score_a_wider_arc():
+    """The score used to read the default arc whatever the world was built with."""
+    narrow, wide = (minerals.deposit_scores(**belt([0.0, ARC_KM, 3 * ARC_KM], plate_params=q))
+                    ["porphyry"] for q in (plates.PlateParams(),
+                                           plates.PlateParams(arc_width_km=3.06)))
+    assert wide[2] > narrow[2]
+
+
+def test_the_plate_parameters_must_be_given():
+    fields = belt([0.0, ARC_KM])
+    del fields["plate_params"]
+    with pytest.raises(TypeError):
+        minerals.deposit_scores(**fields)
+
+
+def test_arc_deposits_need_a_plate_going_down_beneath_them():
+    at_45_deg = dict(speed=60.0, slip=60.0 * np.sqrt(0.5), uplift=50.0)
+    fields = belt([0.0, ARC_KM], **at_45_deg)
+    ones = np.ones(2, dtype=np.float32)
+    upper, lower, collision = (
+        minerals.deposit_scores(**fields, subduction=s * ones, overriding=np.full(2, o))
+        for s, o in ((1.0, True), (1.0, False), (0.0, True)))
+    old = minerals.deposit_scores(**fields)
+    for name in ("porphyry", "epithermal_hs", "epithermal_ls", "iocg", "kiruna_iron"):
+        assert upper[name][1] == pytest.approx(old[name][1]) and upper[name][1] > 0
+        assert lower[name][1] == 0.0 and collision[name][1] == 0.0
+    assert collision["orogenic_gold"][0] == pytest.approx(old["orogenic_gold"][0])
+    assert upper["orogenic_gold"][0] == pytest.approx(0.4 * old["orogenic_gold"][0])
 
 
 def test_depth_of_erosion_sorts_what_a_head_on_arc_exposes():
@@ -303,7 +333,9 @@ def scored(world, fn):
         nearest_boundary=pl.nearest_boundary, uplift=c.uplift, radius_km=g.radius_km,
         craton_margin_km=inv["craton_margin_km"], iron_formation=inv["iron_formation"],
         precipitation_mm=np.full(g.cell_count, 300.0, dtype=np.float32),
-        temperature_c=np.full(g.cell_count, 20.0, dtype=np.float32))
+        temperature_c=np.full(g.cell_count, 20.0, dtype=np.float32),
+        subduction=c.convergence.subduction, overriding=c.convergence.overriding,
+        plate_params=plates.PlateParams())
 
 
 def test_invented_cratons_take_their_set_share_of_continental_crust(world):

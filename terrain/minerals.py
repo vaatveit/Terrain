@@ -231,15 +231,18 @@ def deposit_scores(*, land_mask, is_continental, boundary_stress, boundary_speed
                    boundary_slip, boundary_dist_km, nearest_boundary, uplift,
                    precipitation_mm, temperature_c, flow_receiver, slope, river_width_m,
                    craton_margin_km, iron_formation, cell_km, radius_km,
-                   params: MineralParams = None, plate_params: plates.PlateParams = None):
+                   plate_params: plates.PlateParams, subduction=None, overriding=None,
+                   params: MineralParams = None):
     """Score per deposit type, each (N,) float32 in 0..1. See the module docstring.
 
     The array arguments are the archive's fields under the same names, so a loaded world
     can be passed straight in, with `craton_margin_km` and `iron_formation` from
-    `invent_cratons`.
+    `invent_cratons`. `plate_params` are the ones the world was built with: they set how
+    wide its belts are. `subduction` and `overriding` are `plates.convergence`'s; without
+    them every closing boundary carries both an arc and a collision belt, on both sides.
     """
     p = params or MineralParams()
-    pp = (plate_params or plates.PlateParams()).for_radius(radius_km)
+    pp = plate_params.for_radius(radius_km)
 
     near = np.asarray(nearest_boundary)
     ground = np.asarray(land_mask, dtype=bool) & np.asarray(is_continental, dtype=bool)
@@ -259,8 +262,10 @@ def deposit_scores(*, land_mask, is_continental, boundary_stress, boundary_speed
     closing = np.where(stress > 0.0, rate, 0.0)
     opening = np.where(stress < 0.0, rate, 0.0)
 
-    arc = closing * np.exp(-((d - pp.arc_offset_km) / pp.arc_width_km) ** 2)
-    axis = closing * np.exp(-d / pp.orogen_decay_km)
+    collision_weight, arc_weight = ((1.0, 1.0) if subduction is None else plates.Convergence(
+        np.asarray(subduction), np.asarray(overriding, dtype=bool)).weights())
+    arc = closing * arc_weight * np.exp(-((d - pp.arc_offset_km) / pp.arc_width_km) ** 2)
+    axis = closing * collision_weight * np.exp(-d / pp.orogen_decay_km)
     rift = opening * np.exp(-(d / pp.rift_shoulder_km) ** 2)
 
     e = np.clip(np.asarray(uplift, dtype=np.float64) / pp.u_max_m_per_myr, 0.0, 1.0)

@@ -388,7 +388,8 @@ def main():
         # The rivers that ship, for what they carry off a lode and drop downstream.
         flow_receiver=fr.rec, slope=fr.slope, river_width_m=hyd.river_width_m,
         cell_km=float(np.mean(grid.arc_dist[grid.neighbours >= 0])),
-        radius_km=grid.radius_km)
+        radius_km=grid.radius_km, plate_params=plate_params,
+        subduction=crust.convergence.subduction, overriding=crust.convergence.overriding)
     print("    " + ", ".join(
         f"{name} on {grid.area[land & (score > 0.1)].sum() / grid.area[land].sum():.1%} "
         f"of land (peak {score.max():.2f})" for name, score in ore.items()))
@@ -432,6 +433,8 @@ def main():
         boundary_slip=crust.plates.boundary_slip,
         boundary_dist_km=crust.plates.boundary_dist_km,
         nearest_boundary=crust.plates.nearest_boundary,
+        subduction=crust.convergence.subduction,
+        overriding_plate=crust.convergence.overriding,
         crust_thickness=crust.crust_thickness, uplift=crust.uplift,
         is_continental=crust.is_continental,
         resource_copper=ore["copper"], resource_iron=ore["iron"],

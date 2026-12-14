@@ -151,10 +151,18 @@ class PlateParams:
     full_uplift_rate_mm_per_yr: float = 50.0
     craton_floor_m_per_myr: float = 2.0
 
+    # A closing boundary counts as fully subducting with ocean crust this near it, and not
+    # at all with none inside the second distance. World-scale, 200 and 600 km on Earth.
+    # JUDGEMENT. Ranked by distance and not by the crust at the line itself, because crust
+    # type is laid down independently of the plates and 97-98% of closing boundary here has
+    # continent on both sides. See `convergence`.
+    subduction_full_km: float = 2.0
+    subduction_none_km: float = 6.0
+
     def for_radius(self, radius_km):
         """Copy with the WORLD-SCALE lengths rescaled from the production sphere.
 
-        The five uplift-geometry distances are fractions of the world wearing kilometres:
+        The uplift-geometry distances are fractions of the world wearing kilometres:
         2.04 km of orogen decay means 3.1% of the radius, which is what 200 km meant on
         Earth. Authoring them in km keeps them readable against the boundary-case table
         in terrain-algorithms.md; rescaling here keeps them meaningful on a fixture at a
@@ -176,6 +184,8 @@ class PlateParams:
             arc_width_km=self.arc_width_km * f,
             rift_shoulder_km=self.rift_shoulder_km * f,
             transform_decay_km=self.transform_decay_km * f,
+            subduction_full_km=self.subduction_full_km * f,
+            subduction_none_km=self.subduction_none_km * f,
         )
 
 
@@ -612,8 +622,89 @@ def boundary_strength(plates: Plates, params: PlateParams = None):
     return near_type, strength
 
 
+@dataclasses.dataclass
+class Convergence:
+    """What a closing boundary is doing: subducting, colliding, or between the two."""
+    subduction: np.ndarray   # (N,) f32 0..1, of the nearest boundary; 0 off convergent ground
+    overriding: np.ndarray   # (N,) bool, this cell's plate is the upper one at that boundary
+
+    def weights(self):
+        """(collision, arc), each (N,) f32, for the two uplift terms of a closing boundary.
+
+        The upper plate trades collision for a volcanic arc as the boundary turns to
+        subduction, keeping 40% of the belt on the boundary, as the Andes do. The plate
+        going down has neither.
+        """
+        s = self.subduction
+        collision = np.where(self.overriding, 1.0 - 0.6 * s, 1.0 - s)
+        return collision.astype(np.float32), np.where(self.overriding, s, 0.0).astype(np.float32)
+
+
+def convergence(grid, plates: Plates, is_continental, params: PlateParams = None):
+    """Where boundaries subduct, and which plate is on top.
+
+    Subduction is ranked by how near ocean crust comes to the boundary from either side,
+    smoothed along strike. For each pair of plates, the one with the larger share of ocean
+    crust beside their common boundary goes down, over the boundary's whole length; where
+    neither has more, the one with the lower id.
+    """
+    from scipy.spatial import cKDTree
+
+    p = (params or PlateParams()).for_radius(plates.radius_km or grid.radius_km)
+    n = grid.cell_count
+    nbr = grid.neighbours
+    ocean = ~np.asarray(is_continental, dtype=bool)
+    src = plates.nearest_boundary
+    reached = src >= 0
+    closing = plates.boundary_type == CONVERGENT
+
+    # The partner across the boundary at each boundary cell: any neighbour on another plate.
+    plate = plates.plate_id.astype(np.int64)
+    partner = np.full(n, -1, dtype=np.int64)
+    for s in range(nbr.shape[1]):
+        j = np.maximum(nbr[:, s], 0)
+        ok = (partner < 0) & (nbr[:, s] >= 0) & (plate[j] != plate)
+        partner[ok] = plate[j[ok]]
+
+    sub = np.zeros(n, dtype=np.float32)
+    if closing.any() and ocean.any():
+        # Only ocean cells on the edge of it can be nearest to anything outside it.
+        edge = np.zeros(n, dtype=bool)
+        for s in range(nbr.shape[1]):
+            j = np.maximum(nbr[:, s], 0)
+            edge |= ocean & (nbr[:, s] >= 0) & ~ocean[j]
+        b = np.flatnonzero(closing)
+        ocean_km = np.zeros(b.size)
+        away = ~ocean[b]
+        if edge.any() and away.any():
+            xyz = np.asarray(grid.xyz, dtype=np.float64)
+            chord, _ = cKDTree(xyz[edge]).query(xyz[b[away]], workers=-1)
+            ocean_km[away] = 2.0 * grid.radius_km * np.arcsin(np.clip(chord / 2, 0, 1))
+        sub[b] = np.clip((p.subduction_none_km - ocean_km)
+                         / (p.subduction_none_km - p.subduction_full_km), 0.0, 1.0)
+        sub = smooth_along_boundary(np.ascontiguousarray(closing), sub,
+                                    np.ascontiguousarray(nbr), p.stress_smoothing_passes,
+                                    np.empty_like(sub))
+    at = np.where(reached, src, 0)
+    subduction = np.where(reached & closing[at], sub[at], 0.0).astype(np.float32)
+
+    # The pair each cell belongs to. A cell can be nearest to a boundary cell of the other
+    # plate, or near a triple junction to one between two others.
+    other = np.where(plate[at] == plate, partner[at], plate[at])
+    count = int(plate.max()) + 1
+    key = plate * count + np.maximum(other, 0)
+    beside = reached & (plates.boundary_dist_km <= p.subduction_full_km)
+    wet = np.bincount(key[beside], weights=(grid.area * ocean)[beside],
+                      minlength=count * count)
+    total = np.bincount(key[beside], weights=grid.area[beside], minlength=count * count)
+    share = (wet / np.maximum(total, 1e-30)).reshape(count, count)
+    mine, theirs = share[plate, np.maximum(other, 0)], share[np.maximum(other, 0), plate]
+    overriding = reached & ((mine < theirs) | ((mine == theirs) & (plate > other)))
+    return Convergence(subduction=subduction, overriding=overriding)
+
+
 def derive_uplift(plates: Plates, is_continental, land_mask, params: PlateParams = None,
-                  contrast_cap=None):
+                  contrast_cap=None, convergence: Convergence = None):
     """Uplift from boundary type, stress and distance. A separate operator on purpose.
 
     Splitting it from crust generation means uplift models can be swapped without
@@ -629,22 +720,27 @@ def derive_uplift(plates: Plates, is_continental, land_mask, params: PlateParams
     real contrast is 50x or more, but Stage 2 measurements showed uplift contrast dominates
     the slope-area regression above ~4x, so bounding it is what keeps the concavity metric
     comparable to published values. Leave it None for realistic tectonics.
+
+    `convergence` says where a closing boundary subducts and which plate is on top. Without
+    it every continental cell beside a closing boundary gets both the collision belt and
+    the arc, on both plates.
     """
     p = params or PlateParams()
     if plates.radius_km:  # 0.0 means a Plates built without one; leave params alone
         p = p.for_radius(plates.radius_km)
     d = plates.boundary_dist_km
     near_type, strength = boundary_strength(plates, p)
+    collision_weight, arc_weight = ((1.0, 1.0) if convergence is None
+                                    else convergence.weights())
 
     u = np.zeros(d.shape[0], dtype=np.float64)
 
-    conv = near_type == CONVERGENT
+    conv = (near_type == CONVERGENT) & is_continental
     # Continental collision: broad orogen, peaked on the boundary, decaying ~200 km.
-    collision = conv & is_continental
-    u[collision] += np.exp(-d[collision] / p.orogen_decay_km) * strength[collision]
-    # Volcanic arc: offset inland from the trench, on the continental side only.
-    arc = conv & is_continental
-    u[arc] += 0.6 * np.exp(-((d[arc] - p.arc_offset_km) / p.arc_width_km) ** 2) * strength[arc]
+    u += np.where(conv, np.exp(-d / p.orogen_decay_km) * strength * collision_weight, 0.0)
+    # Volcanic arc: offset inland from the trench, on the overriding plate.
+    u += np.where(conv, 0.6 * np.exp(-((d - p.arc_offset_km) / p.arc_width_km) ** 2)
+                  * strength * arc_weight, 0.0)
 
     # Continental rifting: shoulders up, graben down.
     rift = (near_type == DIVERGENT) & is_continental

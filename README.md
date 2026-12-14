@@ -222,6 +222,8 @@ grid, fields, meta = load_native("data/world01/world.npz")
 | `field_boundary_stress` | float32 | mm/yr | **normal** component of relative plate motion on a boundary cell, smoothed along strike; positive is closing. 0 off-boundary |
 | `field_boundary_speed` | float32 | mm/yr | **total** relative plate speed on a boundary cell; 0 off-boundary. Exact, where `boundary_stress` is an estimate — do not difference the two to get slip; use the next field |
 | `field_boundary_slip` | float32 | mm/yr | the part of that speed **along** the boundary; 0 off-boundary. `slip / speed` is obliquity: 0 head-on, 1 pure strike-slip |
+| `field_subduction` | float32 | 0–1 | how far the nearest closing boundary is subducting rather than colliding, by how near ocean crust comes to it; 0 elsewhere |
+| `field_overriding_plate` | uint8 | — | 1 where the cell's plate is the upper one at its nearest boundary. Arcs stand on this side only |
 | `field_boundary_dist_km` | float32 | km | great-circle distance to the nearest boundary cell. Beyond the uplift reach (0.188 R) it is a sentinel of 10× the reach, not a distance |
 | `field_nearest_boundary` | int32 | — | **cell id** of that nearest boundary cell; −1 beyond the reach. Index the three boundary fields with it to carry them inland |
 | `field_crust_thickness` | float32 | km | Stage 1 crust, after tectonic thickening and thinning |
@@ -307,15 +309,17 @@ to be picked 15% of the time, because it covers so little ground. Re-run the scr
 production worlds only; the result does not transfer from small ones.
 
 ```python
-from terrain import minerals
+from terrain import minerals, plates
 cratons = minerals.invent_cratons(grid, meta["seed"], fields["is_continental"])
 keys = ("land_mask", "is_continental", "boundary_stress", "boundary_speed", "boundary_slip",
         "boundary_dist_km", "nearest_boundary", "uplift", "precipitation_mm", "temperature_c",
-        "flow_receiver", "slope", "river_width_m")
+        "flow_receiver", "slope", "river_width_m", "subduction")
 ore = minerals.resources(radius_km=grid.radius_km,
                          cell_km=float(grid.arc_dist[grid.neighbours >= 0].mean()),
                          craton_margin_km=cratons["craton_margin_km"],
                          iron_formation=cratons["iron_formation"],
+                         overriding=fields["overriding_plate"],
+                         plate_params=plates.PlateParams(**meta["params"]["plates"]),
                          **{k: fields[k] for k in keys})
 ```
 

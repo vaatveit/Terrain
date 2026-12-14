@@ -447,7 +447,7 @@ def convergence(grid, plates, is_continental, params=None) -> Convergence
 
 `derive_uplift(..., convergence=None)` multiplies its collision term by `collision` and its arc term by `arc`; `None` means the old behaviour. `generate_crust_tectonic` applies `collision` to the thickening. `deposit_scores` gains `subduction` and `overriding` (optional, default: old behaviour) and multiplies its `arc` by the arc weight and `axis` by the collision weight. Export `subduction` (f32) and `overriding_plate` (u8).
 
-- [ ] **Step 1: Failing tests** (two head-on hemispheres, as in the existing `head_on` fixture)
+- [x] **Step 1: Failing tests** (two head-on hemispheres, as in the existing `head_on` fixture)
 
 ```python
 def test_the_arc_stands_on_the_overriding_side_only():
@@ -468,9 +468,9 @@ def test_wider_belts_score_a_wider_arc():          # mineral-plan Step 0
     assert wide[2] > narrow[2]
 ```
 
-- [ ] **Step 2:** Run; expect failures. Implement.
-- [ ] **Step 3:** Make `plate_params` a required argument of `deposit_scores` and `resources`; pass `plate_params` from `generate_world.py`, and rebuild it from `_params_json` in the tuner. Re-tuning the weights waits for Task 30.
-- [ ] **Step 4:** Run `tests/test_plates.py tests/test_minerals.py tests/test_noise_stage1.py tests/test_export.py`. Record mean land uplift for seeds 1–3 before and after at n=256, Stage 1 only. Expect it to fall; do not compensate here. Commit.
+- [x] **Step 2:** Run; expect failures. Implement.
+- [x] **Step 3:** Make `plate_params` a required argument of `deposit_scores` and `resources`; pass `plate_params` from `generate_world.py`, and rebuild it from `_params_json` in the tuner. Re-tuning the weights waits for Task 30.
+- [x] **Step 4:** Run `tests/test_plates.py tests/test_minerals.py tests/test_noise_stage1.py tests/test_export.py`. Record mean land uplift for seeds 1–3 before and after at n=256, Stage 1 only. Expect it to fall; do not compensate here. Commit.
 
 ### Task 16: A correct deposition operator (error 4)
 
