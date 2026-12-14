@@ -42,6 +42,7 @@ YR_PER_MYR = 1.0e6
 # than as float32 round-off in the router. Matches Stage 6's tolerance, so the two stages
 # agree on which cells are lake bed.
 LAKE_TOL_M = 1.0e-3
+NEWTON_TOL_M = 1.0e-6
 
 
 @dataclasses.dataclass
@@ -219,7 +220,10 @@ class LemParams:
     # Time stepping.
     dt_myr: float = 0.5
     fill_every: int = 1    # priority-flood cadence; 1 is affordable, see docs
-    newton_iters: int = 8
+    # Most Newton steps a cell may take when n != 1; it stops once settled. Each step far
+    # from the answer only divides the drop by n/(n-1), so steep ground needs many. A fixed
+    # 8 left steady slopes up to 4.6% too steep at n = 2.
+    newton_iters: int = 50
 
 
 @njit(cache=True)
@@ -279,6 +283,9 @@ def solve_stream_power(z, order, rec, step_km, acc_km2, uplift_m, dt_yr,
         if n == 1.0:
             val = (zi + f * zr) / (1.0 + f)
         else:
+            # `f` divides by L once, but S^n = (dz/L)^n needs it n times. Without the rest,
+            # steady slopes come out L^((n-1)/n) too low: 45x at n = 2 and 2 km cells.
+            f /= length_m ** (n - 1.0)
             val = zi if zi > zr else zr
             for _ in range(newton_iters):
                 d = val - zr
@@ -287,7 +294,10 @@ def solve_stream_power(z, order, rec, step_km, acc_km2, uplift_m, dt_yr,
                     break
                 fx = val - zi + f * d**n
                 dfx = 1.0 + f * n * d ** (n - 1.0)
-                val -= fx / dfx
+                change = fx / dfx
+                val -= change
+                if abs(change) < NEWTON_TOL_M:
+                    break
         # Incision cannot cut below the receiver; that would invert the flow direction.
         out[i] = val if val > zr else zr
     return out
