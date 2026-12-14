@@ -1,25 +1,10 @@
 # A unified plan for ten minerals
 
-**Status: proposed, and on hold. Step 0 is done; nothing else here is built.** The terrain
-changed under this plan in December 2026, and several stand-ins below are no longer needed:
+**Status: proposed. The terrain work it was waiting for is done; none of the new minerals is
+built.** Written 2026-12-13, revised for [seven papers](#what-the-seven-papers-changed), and
+revised again 2026-12-14 for the terrain as it stands at commit `ba81c5f`. Every measured figure
+was taken again on the three `_cal` worlds unless it says otherwise.
 
-| Planned here | Now in the model |
-|---|---|
-| Step 0, belt widths in the scoring | Done: `plate_params` is a required argument, and the weights were re-tuned at n=785 |
-| Old belts, belt-bounded cratons, past latitude (additions 1, 2) | `fossil.py`; fields `fossil_belt_dist_km`, `fossil_subduction`, `craton`, `paleolatitude_100myr_deg` |
-| Ocean-side or collision belts (addition 3) | `subduction`, `overriding_plate` |
-| Sediment fill as a rank (addition 5) | `sediment_m`, in metres |
-| Inferred rock map (addition 6), limestone | `rock`; limestone is class 5, at 15% of land |
-| Foreland band by distance | `foreland`, which also sinks the ground |
-| Closed basins for nitrates | `salt_flat`: filled dry basins, 0.05 to 0.19% of land. Use it with the dry-climate rule |
-| Bog iron from monthly rain | `wetland`, `wetness_index`, `soil` |
-
-Still missing: back-arc stretching (addition 4) and `seafloor_copper` (addition 7). **Every
-"measured" figure below comes from the old worlds. Re-run the prototype before building.**
-
-Written 2026-12-13 against commit `b443bb6`,
-and revised the same day after reading seven papers
-([what changed](#what-the-seven-papers-changed)).
 It covers copper, tin, iron, gold, silver, lead, mercury, flint, nitrates and coal. Copper,
 iron and gold already ship; the other seven are new. It reopens the "copper, iron and gold"
 decision in [mineral-distribution.md](mineral-distribution.md), which holds the research
@@ -27,20 +12,20 @@ behind the existing three and most of the coal and lead sources.
 
 **Short answer**
 
-- All ten can be given a field. None needs a change to the terrain, climate or plate stages,
-  though the deepest gaps can only be truly fixed there.
+- All ten can be given a field, and the work left is smaller than before. The terrain now has
+  subduction, old mountain belts, rock types, forelands, river sediment, wetlands and past
+  latitude, which were most of what this plan had to fake. See
+  [What the new terrain supplies](#what-the-new-terrain-supplies).
 - **The sim is pre-industrial** (your decision, 2026-12-13), so the shares reflect what hand
-  miners could find and smelt, not modern tonnage. See
+  miners could find and smelt, not modern tonnage. The shipped copper, iron and gold weights were
+  re-tuned for the new terrain, but still to modern shares. See
   [Pre-industrial shares](#pre-industrial-shares).
-- The new rules need thirteen new deposit types, one each for iron and copper, and a set of new
-  shared layers. All go in `terrain/minerals.py`, as a post-process on fields that worlds already save.
-- **The biggest model gaps are reduced, not closed.** Eight additions give the minerals an invented
-  past, old mountain belts and a rock map without touching the terrain. See
-  [Reducing the biggest gaps](#reducing-the-biggest-gaps).
-- The existing code has a defect to fix first: it scores every `continents` world with
-  mountain belts a third of their real width. See [Step 0](#step-0-fix-the-belt-width).
-- The weakest results will be flint, limestone-hosted lead, coal and nitrates. They depend on
-  past seas and climates, which the model can now estimate but not know.
+- The rules need thirteen new deposit types, including one each for iron and copper.
+  All go in `terrain/minerals.py`, as a post-process.
+- The old `world_*_v` worlds lack the new fields, so they cannot carry the new minerals. The three
+  `_cal` worlds can be re-scored, but final tuning needs new worlds: three late terrain changes
+  have not been run at full size.
+- The weakest results will be nitrates, coal, limestone-hosted lead and flint.
 
 Labels used below: **sourced** (a paper says it), **measured** (run on saved worlds),
 **estimated** (my arithmetic on a published table), **judgement** (my choice, no source),
@@ -56,34 +41,23 @@ each cell, and every mineral is a different combination of the answers.
 
 | # | Shared layer | What it answers | Status |
 |---|---|---|---|
-| 1 | Boundary belts: `arc`, `axis`, `rift`, plus back-arc, foreland and fault bands | How far am I from which kind of plate edge? | First three exist; the rest are the same formula at another distance |
+| 1 | Boundary belts: `arc`, `axis`, `rift`, plus back-arc, vein and fault bands | How far am I from which kind of plate edge? | First three exist, and arcs now stand only on the upper plate; the rest are the same formula at another distance |
 | 2 | Depth window: `shallow`, `mid`, `deep` | How much rock has been eroded off? | Exists |
-| 3 | Ocean distance | Is this belt beside an ocean (Andes) or deep in a continent (Himalaya)? | **New.** Distance from the belt's boundary cell to oceanic crust |
-| 4 | Cratons | Am I near old, thick crust? | Exists, invented |
-| 5 | Limestone | Was this a shallow, clear sea? | **New.** Inferred; see below |
-| 6 | Climate today | Wet, dry, warm? | Exists; bog iron also needs the monthly rain |
-| 7 | River routing | What washed down from upstream? | Exists |
+| 3 | Subduction or collision | Andes or Himalaya? | Exists: `subduction`, `overriding_plate` |
+| 4 | Old belts, old rifts and cratons | Where were mountains and rifts long ago? | Exists, invented; two parts are not exported yet |
+| 5 | Rock | Limestone, granite, sea-floor sliver, sediment? | Exists: `rock` |
+| 6 | Foreland | Did mountains bend this ground down? | Exists for present belts: `foreland` |
+| 7 | Climate today, and wet ground | Wet, dry, warm, marshy? | Exists; `wetland` is new |
+| 8 | Past latitude | Was it wet or salty when the rock formed? | Exists: `plates.paleolatitude` |
+| 9 | River routing | What washed down from upstream? | Exists |
 
-### The new limestone layer
+### Limestone now comes from the rock map
 
-Flint, limestone-hosted lead and some coal sit in rocks laid down when the sea was higher. The
-model has no rock types and no sea-level history, so the layer is inferred: raise the sea over
-today's land, keep what floods and is connected to the ocean, then drop ground that is being
-uplifted, beside an active belt or near a big river's mud.
-
-**How high to raise the sea is solved, not chosen.** Limestone covers
-[15.2% of Earth's ice-free land](https://consensus.app/papers/details/w:f71f30d6-95a9-41d7-933c-cc6b9e86dbe9/?utm_source=claude_desktop)
-(sourced), so the level is the one at which the layer's score, averaged over land, is 0.152.
-Stage 1 already solves its sea level for a land target the same way. Measured on six worlds,
-that level is 8 to 9 m and floods 18 to 20% of land. A fixed height in metres would not
-carry over, because this world's relief is compressed.
-
-**A warm-sea term uses the past latitude.** Limestone scores in full where the plate sat below 35°
-100 million years ago, fading to 0.15 by 50°. With that term the solved level is 8 to 12 m and
-floods 20 to 28% of land on the nine worlds.
-
-**Today's temperature is not used.** The same source puts 28.2% of Earth's limestone in cold
-climates and 8.6% in polar ones, because the plates have moved since it formed.
+The plan used to solve for a raised sea to find limestone. The generator now does much the same job
+itself: low ground joined to the sea, at a past latitude below 35° and fading out by 50°, up to
+[15.2% of land](https://consensus.app/papers/details/w:f71f30d6-95a9-41d7-933c-cc6b9e86dbe9/?utm_source=claude_desktop).
+It comes out at 15.4 to 15.7%. My layer is dropped. `flint` and `carbonate_lead` use rock class 5, so
+they always sit on ground the map shows as limestone.
 
 ---
 
@@ -96,12 +70,12 @@ tin's, which is sourced, and mercury's and silver's, which are estimated.
 
 | Resource | Deposit type | Where it scores | Share |
 |---|---|---|---|
-| **Copper** | `supergene_copper`, `sediment_copper`, `porphyry`, `iocg` | As built, but arc types weaken in collisions and rift copper reads past latitude | 35 / 30 / 10 / 10 (now 20 / 23 / 40 / 17) |
-| | **`seafloor_copper`** | Slivers of old sea floor along mountain-belt seams, such as Cyprus and Rio Tinto | 15 |
+| **Copper** | `supergene_copper`, `sediment_copper`, `porphyry`, `iocg` | As built, but rift copper also uses old rifts, and reads past latitude instead of today's rain | 35 / 30 / 10 / 10 (now 20 / 23 / 40 / 17) |
+| | **`seafloor_copper`** | Rock class `ophiolite`: slivers of old sea floor, as in Cyprus | 15 |
 | **Gold** | `placer_gold`, `orogenic_gold`, `epithermal_ls`, `epithermal_hs` | As built, with old belts added to `orogenic_gold`; `porphyry` and `iocg` dropped | 50 / 30 / 12 / 8 (now 15 / 40 / 15 / 15, and 10 / 5) |
-| **Iron** | **`bog_iron`** | Wet most months; nearly flat; cold to temperate, fading from 18 to 24 °C; not ice | 40 |
-| | `enriched_iron`, `kiruna_iron`, `bif_iron`, `channel_iron` | As built, on the moved cratons | 35 / 10 / 10 / 5 (now 50 / 10 / 35 / 5) |
-| **Tin** | **`tin_granite`** | Back-arc band, centred 4.6 km from the boundary, 3.1 km behind the arc; stronger far from the ocean and with more slip; mid depth. Present and old belts | 50 |
+| **Iron** | **`bog_iron`** | `wetland` ground, full from 3 to 18 °C, gone below −2 and above 24 | 40 |
+| | `enriched_iron`, `kiruna_iron`, `bif_iron`, `channel_iron` | As built | 35 / 10 / 10 / 5 (now 50 / 10 / 35 / 5) |
+| **Tin** | **`tin_granite`** | Back-arc band, centred 4.6 km from the boundary, 3.1 km behind the arc; stronger in collisions and with more slip; mid depth. Present and old belts. 0.3 strength off granite and metamorphic rock (J). Clustered into a few rich provinces (invented) | 50 |
 | | **`placer_tin`** | Rivers just below it, by the gold-placer routing with 0.3 of its reach (J) | 50; sourced, at least half of all tin mined |
 | **Silver** | `epithermal_ls`, `epithermal_hs` | Existing types, split by stretching as well as sliding | 46 / 4 |
 | | `vein_lead` | Silver from lead veins, replacements and skarns | 20 |
@@ -110,14 +84,14 @@ tin's, which is sourced, and mercury's and silver's, which are estimated.
 | | `sediment_copper` | Silver from copper ore; `porphyry` is left out | 4 |
 | | `seafloor_copper` | Silver from sea-floor sulfides | 4 |
 | **Lead** | **`margin_lead`** | Within about 2 km of a passive coast; near a craton edge; better at a past latitude where salts form; low uplift | 20 |
-| | **`rift_lead`** | Rift at twice the copper width; near a craton edge; better at a past latitude where salts form | 15 |
-| | **`carbonate_lead`** | Limestone layer × foreland band | 25 |
-| | **`vein_lead`** | Outer arc, centred 2.3 km from the boundary; shallow and mid depth. Present and old belts | 40 |
+| | **`rift_lead`** | Present or old rift, at twice the copper width; near a craton edge; better at a past latitude where salts form | 15 |
+| | **`carbonate_lead`** | Limestone × foreland, of present and old belts | 25 |
+| | **`vein_lead`** | Outer arc, centred 2.3 km from the boundary, half the arc's width; shallow and mid depth. Present and old belts | 40 |
 | **Mercury** | **`hot_spring_mercury`** | Arc band favouring slip, or a rift at half strength; shallowest ground only (`shallow`²) | 40 |
-| | **`silica_carbonate_mercury`** | Between the arc and the plate edge, where that edge is beside an ocean; plus sliding boundaries at a tenth of the strength; shallow | 60 |
-| **Flint** | **`flint`** | Limestone layer, deeper half of the flood | 100 |
+| | **`silica_carbonate_mercury`** | Upper plate of a subduction zone, between the arc and the plate edge; plus sliding boundaries at a tenth of the strength; shallow. 0.3 strength more than 1 km from `ophiolite` (J) | 60 |
+| **Flint** | **`flint`** | Limestone, full on its lowest 30% and fading out by the 90th percentile of its height | 100 |
 | **Nitrates** | **`nitrate`** | Rain under 15 mm/yr, full below 3; low uplift; 0.3 strength below 5 °C; not ice, lake or river | 100 |
-| **Coal** | **`coal`** | In a wet belt at its past latitude; nearly flat; on the once-flooded coastal plain (0.6), in a foreland (1), in a rift (1) or on thick river sediment (0.5). Forelands of old belts count, at any slope | 100 |
+| **Coal** | **`coal`** | On sediment, in a wet belt at its past latitude, and in a foreland of a present or old belt (1), a rift (1) or the once-flooded coastal plain (0.6) | 100 |
 
 ### Pre-industrial shares
 
@@ -142,10 +116,12 @@ no depth for seams.
 
 ### Why, and how far to trust each
 
-**Copper, iron, gold.** Keep the existing rules, fix the belt width, and re-tune to the
-pre-industrial shares. `bog_iron` is the one new type. It makes iron depend partly on climate
-and lowland instead of invented cratons, which is an improvement. Its share swings most between
-worlds, because some have little wet lowland.
+**Copper, iron, gold.** Keep the existing rules and re-tune to the pre-industrial shares.
+`bog_iron` is the one new iron type. It makes iron depend partly on climate and lowland instead
+of invented iron provinces, which is an improvement. Using the new `wetland` field also steadied it:
+it carries 35 to 47% of iron across the three worlds. Laterite is now mapped as a soil, on 16 to
+18% of land, and was smelted in Africa and India (general knowledge, unsourced). I left it out
+because ground that common would hide everything else.
 
 **Tin: fairly good confidence.** Over 99% of tin comes from late, highly evolved granites. In
 the Andes the copper and tin belts lie about 300 km apart (*Lehmann*), which is 3.1 km here, and
@@ -159,7 +135,12 @@ An earlier draft said tin needs old, weathered sediment as a source, which the m
 see. *Lehmann* argues that tin-enriched source rock has never been shown to be necessary: how
 far the granite evolved matters more. Other authors disagree, so that gap matters less than I
 first said.
-What the belt does miss is patchiness: four regions gave about 85% of all tin. At least half
+The rock map now helps: 47 to 56% of tin's score falls on granite or metamorphic rock, up from 21 to
+28% without the rock term. What the belt does miss is patchiness:
+four regions gave about 85% of all tin. You chose to copy that, so smooth noise will pick provinces holding a
+quarter of the belts' score, and the rest keeps a twentieth. By arithmetic that puts about 87% of tin
+inside them. How many provinces that makes is **not measured yet**, and every tin and silver figure in this plan is
+from before it. At least half
 came from placers within a few kilometres of their source, which is less than one cell here, so
 the reach is short on purpose.
 
@@ -202,8 +183,8 @@ Four cautions:
 - `epithermal_ls` already stands for both low- and intermediate-sulfidation veins in
   [mineral-distribution.md](mineral-distribution.md). The silver-rich ones form where an arc is
   [stretched, or behind it](https://consensus.app/papers/details/w:503ef652-e710-4ab2-885f-3f2649fc131b/?utm_source=claude_desktop).
-  The type covers only the arc, with sliding as a stand-in for stretching. Addition 4
-  [below](#reducing-the-biggest-gaps) fixes both.
+  The shipped type covers only the arc, with sliding as a stand-in for stretching.
+  [Back-arc stretching](#2-back-arc-stretching) fixes both.
 
 My earlier estimate from the 1986 *Cox & Singer* tables put epithermal veins at 6 to 25% of modern
 silver. *Arribas* gives 47%. That estimate was too low and is dropped. It multiplied average
@@ -224,9 +205,9 @@ two families.
   The dryness term is supported: over 85% of the younger clastic ores formed at
   latitudes where evaporation is high today (*Leach*). All giant sediment-hosted deposits lie
   [within 200 km of the edge of thick lithosphere](https://spiral.imperial.ac.uk/handle/10044/1/80518),
-  hence the craton term, which is invented.
-- *Limestone-hosted*, inland of mountain belts. It needs both the limestone layer and a
-  foreland, and the model has only a stand-in for each. *Leach* confirms the setting, and that
+  hence the craton term. Those cratons rest on invented old belts.
+- *Limestone-hosted*, inland of mountain belts. It needs both limestone and a
+  foreland, and the model now has both. It covers 3.9 to 4.8% of land. *Leach* confirms the setting, and that
   the kind of mountain belt does not matter much. Single deposits hold 48 Mt of lead, or
   roughly 65 to 75 with the districts reported only as totals, against about 140 to 160 for
   clastic. Veins, replacements and skarns add about a fifth of all lead in *Cox & Singer*.
@@ -249,37 +230,42 @@ hot-spring, silica-carbonate and Almadén. *Cox & Singer* changed how the first 
 By contained metal, hot-spring deposits hold 18% of the two (medians) or 55% (means), from 20
 and 28 deposits; hence 40 / 60. Almadén cannot be placed: it holds about a third of the world's
 known mercury, sits inside a plate, and almost nothing resembles it. Hot-spring mercury and
-`epithermal_ls` overlap strongly (0.78 to 0.87, where 1 is identical), so those two will usually
-share ground.
+`epithermal_ls` overlap moderately (0.36 to 0.47, where 1 is identical), so those two will often
+share ground. Serpentinite is part of the sea-floor slivers the rock map now shows, so the second type
+favours them. Its share of mercury is the least steady split in the plan: 50 to 67%.
 
 **Flint: weak to moderate.** Nodular chert is most common in limestone laid down
 [below the reach of ordinary waves](https://consensus.app/papers/details/w:b900f52d-0339-4450-9399-9a9a16d91da5/?utm_source=claude_desktop)
-and rare in shallow, rough water (sourced), so flint takes the deeper half of the flood.
+and rare in shallow, rough water (sourced), so flint takes the lowest limestone,
+as a stand-in for the deepest water.
 *Maliva & Siever* weaken that rule: they find chert nodules in limestone from tidal flats to the
 deep ocean, with no limit set by environment. What matters is how many siliceous sponges lived
 there. They call the evidence for a sponge source firm in all six limestones they studied, and
 rate volcanic silica as minor. [Others disagree](https://consensus.app/papers/details/w:4466a97f-8855-41bf-bc36-8094c178f859/?utm_source=claude_desktop).
 The model has no sponges, so the depth rule stays as the best stand-in. The paper gives no figure
-for how much limestone carries chert, so flint's area remains a judgement.
+for how much limestone carries chert, so flint's area remains a judgement: 14% of land, or most of the limestone.
 
 **Nitrates: the rule is good, the map will look wrong.** Atacama nitrate fell from the air
 onto ground that then stayed rainless: the signature is lost
 [above about 15 mm of rain a year](https://consensus.app/papers/details/w:c7e05a54-f367-480c-8a57-d165295db3d0/?utm_source=claude_desktop)
 (sourced). The ore itself needs less still. The mining districts get under 3 mm a year, and the
 deposits began when rain fell below 1 to 4 mm (*Reich & Bao*), so the score now peaks at 3 mm
-rather than 5. Ground that dry is 0.2 to 0.4% of land here. The districts lie in a lowland
+rather than 5. Ground under 15 mm is 0.2 to 0.9% of land here. The districts lie in a lowland
 between the coastal hills and the Andes. Mountain groundwater brought the iodine there, but the
 nitrate itself came from the air. Whether the mountains also made the deposits richer is an open
 question in the paper, so no mountain term is added yet. What the model cannot check is duration: the Atacama has been this dry for about 10 million years.
 
-**Correction: the model does have a dry subtropical belt, only a weak one.** An earlier version of
-this plan said it had none, following the README. On all nine saved worlds, median rain at 25–35°
-is 43 to 80% of that at 35–45°. The *mean* still falls steadily from the equator, which is what the
-README describes. But few places in the belt are dry enough: 18 to 73% of the ground under 15 mm
-lies at 15–45°, and most of the rest is colder. Cold nitrate is not absurd, since Antarctic dry valleys have
+**Most of it is cold.** The subtropical dry belt is real but weak: median rain at 25–35° is 60 to 86%
+of that at 35–45° on the three worlds. But only 10 to 14% of the ground under 15 mm is at or above 5 °C.
+Cold nitrate is not absurd, since Antarctic dry valleys have
 [concentrations at least as high](https://consensus.app/papers/details/w:1b8a1687-2a34-408b-a3fd-3d61fc2e72f7/?utm_source=claude_desktop)
-as the Atacama's. But the mined ore is in a warm desert, so ground below 5 °C now scores at 0.3 of
-full strength (J, not yet tested). Small Atacamas then outrank the polar ground. The other historical
+as the Atacama's. But the mined ore is in a warm desert, so ground below 5 °C scores at 0.3 of
+full strength (J). Warm ground then carries 13 to 33% of the score, so most nitrate will still be found
+in cold deserts.
+
+**The new salt flats do not help.** They looked like the missing closed basins, but on the three worlds none
+of them gets under 15 mm of rain, so requiring one would leave no nitrate at all. They mark common
+salt instead, which the sim can use directly. The other historical
 source, **saltpetre**, formed from [human and livestock waste](https://consensus.app/papers/details/w:30f3b227-0e28-4e0a-b844-01aed99df49a/?utm_source=claude_desktop)
 around villages in warm, seasonally dry places. It depends on population, so it belongs in the
 sim.
@@ -290,11 +276,12 @@ that sinks slowly, [0.1 to 0.2 mm a year and not over 0.5](https://consensus.app
 which is typical of forelands. Sinking must nearly match peat growth: the limit is 1.18 times it
 (*Bohacs & Suter*). Passive margins, forelands and rifts can all meet that. The same paper calls
 coastal plains the most important coal-forming areas, and shows the sea controlling the water
-table at least 40 km inland. So the once-flooded plain now scores 0.6, not 0.25. In the first
-prototype it carried 89 to 96% of coal. With old belts added, their forelands carry 20 to 42%, so
-inland coalfields now appear.
-Earth's coal records where each plate sat 50 to 300 million years ago, so the rule now asks whether
-the ground was wet *then* (additions 1 and 2 [below](#reducing-the-biggest-gaps)), not today.
+table at least 40 km inland. So the once-flooded plain scores 0.6. Forelands of old belts carry 40 to 46% of
+coal, so inland coalfields appear.
+Earth's coal records where each plate sat 50 to 300 million years ago, so the rule asks whether
+the ground was wet *then*, not today: 38 to 42% of coal lies on ground with under 500 mm of rain now.
+It covers 18 to 19% of land, which may be too much; tighten it in the viewer check. Peat, a separate
+fuel, is now mapped in `soil`, on 1 to 3% of land.
 
 ---
 
@@ -310,243 +297,179 @@ the ground was wet *then* (additions 1 and 2 [below](#reducing-the-biggest-gaps)
 | *Bohacs & Suter* | Coastal-plain coal raised from 0.25 to 0.6 |
 | *Maliva & Siever* | No rule changed. Sponge source favoured; confidence in the depth rule lowered |
 
-The rules got better inputs. None of the papers removes a gap in the model itself; the additions
-[below](#reducing-the-biggest-gaps) are for that.
+None of the papers removes a gap in the model itself; the [new terrain](#what-the-new-terrain-supplies) is
+what did that.
 
 ---
 
 ## What the prototype measured
 
-A throwaway script, [deposit_rules.py](spikes/minerals/deposit_rules.py), ran the rules on six production worlds (seeds 42, 1, 149, 999, 99, pi),
-using each world's own belt widths. These figures come from before the gap additions, whose results
-are in [the next section](#reducing-the-biggest-gaps).
+A throwaway script, [deposit_rules.py](spikes/minerals/deposit_rules.py), runs every rule on the
+three `_cal` worlds (seeds 42, 1 and 149, n=785). Its results are committed beside it. The version
+that ran on the old worlds is at commit `cccfcdf`.
 
 | Type | Land scoring above 0.1 | Note |
 |---|---|---|
-| `tin_granite` | 7.9–12.7% | Overlaps gold lodes 0.14–0.19 and porphyry 0.42–0.50 |
-| `placer_tin` | 0.3–0.6% | |
-| `margin_lead` | 11.4–14.9% | Broad and weak; its peak is 0.34 |
-| `rift_lead` | 2.1–4.2% | |
-| `carbonate_lead` | 0.8–1.5% | |
-| `vein_lead` | 16.1–24.4% | Broadest metal type; narrow the band if it looks smeared |
-| `hot_spring_mercury` / `silica_carbonate_mercury` | 5.5–10.4% / 0.6–1.2% | A third to a half of the second comes from the arc-to-trench strip |
-| Limestone layer / `flint` | 16.7–17.8% / 10.9–11.8% | |
-| `coal` | 4.4–10.1% | Varies a lot between worlds |
-| `nitrate` | 0.7–1.2% | 0.1–0.6% if cold ground is faded out below 10 °C |
+| `tin_granite` / `placer_tin` | 5.1–5.9% / 0.1–0.3% | Overlaps porphyry by only 0.09–0.11 |
+| `vein_lead` | 19–21% | Broadest metal type, even after halving the band, which had covered 32–35% |
+| `margin_lead` | 15–17% | Broad and weak; its peak is 0.35 |
+| `rift_lead` | 1.7–2.1% | |
+| `carbonate_lead` | 3.9–4.8% | |
+| `epithermal_ls` / `epithermal_hs` | 2.5–4.3% / 2.3–5.0% | |
+| `seafloor_copper` | 1.0% | The area is set by the rock map |
+| `hot_spring_mercury` / `silica_carbonate_mercury` | 3.7–6.8% / 0.3–0.7% | |
+| `bog_iron` | 1.3–2.5% | |
+| `flint` | 13.6–13.8% | |
+| `coal` | 18–19% | |
+| `nitrate` | 0.1–0.8% | |
 
-Every type appeared on every world. One set of weights held the splits across all six, with no
-type more than 3 points from its share for tin, 4 for mercury, 5 for gold and lead, and 6 for silver.
-Copper strays by up to 12 points and iron by up to 22: bog iron covers 1.0 to 6.0% of land and
-carries 21 to 62% of iron depending on the world.
+Every type appeared on every world. One set of weights per resource was fitted to all three, and
+this is the furthest any type then strays from its share:
+
+| Resource | Worst stray, points | Which |
+|---|---|---|
+| Lead | 2.8 | `carbonate_lead` |
+| Tin | 3.4 | Both |
+| Iron | 6.5 | `bog_iron` |
+| Silver | 6.8 | `epithermal_ls` |
+| Copper | 8.2 | `supergene_copper`, then `sediment_copper` |
+| Gold | 8.2 | `placer_gold` |
+| Mercury | 9.5 | Both |
+
+Three worlds are few, so expect a wider spread on others.
 
 **One byte is too coarse for some mixes.** Weights are set so that a small, rich type such as
 placers can outscore a broad, weak one. The broad one is then squeezed into a few steps out of
-255: `margin_lead` peaks at 2 in the silver byte, and `porphyry` at 4 in copper. Most of their
+255: the weakest type peaks at 1 in silver, 2 in gold and 5 in copper and iron. Most of their
 ground would round to zero. Store these fields in 16 bits, or export the deposit types separately.
 
 ---
 
-## Reducing the biggest gaps
+## What the new terrain supplies
 
-Eight additions, all computed after the world is built, from fields that saved worlds already
-hold. I tested 1 to 7 on all nine saved worlds with
-[gap_additions.py](spikes/minerals/gap_additions.py), but not yet their effect on the lead, flint, gold
-and iron splits. They change where ore goes, not the terrain.
+Six of the eight additions this plan proposed are now in the generator, in whole or in part, and some
+go further than the plan did, because they also shape the ground.
 
-| # | Addition | Gaps | Basis | Used by |
-|---|---|---|---|---|
-| 1 | **Rewind the plates** for past latitude | 1, 3, 5 | Derived from each plate's motion | Coal, limestone, flint, rift copper, rift and margin lead |
-| 2 | **Old mountain belts**, with cratons between them | 1, 6, 10 | **Invented** | Tin, `vein_lead`, orogenic gold, coal, iron |
-| 3 | **Ocean-side or collision** belts | 7 | Derived from distance to ocean crust | Porphyry, epithermal, iron oxide types, tin, mercury |
-| 4 | **Back-arc stretching** from plate motion | 8 | Derived | `epithermal_ls`, so silver |
-| 5 | **River-borne sediment** | 4 | Derived from uplift and river routing | Coal |
-| 6 | **Rock map** | 2 | Inferred; areas solved to Earth's | Limestone types; exported for the sim |
-| 7 | **`seafloor_copper`** along belt seams | 16 | Follows 2 and 3 | Copper, silver |
-| 8 | **Weaker cold-desert nitrate** | 5 | Judgement | Nitrates |
+| Planned here | Now in the model | What it means for minerals |
+|---|---|---|
+| Belt widths in the scoring | `plate_params` is a required argument | The old maps' narrow belts are fixed |
+| Past latitude | `plates.paleolatitude`; field for 100 million years ago | Coal, flint, limestone, salts |
+| Old belts, and cratons between them | `fossil.py`: `fossil_belt_dist_km`, `fossil_subduction`, `craton` | Old belts cover 20 to 29% of land. They feed rocks and cratons, **but no ore type yet** |
+| Ocean-side or collision | `subduction`, `overriding_plate` | 70 to 77% of closing boundary on continents subducts. Arc ore stands on the upper plate only, and not in collisions |
+| River-borne sediment | `sediment_m`, in metres | Basin fill is 3% of land, against 15.5% on Earth |
+| Rock map | `rock`, which also sets how fast rivers cut | Limestone, granite and sea-floor slivers can host ore directly |
+| Foreland, as a distance band | `foreland`, which also sinks the ground | Coal and limestone lead |
+| Bog iron from monthly rain | `wetland`, on 4 to 9% of land | Bog iron |
 
-### 1. Rewind the plates
+**Subduction is still inferred.** Continents and plates are laid down independently, so 97 to 98% of
+closing boundary has continent on both sides (measured on the old worlds). The model ranks each
+boundary by its distance to ocean crust, with the 2 and 6 km limits this plan proposed. They are
+judgements; *Bird* (below) would check them.
 
-Each plate turns about a fixed pole at a fixed rate, and both can be rebuilt from the saved seed
-and settings: rebuilt speeds matched the saved ones exactly on all nine worlds. Turning each cell
-back gives its latitude 100 and 300 million years ago. Distances are scaled to Earth's, so a plate
-crosses the same fraction of the globe as a real one would.
+---
 
-- **Coal** scores where past latitude was wet: below about 15°, or 40 to 75°. Coal older than
-  250 million years formed [near 25 °C with 1,300 mm of rain](https://consensus.app/papers/details/w:25dec7f1-0ba7-45c1-95b8-f971f0109428/?utm_source=claude_desktop),
-  and later coal at 0 to 21 °C with 900 mm. The latitude limits are my reading of that (J).
-- **Salts**, which help rift copper and clastic lead, score at past latitudes of about 10 to 40°,
-  [where they have formed for 300 million years](https://consensus.app/papers/details/w:929697aa-1d66-49d6-b44a-bb46525357fb/?utm_source=claude_desktop).
-- **Limestone and flint** favour past latitudes below 35°, fading by 50° (J).
+## What is still to build
 
-Measured: 29 to 70% of coal now lands on ground too dry for it today. Coal also becomes steadier
-between worlds: its total varies by 10% instead of 31%. It covers more land, 14 to 18% above a
-score of 0.1 instead of 5 to 12%, which may be too much; tighten it in the viewer check.
+### 1. Ore in old belts and old rifts
 
-**Limit:** plates keep their present outlines and never change course, so this gives plausible
-latitudes, not a history. Neighbouring plates can differ sharply at their shared edge.
+Much of Earth's tin, lead and coal lies along belts that stopped moving long ago. Old belts are
+deeply worn, so they keep tin, lead veins, orogenic gold and coal forelands, and get no epithermal,
+porphyry or mercury ore. Old rifts keep rift copper and rift lead.
 
-### 2. Old mountain belts
-
-Much of Earth's tin, lead and coal lies along belts that stopped moving long ago. I run
-`build_plates` a second time with its own seed and keep only its closing boundaries on
-continental crust, outside present belts.
-
-- Old belts cover 9 to 18% of land beyond the present ones.
-- They are deeply eroded, so they keep tin, lead veins, orogenic gold, sea-floor slivers and
-  coal forelands, and get no epithermal, porphyry or mercury ore.
-- Old ore scores 0.35 of present ore (J). It then carries 37 to 52% of tin and 36 to 51% of lead
-  veins.
-- **Cratons become the ground farthest from any old belt**, at the same 30% of continental crust.
-  On Earth the old belts wrap around the cratons. Cratons drawn from noise overlap old belts by 12
-  to 23%; these never do.
+Old tin and lead veins score 0.35 of present ones, and old gold half of that (J). Old belts then
+carry 45 to 49% of tin, 34 to 46% of lead veins, and 67 to 73% of orogenic gold. **The gold figure
+looks high**; lower its factor if the map looks wrong. The old belts' upper side and the old rifts are
+computed but not exported. The prototype rebuilt both from the seed and matched the saved fields.
 
 **Limit:** nothing shows in the terrain. Old ore can sit on flat ground, as it does in Cornwall.
 
-### 3. Ocean-side or collision belts
-
-**The plate edges ignore the coasts.** Continents are drawn from noise, so 97 to 98% of closing
-boundary cells on continental crust have continent across the line as well. True Andes-type edges
-are almost absent, and a strict rule would remove most copper and silver.
-
-Instead, each stretch of boundary is ranked by its distance to ocean crust on either side: fully
-ocean-side within 2 km (about 200 on Earth) and fully collision beyond 6. That makes 61 to 86% of
-it ocean-side. Arc ores keep 20% of their strength in full collisions, which leaves porphyry with
-66 to 86% of its former total. All four numbers are judgements; *Bird* (below) would check them.
-
-### 4. Back-arc stretching
+### 2. Back-arc stretching
 
 On Earth the crust behind an arc stretches where the upper plate
 [moves away from the trench](https://consensus.app/papers/details/w:8caf722d-ec4d-4501-a2e5-59af367ab74e/?utm_source=claude_desktop),
 and shortens where it advances. The model has that motion. The stretched share is added to the
 sliding share that already splits `epithermal_ls` from `epithermal_hs`, and extends
-`epithermal_ls` into the back-arc at half strength (J). About a quarter of boundary cells are
-stretched (22 to 37%). The source warns that some real trenches break the rule.
+`epithermal_ls` into the back-arc at half strength (J). It affects 28 to 30% of arc ground. The
+source warns that some real trenches break the rule.
 
-### 5. River-borne sediment
+### 3. Past wet and salty belts
 
-The rock each river has picked up from rising ground is followed downstream with the placer
-routine. Nearly flat land within about 1 km of a large river scores by how much arrives: 3 to 5% of
-land scores above 0.5. Coal can use it at half weight. It ranks places and gives no thickness, so
-coal grade stays out of reach.
+- **Coal** scores where past latitude was wet: below about 15°, or 40 to 75°. Coal older than
+  250 million years formed [near 25 °C with 1,300 mm of rain](https://consensus.app/papers/details/w:25dec7f1-0ba7-45c1-95b8-f971f0109428/?utm_source=claude_desktop),
+  and later coal at 0 to 21 °C with 900 mm. The latitude limits are my reading of that (J). Old
+  forelands use 300 million years ago, the rest 100.
+- **Salts**, which help rift copper and clastic lead, score at past latitudes of about 10 to 40°,
+  [where they have formed for 300 million years](https://consensus.app/papers/details/w:929697aa-1d66-49d6-b44a-bb46525357fb/?utm_source=claude_desktop).
 
-### 6. Rock map
+**Limit:** plates keep their present outlines and never change course, so this gives plausible
+latitudes, not a history.
 
-One class per cell, each cut so its area matches Earth's ice-free land, as the limestone layer
-already is. Every class reached its target on every world.
+### 4. Ore tied to the rock map
 
-| Class | Share | Placed by |
-|---|---|---|
-| Limestone | 15 (solved by score; covers 16–18) | Limestone layer |
-| River sediment | 15.5 | Addition 5 |
-| Old shield | 11.5 | Cratons |
-| Granite | 7.4 | Deeply eroded belts, present and old |
-| Volcanic | 6.7 | Arcs, where not deeply eroded |
-| Metamorphic | 4.1 | Belt axes |
-| Sea-floor slivers | 1 (J) | Addition 7 |
-| Other sedimentary | The rest, 36–38 | Default |
-
-Shares other than limestone and slivers come from a
-[global rock map](https://consensus.app/papers/details/w:1f1b14cf-be2e-4352-82fb-0540067d267c/?utm_source=claude_desktop).
-It is exported as `field_rock`, so the sim can also use it for building stone, clay and soil.
-**It does not affect erosion**; that would mean regenerating and recalibrating the terrain.
-
-### 7. Sea-floor copper
-
-Sulfide bodies formed on the sea floor reach land when ocean crust is caught in a collision. The
-type scores within about 0.5 km of a belt's seam, present collisions or old belts, and covers
-about 2 to 4% of land above 0.1. Old belts carry 81 to 94% of it. Serpentinite occurs in the same
-slivers, so `silica_carbonate_mercury` could favour them; that is untested and left out.
-
-With additions 1 to 4 and 7, the worst copper type strays 15 points from its share on the nine
-worlds, against 18 without them. Rift copper is the one that got *less* steady, because past
-latitude varies more between worlds than today's rain. The worst silver type strays by 4 points,
-on the six worlds that also have lead figures.
+`seafloor_copper` is the ophiolite class itself. Tin favours granite and metamorphic rock, and one
+mercury type favours ophiolite. Other rocks keep 0.3 (J), because the rock map shows only what is at
+the surface.
 
 ### What only a deeper change would fix
 
 | Change | Would fix | Why not now |
 |---|---|---|
-| Plates simulated through time | Gap 1 fully, and the invented parts of 2, 3 and 10 | A different project |
-| Plate edges drawn to coasts | Gap 7: real Andes-type margins | Moves every mountain range; regenerates all worlds |
-| A second air layer in the climate | Gap 5: true hyper-arid deserts | Three cheaper tries [failed](terrain-algorithms.md) |
-| Deposition in the erosion model | Gap 4: sediment thickness, coal grade | Disturbs the calibrated terrain |
+| Plates simulated through time | Gap 1 fully, and the invented old belts and cratons | A different project |
+| Plate edges drawn to coasts | Gap 2: real Andes-type margins | Moves every mountain range |
+| A second air layer in the climate | Gap 3: warm deserts dry enough for nitrate | Three cheaper tries [failed](terrain-algorithms.md) |
 
-If you ever regenerate the worlds, **drawing plate edges to coasts is the one I would do first**.
+**Drawing plate edges to coasts is the one I would do first.**
 
 ---
 
 ## Build order
 
-### Step 0: fix the belt width — done
-
-`generate_world.py` and `tune_mineral_weights.py` never pass the world's plate settings to the
-scoring, so `deposit_scores` falls back on default widths. The `continents` preset widens
-mountain belts and arcs threefold. That preset came a month after the weights were tuned, so
-this looks like an oversight. Confirmed: re-scoring worlds 42 and 1 with default widths
-reproduces their shipped fields exactly.
-
-The effect is large. With the right widths the arc types cover two to three times more ground
-(world 1: porphyry 6.7 → 17.7 score-area per 1,000 of land). The published splits have also
-drifted (worlds 42, 1 and 149): rift copper now carries 28–49% of copper against a target of 23%, and
-Kiruna iron 16–21% of iron against 10%.
-
-1. Pass `plate_params` at both call sites; make the argument required so it cannot recur.
-2. Have the tuner rebuild `PlateParams` from the world's saved `_params_json`.
-3. Add a test that a world with wider belts scores a wider arc.
-4. Leave the re-tune to Step 6, because Steps 1 to 4 change the same types. If the work stops
-   here, re-tune copper, iron and gold now, to the pre-industrial shares.
-
-**This changes the shipped copper, iron and gold maps.** Saved worlds can be re-scored without
-regenerating them. Effort: small.
-
-### Steps 1 to 6
+Step 0, the belt width, is done.
 
 | Step | Work | Effort | Done when |
 |---|---|---|---|
-| 1. Gap additions | Past latitude, old belts, belt-bounded cratons, ocean-side or collision, back-arc stretching, sediment fill | Medium | Rebuilt plate speeds match the saved ones exactly; no craton overlaps an old belt; a hand-made coast gives an ocean-side arc and an inland collision |
-| 2. Other shared layers | Ocean distance, back-arc, arc-to-trench, foreland and fault bands; limestone with its solved level; rock map | Medium | Limestone averages 15.2 ± 0.5% and each rock class meets its target on every world |
-| 3. Boundary metals | Tin (both), mercury (both), `vein_lead`, `seafloor_copper`; old belts added to `orogenic_gold` | Small | Tin peaks 3.1 km inland of porphyry; mercury is zero on high-uplift ground |
-| 4. Sedimentary types | `rift_lead`, `margin_lead`, `carbonate_lead`, `flint`, `coal`, `bog_iron` | Medium | Flint and `carbonate_lead` never score off limestone; coal is zero at past latitudes of 15–40° and above 75° |
+| 1. New worlds | Generate three at n=785 with the current generator, one at a time. **Started 2026-12-14** | Machine time | The terrain targets in [terrain-fix-plan.md](terrain-fix-plan.md) still hold |
+| 2. Inputs | Pass the old belts' upper side, old rifts and upper-plate motion to the scoring, and export them; back-arc, vein and fault bands | Small | Values rebuilt from a saved seed match the exported ones |
+| 3. Boundary metals | Tin (both) and its provinces, mercury (both), `vein_lead`, `seafloor_copper`, back-arc stretching; old belts added to `orogenic_gold`, and so to its placers | Medium | Tin peaks 3.1 km inland of porphyry; mercury is zero on high-uplift ground; nothing from an arc on the lower plate |
+| 4. Sedimentary types | `rift_lead`, `margin_lead`, `carbonate_lead`, `flint`, `coal`, `bog_iron`; rift copper moved to past latitude and old rifts | Medium | Flint and `carbonate_lead` never score off limestone; coal is zero at past latitudes of 15–40° and above 75°; bog iron is zero off `wetland` |
 | 5. Nitrates and silver | `nitrate`; silver from existing and lead types | Small | Nitrate is zero above 15 mm and on ice |
-| 6. Tune and export | One re-tune of all types; seven new `field_resource_*` fields at 16 bits, `field_rock`, weights, manifest, viewer check; README updated, including its desert-belt note | Medium | Each type within 10 points of its share averaged over the nine saved worlds; a world may still lack a resource |
+| 6. Tune and export | One re-tune of all types to the pre-industrial shares; seven new `field_resource_*` fields, all ten at 16 bits; weights, manifest, viewer check, README | Medium | Each type within 10 points of its share on every tuning world |
 
-New inputs to the scoring, all already in `world.npz`: `plate_id`, `elevation`, `margin_class`, `biome`,
-`precipitation_monthly_mm` and `discharge_km3_per_yr`. Potential evaporation is recomputed by
-`hydrology.potential_evapotranspiration`. Seven more fields at 16 bits add about 86 MB a
-world before compression, and the rock map 6 MB.
+**Step 6 changes the shipped copper, iron and gold maps.** Step 1 is needed because the three `_cal`
+worlds were made before the whole-run sinking limit, the savanna rule and the salt flats. The first of
+those moves the ground. The new ones are `world_42_v2`, `world_1_v2` and `world_149_v2`.
+
+The scoring also needs these fields, all in new worlds: `rock`, `wetland`, `foreland`,
+`fossil_belt_dist_km`, `fossil_subduction`, `margin_class`, `elevation`, `glacier` and `lake_mask`. Ten fields at 16 bits
+come to 123 MB a world before compression, against 18 MB for today's three.
 
 ---
 
 ## Gaps in the underlying model
 
 None of these prevents a field. Each makes one worse, and they are ordered by how much.
-The stand-ins in bold are the additions described [above](#reducing-the-biggest-gaps).
 
 | # | Gap | Hurts | Plan's stand-in | What a real fix takes |
 |---|---|---|---|---|
-| 1 | **No plate history:** one snapshot, so no past latitude or climate, no old sutures, no crust age | Coal, limestone, flint, limestone lead, iron, nitrates | **Additions 1 and 2:** plates rewound for latitude; a second, invented set of old belts | Large: simulate plates through time |
-| 2 | **No rock types** | Flint, limestone lead, mercury (serpentinite) | **Addition 6:** inferred rock map | Medium to large: carry a rock map through the stages |
-| 3 | **No sea-level history** | Flint, limestone, coal | Solved highstand flood, **now with past latitude (1)** | Medium, but needs gap 1 to be meaningful |
-| 4 | **No deposition** (`LemParams.G` is 0), so no sediment thickness or burial | Coal (seams and rank), placers, clastic lead | **Addition 5:** river-borne sediment, as a rank rather than a thickness | Large: would disturb the calibrated terrain |
-| 5 | **Subtropical dry belt is weak**: present in the median rain, absent from the mean | Nitrates, rift copper, clastic lead | **Additions 1 and 8:** past latitude for ancient salts; cold ground at 0.3 for nitrates | Medium to large: climate circulation |
-| 6 | **No foreland sinking.** Only rifts subside | Coal, limestone lead | Distance band 4 to 8 km from a closing boundary, **now on old belts too (2)** | Medium: flexure under mountain load |
-| 7 | **Arc and collision belts are the same thing** | Tin, silver, porphyry copper | **Addition 3:** belts ranked by distance to ocean crust | Large: draw plate edges to the coasts |
-| 8 | **No back-arc stretching** | Tin, silver, lead | **Addition 4:** the plate's own motion away from the trench | Medium, after gap 7 |
-| 9 | **Belt width ignored in scoring** | Copper, iron, gold, then all arc types | None: fix it | **Small. Step 0** |
-| 10 | **Cratons are invented** | Iron, rift copper, clastic lead | **Addition 2:** cratons placed between the old belts | Needs gap 1 |
-| 11 | **No magma chemistry** (how evolved or oxidised the granite is) | Tin, gold against silver richness | None. Belts are more uniform than Earth's | Could be invented as a noise province |
-| 12 | **No heat flow, hot springs or faults** | Mercury, silver veins | Plate edge stands in for the fault | Medium |
-| 13 | **Almost no closed basins** (0 to 0.004% of land) | Nitrates, evaporites for lead and copper | Dry climate alone | Known limit, in the README |
-| 14 | **No ocean life, so no sponge silica** | Flint | None | Medium |
-| 15 | **Compressed relief:** depth is a rank, not metres | All depth-sorted types | Depth windows | By design |
-| 16 | **No volcanic-hosted massive sulfide type** (Cyprus, Rio Tinto) | Copper, silver, gold | **Addition 7:** `seafloor_copper` | Medium: needs slivers of old sea floor on land |
-| 17 | **No people, livestock or caves** | Saltpetre | Left to the sim | Belongs in the sim |
+| 1 | **No plate history.** One snapshot plus one invented older set | Coal, limestone lead, iron, flint, nitrates | Past latitude and old belts | Large: simulate plates through time |
+| 2 | **Plate edges ignore coasts,** so subduction is a ranking by distance | Tin, silver, copper, mercury | The model's `subduction` | Large: draw plate edges to the coasts |
+| 3 | **Little warm, rainless ground.** The subtropical dry belt is weak | Nitrates | Cold ground at 0.3 | Medium to large: climate circulation |
+| 4 | **Iron formation is invented,** from noise inside the cratons | Iron | Bog iron carries 40% | Needs gap 1 |
+| 5 | **No back-arc stretching** | Silver, gold | [To build](#2-back-arc-stretching) | Small |
+| 6 | **No sea-level history** | Flint, coal | Low ground joined to the sea | Medium, but needs gap 1 to be meaningful |
+| 7 | **Rocks have no depth.** The map shows the surface only | Coal (seams and rank), lead, tin | Rock as a preference, not a rule, for tin and mercury | Large: layered rock |
+| 8 | **No magma chemistry** (how evolved or oxidised the granite is) | Tin, gold against silver richness | Invented provinces for tin; none for gold and silver | Melt source and chemistry along each belt |
+| 9 | **No heat flow, hot springs or faults** | Mercury, silver veins | Plate edge stands in for the fault | Medium |
+| 10 | **No closed-basin lakes,** and no salt flat in the driest ground | Nitrates | Dry climate alone | Known limit, in the README |
+| 11 | **No ocean life, so no sponge silica** | Flint | None | Medium |
+| 12 | **Compressed relief:** depth is a rank, not metres | All depth-sorted types | Depth windows | By design |
+| 13 | **No people, livestock or caves** | Saltpetre | Left to the sim | Belongs in the sim |
+
+Closed since the first version: belt width in the scoring, rock types, river deposition, foreland sinking, and
+arc against collision belts. Sea-floor slivers now exist, so sea-floor copper can be built.
 
 Three things stay unplaceable whatever is done short of gap 1: Almadén-type mercury, the
 Witwatersrand gold basin, and the giant craton-edge iron oxide copper-gold bodies.
-
-**Order of value: 9, then additions 1 and 2, then 3 and 4.** Gaps 11 to 15 and 17 are left alone:
-each touches one or two minerals, is a deliberate limit, or belongs in the sim.
 
 ---
 
@@ -640,7 +563,7 @@ Citations were checked against Crossref.
     paleogeographic flooding maps. *Gondwana Research* 110, 128–142.
     [doi:10.1016/j.gr.2022.05.011](https://doi.org/10.1016/j.gr.2022.05.011); corrigendum (2024)
     129, 367–368, [doi:10.1016/j.gr.2024.01.006](https://doi.org/10.1016/j.gr.2024.01.006). How
-    much land was flooded, to check the 18–20% here.
+    much land was flooded, to check the fifth of land used for the coal plain.
 14. **Kiessling, W., Flügel, E. & Golonka, J. (2003).** Patterns of Phanerozoic carbonate platform
     sedimentation. *Lethaia* 36(3), 195–226.
     [doi:10.1080/00241160310004648](https://doi.org/10.1080/00241160310004648). Setting and
@@ -657,33 +580,32 @@ Citations were checked against Crossref.
     latitude limits for coal and salt with fitted ones.
 17. **Bird, P. (2003).** An updated digital model of plate boundaries. *Geochemistry, Geophysics,
     Geosystems* 4(3), 1027. [doi:10.1029/2001GC000252](https://doi.org/10.1029/2001GC000252).
-    The lengths of subduction and collision boundaries on Earth, to set addition 3.
+    The lengths of subduction and collision boundaries on Earth, to check the model's 2 and 6 km limits.
 
 ---
 
-## Decisions for you
+## Decisions taken
 
-Each has a default I would build unless you say otherwise.
+All six were yours, on 2026-12-14.
 
-1. **Fix the belt width and re-tune, changing the existing copper, iron and gold maps?** The
-   pre-industrial shares change them too, so one re-tune does both.
-   Default: yes. Leaving it would spread the error to tin, silver, lead and mercury.
-2. **Nitrates in cold deserts?** Default: yes, off the ice, but at 0.3 strength below 5 °C. Removing
-   ground colder than 10 °C entirely would cut nitrates to between 0.1 and 0.6% of land.
-3. **Saltpetre in the generator?** Default: no. The sim knows where people and animals are.
-4. **Should tin cluster into a few rich provinces, as on Earth?** Default: no. It would need an
-   invented noise layer. It is the most defensible next invention.
-5. **Accept ore belts on flat ground?** Old belts bring tin, lead and coal to places with no
-   mountains, as in Cornwall or the Ruhr. Default: yes. The alternative is to raise worn-down
-   ranges in the terrain, which means regenerating every world.
+| # | Question | Decision |
+|---|---|---|
+| 1 | Re-tune copper, iron and gold to the pre-industrial shares, changing the maps that ship now? | Yes |
+| 2 | Nitrates in cold deserts? | Yes, off the ice, at 0.3 strength below 5 °C |
+| 3 | Saltpetre in the generator? | No. The sim places it, because it knows where people and animals are |
+| 4 | Cluster tin into a few rich provinces, as on Earth? | **Yes**, against my default. The provinces are invented |
+| 5 | Accept ore belts on flat ground? | Yes. Old belts stay invisible in the terrain |
+| 6 | When to make new worlds? | **Before building**, not after as I had proposed, one at a time |
 
 ## Evidence quality
 
-Tin, mercury, nitrate, coal and lead settings now rest on papers I have read in part or in full.
+Tin, mercury, nitrate, coal and lead settings rest on papers I have read in part or in full.
 The flint, limestone and existing copper, iron and gold rules still rest mostly on abstracts. Silver's
 shares rest on a published table. The other pre-industrial shares are judgements: the sources
-support the direction of each change, not its size. The gap additions rest mostly on abstracts,
-and the old belts and cratons are invented. The
-prototype shows that the rules cover sensible amounts of ground and can be balanced. It does not show that the maps look right: nobody has viewed them. The
-prototype is kept in [spikes/minerals](spikes/minerals/common.py), with its results, so the figures
-can be measured again if the terrain, plates or climate change.
+support the direction of each change, not its size. Old belts, and the cratons between them, are
+invented, and so are the tin provinces. The strengths given to ore in old belts and off its host rock are judgements.
+
+The prototype shows that the rules cover plausible amounts of ground and can be balanced on three
+worlds. It does not show that the maps look right: nobody has viewed them. It also leaves one thing
+out: placer gold does not yet draw on old lodes. It is kept in [spikes/minerals](spikes/minerals/common.py)
+with its results, so the figures can be measured again.
