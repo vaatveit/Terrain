@@ -655,3 +655,30 @@ def test_subsidence_is_bounded_by_a_total_not_run_as_a_rate():
     # 50 m/Myr x 100 steps x 0.5 Myr = 2,500 m if unbounded.
     assert drop.max() == pytest.approx(200.0, abs=1.0), (
         f"deepest subsidence {drop.max():.0f} m against a 200 m budget")
+
+
+@pytest.mark.parametrize("n_sub", [1, 2, 7])
+def test_the_diffusion_kernel_matches_the_python_loop(n_sub):
+    g = build_goldberg(32)
+    rng = np.random.default_rng(11)
+    z = 500.0 * rng.random(g.cell_count)
+    fixed = rng.random(g.cell_count) < 0.20
+    lake = rng.random(g.cell_count) < 0.05
+    args = (np.ascontiguousarray(g.neighbours), np.ascontiguousarray(g.edge_len),
+            np.ascontiguousarray(g.arc_dist), np.ascontiguousarray(g.area), 0.02)
+    want, dz = z.copy(), np.empty_like(z)
+    for _ in range(n_sub):
+        stage2.hillslope_diffusion(want, *args, 1e4, fixed, lake, dz)
+        want += dz
+    got = z.copy()
+    stage2.diffuse(got, *args, 1e4, n_sub, fixed, lake, np.empty_like(z))
+    assert not np.array_equal(want, z)
+    assert np.array_equal(got, want)
+
+
+def test_step_statistics_ignore_fixed_cells():
+    before = np.array([0.0, 10.0, 20.0, 5.0])
+    after = np.array([900.0, 13.0, 19.0, 5.0])
+    fixed = np.array([True, False, False, False])
+    mean, low, high = stage2.step_stats(after, before, fixed)
+    assert (mean, low, high) == (pytest.approx(4.0 / 3.0), 5.0, 19.0)

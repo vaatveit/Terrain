@@ -194,7 +194,7 @@ def test_reused_buffers_give_the_same_routing():   # use the module's existing r
 - `diffuse(z, nbr, edge_len_km, arc_dist_km, area_km2, D, dt_sub, n_sub, is_fixed, in_lake, tmp) -> None`, `@njit(parallel=True)`, updates `z` in place. `hillslope_diffusion` stays for its tests.
 - `step_stats(z, z_before, is_fixed) -> (mean_abs_dz, z_min, z_max)` over non-fixed cells, `@njit(parallel=True)`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 @pytest.mark.parametrize("n_sub", [1, 2, 7])
@@ -209,9 +209,9 @@ def test_the_diffusion_kernel_matches_the_python_loop(n_sub):
     assert np.array_equal(got, want)
 ```
 
-- [ ] **Step 2:** Run; expect failure. Implement as a double-buffered Jacobi sweep; if `n_sub` is odd, copy back at the end.
-- [ ] **Step 3:** Replace the loop in `evolve`, and replace the `rate`/`land` block with `step_stats`. `history` keeps its tuple layout. The land mean may differ in the last bits; nothing feeds it back.
-- [ ] **Step 4:** Run `tests/test_stage2.py`; unchanged-output check; commit.
+- [x] **Step 2:** Run; expect failure. Implement as a double-buffered Jacobi sweep; if `n_sub` is odd, copy back at the end.
+- [x] **Step 3:** Replace the loop in `evolve`, and replace the `rate`/`land` block with `step_stats`. `history` keeps its tuple layout. The land mean may differ in the last bits; nothing feeds it back.
+- [x] **Step 4:** Run `tests/test_stage2.py`; unchanged-output check; commit.
 
 ### Task 5: Small performance items (P7)
 

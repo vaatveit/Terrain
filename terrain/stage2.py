@@ -314,6 +314,48 @@ def hillslope_diffusion(z, nbr, edge_len_km, arc_dist_km, area_km2, D, dt_yr,
 
 
 @njit(cache=True, parallel=True)
+def diffuse(z, nbr, edge_len_km, arc_dist_km, area_km2, D, dt_sub, n_sub,
+            is_fixed, in_lake, tmp):
+    """`n_sub` explicit steps of `hillslope_diffusion`, in place.
+
+    Same arithmetic, in one compiled call. Driven from Python, each of the ~20 sub-steps a
+    timestep cost a kernel launch, a write to `dz` and then a single-threaded numpy add.
+    Here a sweep reads one buffer and writes the other, and the two swap.
+    """
+    n_cells = z.shape[0]
+    k = nbr.shape[1]
+    for sweep in range(n_sub):
+        src, dst = (z, tmp) if sweep % 2 == 0 else (tmp, z)
+        for i in prange(n_cells):
+            if is_fixed[i] or in_lake[i]:
+                dst[i] = src[i]
+                continue
+            total = 0.0
+            for s in range(k):
+                j = nbr[i, s]
+                if j < 0 or in_lake[j]:
+                    continue
+                total += edge_len_km[i, s] * (src[j] - src[i]) / arc_dist_km[i, s]
+            dst[i] = src[i] + D * dt_sub * total / (area_km2[i] * SEC_PER_KM2)
+    if n_sub % 2 == 1:
+        for i in prange(n_cells):
+            z[i] = tmp[i]
+
+
+@njit(cache=True, parallel=True)
+def step_stats(z, z_before, is_fixed):
+    """(mean |dz|, min z, max z) over the cells that are free to move."""
+    total, count, low, high = 0.0, 0, np.inf, -np.inf
+    for i in prange(z.shape[0]):
+        if not is_fixed[i]:
+            total += abs(z[i] - z_before[i])
+            count += 1
+            low = min(low, z[i])
+            high = max(high, z[i])
+    return total / max(count, 1), low, high
+
+
+@njit(cache=True, parallel=True)
 def mass_wasting(z, nbr, arc_dist_km, area_km2, critical_slope, relax,
                  is_fixed, in_lake, dz):
     """Relax every slope steeper than the angle of repose, conserving mass exactly.
@@ -555,10 +597,7 @@ def evolve(grid, z0, uplift_m_per_myr, is_ocean, params: LemParams = None,
             z += deposit
 
         if p.D > 0.0:
-            for _ in range(n_sub):
-                hillslope_diffusion(z, nbr, edge, arc, area, p.D, dt_sub, is_fixed,
-                                    in_lake, dz)
-                z += dz
+            diffuse(z, nbr, edge, arc, area, p.D, dt_sub, n_sub, is_fixed, in_lake, dz)
 
         # After diffusion, not before: diffusion is what steepens the basal slope toward
         # U/D, so relaxing repose first would leave the step's own oversteepening in place.
@@ -572,14 +611,12 @@ def evolve(grid, z0, uplift_m_per_myr, is_ocean, params: LemParams = None,
 
         z[is_fixed] = z_before[is_fixed]
 
-        rate = np.abs(z - z_before) / p.dt_myr
-        land = ~is_fixed
-        history.append((step, float(rate[land].mean()), float(z[land].max()),
-                        float(z[land].max() - z[land].min())))
+        mean_dz, z_min, z_max = step_stats(z, z_before, is_fixed)
+        history.append((step, mean_dz / p.dt_myr, z_max, z_max - z_min))
         if verbose and (step % report_every == 0 or step == n_steps - 1):
             print(f"    step {step:4d}  t={step * p.dt_myr:7.1f} Myr  "
-                  f"mean |dz| {rate[land].mean():8.2f} m/Myr  "
-                  f"max z {z[land].max():7.0f} m", flush=True)
+                  f"mean |dz| {mean_dz / p.dt_myr:8.2f} m/Myr  "
+                  f"max z {z_max:7.0f} m", flush=True)
 
     z[is_fixed] = ocean_z0  # put the real bathymetry back
     return EvolveResult(z.astype(np.float32), n_steps,
