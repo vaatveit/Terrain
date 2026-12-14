@@ -226,15 +226,18 @@ class ClimateParams:
     #
     # Strength is the ocean's, per unit open water, because open water is open water. What
     # has to be estimated is the AREA of it, and that comes from hydraulic geometry rather
-    # than from a knob: channel width goes as the square root of discharge, W ~ 0.5*sqrt(A)
-    # in metres for A in km^2, which puts the Mississippi near 900 m and a 10 km^2 stream
-    # near 1.6 m. A 100 m cell is therefore full of water at about 40,000 km^2 of drainage.
+    # than from a knob: `flow.channel_width_m`, the same width that ships as river_width_m.
+    # A 1,000 km^2 basin here carries 0.6 km^3/yr in a 31 m channel, 0.31 of a 100 m cell.
     #
-    # No river on this world comes close to that -- the whole sphere is 52,970 km^2 -- so
-    # the fraction stays small, and small is correct. A 1,000 km^2 basin gives 0.16, a 16 m
-    # channel in a 100 m cell. It matters anyway because the interior it is added to is at
-    # 4e-4 of saturation: a few percent of ocean strength is still two orders of magnitude
-    # more water than arrives there today.
+    # This block used to carry its own law, W ~ 0.5*sqrt(A), which made every river about
+    # half as wide as that and a quarter as wide as hydrology then drew it. THE TABLES BELOW
+    # WERE MEASURED WITH THE NARROW ONE, so the term is now about twice as strong as they
+    # describe.
+    #
+    # No river on this world fills its cell, so the fraction stays small, and small is
+    # correct. It matters anyway because the interior it is added to is at 4e-4 of
+    # saturation: a few percent of ocean strength is still two orders of magnitude more
+    # water than arrives there today.
     #
     # Measured on the full coupled pipeline, seed 1, three passes, on against off:
     #
@@ -285,7 +288,7 @@ class ClimateParams:
     # Exact rank order, and max drainage has a 75% coefficient of variation across those
     # three -- the noisiest quantity measured anywhere in this model, because whether a
     # world grows one big continent or several middling ones is an accident of the crust
-    # seed. `open_water_fraction` reads sqrt(A/A_full), so this term inherits that variance
+    # seed. `open_water_fraction` goes as sqrt(A), so this term inherits that variance
     # directly. Only seed 42 actually inverts the gradient; all three are two to seven times
     # wetter inland than Earth, so the bias is consistent even where the inversion is not.
     #
@@ -299,7 +302,10 @@ class ClimateParams:
     # exactly. Note the term is only available where a discharge field exists -- the first
     # pass of `coupled.run` has none and runs without it, by construction.
     river_evaporation: float = 1.0
-    river_full_area_km2: float = 40000.0
+    # Runoff that turns the routed drainage area into a discharge, mm/yr: this world's mean
+    # over land. The routed field is precipitation-weighted already, so a mean is what is
+    # left to supply.
+    river_runoff_mm: float = 600.0
     # Rainout per metre of forced ascent. Expressed per metre it is resolution-robust: the
     # total climb over a range is the same however finely the range is sampled.
     #
@@ -1579,15 +1585,16 @@ def _solve_moisture(nbr_in, in_w, lift_loss, retain, source, capacity, recycle, 
     return m, sweeps
 
 
-def open_water_fraction(discharge_km2, p: ClimateParams):
-    """Share of a cell's surface that is river, from hydraulic geometry.
+def open_water_fraction(discharge_km2, p: ClimateParams, spacing_km):
+    """Share of a cell's surface that is river: channel width over cell width.
 
-    Channel width goes as the square root of discharge, so the fraction of a fixed-width
-    cell that is water goes as sqrt(A / A_full). See `river_full_area_km2` for where the
-    40,000 km^2 comes from and why nothing on this world reaches it.
+    `discharge_km2` is the routed drainage area; `river_runoff_mm` makes it a discharge.
     """
-    a = np.maximum(np.asarray(discharge_km2, dtype=np.float64), 0.0)
-    return np.clip(np.sqrt(a / p.river_full_area_km2), 0.0, 1.0)
+    from terrain import flow
+
+    volume = np.maximum(np.asarray(discharge_km2, dtype=np.float64), 0.0)
+    width_m = flow.channel_width_m(volume * p.river_runoff_mm * 1e-6)
+    return np.clip(width_m / (spacing_km * 1000.0), 0.0, 1.0)
 
 
 def precipitation(grid, elevation_m, land_mask, temperature_c, wind, p: ClimateParams,
@@ -1607,6 +1614,8 @@ def precipitation(grid, elevation_m, land_mask, temperature_c, wind, p: ClimateP
     n = grid.cell_count
     nbr = np.ascontiguousarray(grid.neighbours)
     xyz = np.ascontiguousarray(grid.xyz)
+    if spacing_km is None:
+        spacing_km = mean_spacing_km(grid)
 
     out_w = np.zeros(nbr.shape, dtype=np.float64)
     _outgoing_weights(xyz, nbr, wind, p.eddy, out_w)
@@ -1622,7 +1631,8 @@ def precipitation(grid, elevation_m, land_mask, temperature_c, wind, p: ClimateP
     # `_advect_step`, which is what keeps it bounded: it can fill air up to saturation and
     # never past it, so no amount of river can make a cell diverge.
     if discharge is not None and p.river_evaporation > 0.0:
-        river = p.river_evaporation * capacity * open_water_fraction(discharge, p)
+        river = (p.river_evaporation * capacity
+                 * open_water_fraction(discharge, p, spacing_km))
         source = np.where(land_mask, river, source)
 
     # Orographic loss: how much of an incoming parcel survives the forced ascent into
@@ -1642,7 +1652,7 @@ def precipitation(grid, elevation_m, land_mask, temperature_c, wind, p: ClimateP
     _inflow_tables(nbr, rev, out_w, nbr_in, in_w)
     tiling = _moisture_tiling(
         xyz, np.ascontiguousarray(wind, dtype=np.float64), nbr,
-        mean_spacing_km(grid) if spacing_km is None else spacing_km, grid.radius_km)
+        spacing_km, grid.radius_km)
     moisture, _ = _solve_moisture(
         nbr_in, in_w, lift_loss, retain, source, capacity, recycle, tiling,
         max_sweeps=sweeps_for_span(grid, p.advection_span_km, spacing_km))

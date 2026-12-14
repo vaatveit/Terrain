@@ -215,7 +215,7 @@ grid, fields, meta = load_native("data/world01/world.npz")
 | `field_drainage_km2` | float32 | km² | upstream drainage area |
 | `field_flow_receiver` | int32 | — | **cell id** the water flows into, always a neighbour. `rec[i] == i` terminates the tree (ocean or outlet). Chain it to walk downstream |
 | `field_discharge_km3_per_yr` | float32 | km³/yr | water volume routed through the cell (Stage 6) |
-| `field_river_width_m` | float32 | m | channel width, `90·√Q`; **0 means no river**. There is no separate river mask — the channel threshold puts a 0.65 m floor under every river cell, so `> 0` is exactly that test |
+| `field_river_width_m` | float32 | m | channel width, `40.5·√Q`; **0 means no river**. There is no separate river mask — the channel threshold puts a 0.29 m floor under every river cell, so `> 0` is exactly that test |
 | `field_margin_class` | uint8 | code | `0` inland, `1` passive coast, `2` active coast. Re-derived **after** the reflood, on the coastline that ships — the Stage 1 margins describe a coast that no longer exists |
 | `field_plate_id` | int16 | — | which plate the cell rides on |
 | `field_boundary_type` | uint8 | code | `0` not a boundary, `1` convergent, `2` divergent, `3` transform. Set only on cells that touch another plate |
@@ -529,7 +529,7 @@ for `n=1`.
 | `saturation_gain` | 0.06 | how fast warm air holds more water |
 | `evaporation` | 1.0 | ocean source strength |
 | `river_evaporation` | 1.0 | open water inland evaporates too, at the ocean's strength per unit area. **The only moisture source that does not depend on the rain falling where it stands** — `land_recycling` returns a fraction of local rain, so its gain is under one and a far interior converges to zero however it is tuned. Set to 0.0 to restore the ocean-only model |
-| `river_full_area_km2` | 40000 | drainage area at which a channel fills a 100 m cell, from hydraulic geometry (W ≈ 0.5·√A metres). Nothing on this world approaches it: the biggest basin at n=256 drains 270 km², giving an 8.2 m channel |
+| `river_runoff_mm` | 600 | mean runoff that turns routed drainage area into a discharge, whose channel width (`flow.channel_width_m`) over the cell width is the open-water share |
 | `advection_span_km` | 200 | how far the fixed-point sweep carries moisture, as a distance rather than a sweep count. **Replaces `iterations` = 400, which was a reach in cells** — 40 km, so 1.9 R at n=256 but 0.62 R at n=785, and the big worlds were left unfinished in exactly the interiors that were the complaint |
 | `target_median_precip_mm` | 600 | final scaling, on Earth's land **median**; the model gives a pattern, not absolute depths, and its wet tail makes the mean a statistic of the tail rather than of the world |
 | `ekman_deg` | 45 | deflection of the surface current from the wind; right in the north, left in the south |
@@ -596,7 +596,6 @@ back into erosion — Stages 2 and 5 have already run — and Stage 5 deliberate
 | `endorheic_margin_m` | 2 | how far below spill a lake must settle to count as terminal |
 | `min_lake_area_km2` | 0.0415 | below this a depression is not a lake (~5 cells) |
 | `channel_threshold_km3_per_yr` | 5.2e-5 | discharge defining a river (~6 cells of drainage) |
-| `width_coeff_m` / `width_exponent` | 90 / 0.5 | `w = c·Q^0.5`, standard hydraulic geometry |
 
 ### Stage 8 — mesh sampling · `amplify.AmplifyParams`
 

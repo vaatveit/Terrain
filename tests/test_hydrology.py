@@ -11,7 +11,7 @@ import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
-from terrain import coupled, hydrology, stage1  # noqa: E402
+from terrain import coupled, flow, hydrology, stage1  # noqa: E402
 from terrain.grid import build_goldberg  # noqa: E402
 
 
@@ -188,6 +188,7 @@ def test_rivers_follow_discharge_not_area(world):
     w, q = h.river_width_m[river], h.discharge[river]
     fit = np.polyfit(np.log10(q), np.log10(w), 1)[0]
     assert fit == pytest.approx(0.5, abs=0.02)
+    assert np.allclose(w, flow.channel_width_m(q))
 
 
 def test_zero_width_means_no_river_and_nothing_else(world):

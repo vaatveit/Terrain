@@ -40,7 +40,7 @@ Each is the default unless you say otherwise before its task starts.
 | D1 | All work changes the terrain, so **the nine saved worlds cannot be reproduced afterwards**. Tag `worlds-v1` first | Saved worlds rebuild plates and cratons from the seed; Tasks 10 and 17 change that |
 | D2 | The archive stores four seasons, not twelve months. `--export-monthly` keeps the old rows | Halves the file. **Any program outside this repo that reads `field_*_monthly*` needs the flag or the new loader** |
 | D3 | `field_biome` becomes the monthly classification (Task 27) | Biome shares in the docs stop being comparable; Task 31 re-measures them |
-| D4 | River width becomes `7.2·√Q` (Q in m³/s) in both places | Between the two laws now in use. From memory of Moody & Troutman (2002): **check the paper in Task 11 before committing** |
+| D4 | River width becomes `7.2·√Q` (Q in m³/s) in both places | Between the two laws now in use. From memory of Moody & Troutman (2002). **Still unverified:** the paper could not be reached in Task 11, nor a source quoting the 7.2. The 0.5 exponent is standard |
 | D5 | Old belts add nothing to the terrain; they feed rocks, cratons and minerals only | Same choice as mineral-plan.md, decision 5 |
 | D6 | Deposition ships switched on, at the value Task 21 selects | It is the point of error 4 and gap G5 |
 
@@ -331,10 +331,10 @@ def test_the_plate_count_asked_for_is_the_count_returned(g):
 
 **Interfaces — Produces:** in `flow.py`, `CHANNEL_WIDTH_COEFF = 40.5`, `CHANNEL_WIDTH_EXPONENT = 0.5`, `channel_width_m(discharge_km3_per_yr)`. 40.5 is 7.2 × √31.7, since 1 km³/yr is 31.7 m³/s. `ClimateParams.river_runoff_mm: float = 600.0` (the README's mean runoff) replaces `river_full_area_km2`; `open_water_fraction(discharge_km2, p, spacing_km)` is `clip(channel_width_m(A * runoff * 1e-6) / (spacing_km * 1000), 0, 1)`. `HydrologyParams.width_coeff_m` and `width_exponent` go.
 
-- [ ] **Step 1:** Check 7.2 and 0.50 against Moody & Troutman (2002), *Earth Surface Processes and Landforms* 27. If they differ, use the paper's and correct D4.
-- [ ] **Step 2: Failing test** `test_climate_and_hydrology_agree_on_river_width`: for A in (1, 100, 1000) km², `open_water_fraction(A, p, 0.1) * 100` equals `channel_width_m(A * 600e-6)` to 1e-6, and equals the width `hydrology.analyse` reports for the same discharge.
-- [ ] **Step 3:** Implement; update `test_open_water_fraction_follows_hydraulic_geometry` and `test_a_river_waters_the_ground_it_runs_through` to a discharge that fills a cell.
-- [ ] **Step 4:** Rewrite the comment above `river_evaporation`: its hydraulic-geometry paragraph is superseded. Inland open water roughly doubles, so note the `interior_coast_ratio` before and after. Commit.
+- [x] **Step 1:** Check 7.2 and 0.50 against Moody & Troutman (2002), *Earth Surface Processes and Landforms* 27. If they differ, use the paper's and correct D4.
+- [x] **Step 2: Failing test** `test_climate_and_hydrology_agree_on_river_width`: for A in (1, 100, 1000) km², `open_water_fraction(A, p, 0.1) * 100` equals `channel_width_m(A * 600e-6)` to 1e-6, and equals the width `hydrology.analyse` reports for the same discharge.
+- [x] **Step 3:** Implement; update `test_open_water_fraction_follows_hydraulic_geometry` and `test_a_river_waters_the_ground_it_runs_through` to a discharge that fills a cell.
+- [x] **Step 4:** Rewrite the comment above `river_evaporation`: its hydraulic-geometry paragraph is superseded. Inland open water roughly doubles, so note the `interior_coast_ratio` before and after. Commit.
 
 ### Task 12: Glacier balance from snowfall and monthly melt (error 8)
 

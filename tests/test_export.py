@@ -98,7 +98,7 @@ def test_hydrology_reaches_the_archive(world):
     assert "river_mask" not in fields
     rivers = fields["river_width_m"] > 0
     assert rivers.any(), "no rivers survived the export"
-    assert (fields["river_width_m"][rivers] > 0.6).all(), "channel threshold not respected"
+    assert (fields["river_width_m"][rivers] > 0.29).all(), "channel threshold not respected"
 
 
 def test_the_flow_tree_survives_as_cell_ids_and_stays_edge_derivable(world):

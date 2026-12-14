@@ -29,10 +29,10 @@ which makes this a gap rather than a resolution limit.
 
 River WIDTH is the encoding: `river_width_m` is metres, and zero means no river. There is no
 separate boolean, because `width > 0` is exactly the same test -- the channel threshold puts
-a 0.65 m floor under every cell that qualifies, so a mask would have been a second copy of
+a 0.29 m floor under every cell that qualifies, so a mask would have been a second copy of
 the same fact. Width stays sub-cell even after the rescale, but for the opposite reason it
 used to: cells went from ~10 km to 100 m, and the basins on a 65 km sphere shrank with them,
-so `90*sqrt(Q)` tops out in the tens of metres. That is precisely why the number is carried
+so `flow.channel_width_m` tops out in the tens of metres. That is precisely why the number is carried
 rather than a flag -- nothing downstream can recover a river's size from cell geometry.
 """
 
@@ -58,20 +58,13 @@ class HydrologyParams:
     # Vertical, but cut with the relief budget: basins now hold 50-200 m of depth range
     # where they held 500-2,000 m, so 5 m would be a much stricter test than it was.
     endorheic_margin_m: float = 2.0
-    # Channel definition and width. w = coeff * Q^exponent with Q in km^3/yr; the 0.5
-    # exponent is the standard hydraulic-geometry value.
+    # Channel definition. Its width is `flow.channel_width_m`.
     #
     # Discharge is area x depth / time, so it scales as the radius SQUARED: 0.5 km^3/yr
     # / 98.125^2. That keeps the threshold at the same ~6 cells of drainage it marked at
     # Earth radius, and 6 cells is now 0.05 km^2 -- inside the real 0.01-1 km^2 channel-
     # head band, so the fluvial/hillslope split lands where it physically should.
-    #
-    # `width_coeff_m` is NOT rescaled. w = 90*sqrt(Q) is a physical hydraulic-geometry
-    # relation, and Q already carries the smaller basins: a 100 km^2 catchment delivers
-    # what a 100 km^2 catchment delivers, whatever planet it is on.
     channel_threshold_km3_per_yr: float = 5.2e-5
-    width_coeff_m: float = 90.0
-    width_exponent: float = 0.5
     min_lake_area_km2: float = 0.0415
 
 
@@ -230,7 +223,7 @@ def analyse(grid, z, is_ocean, precipitation_mm, temperature_c,
 
     river = (discharge >= p.channel_threshold_km3_per_yr) & ~is_ocean & ~lake_mask
     width = np.zeros(n, dtype=np.float32)
-    width[river] = p.width_coeff_m * discharge[river] ** p.width_exponent
+    width[river] = flow.channel_width_m(discharge[river])
 
     return Hydrology(lake_mask=lake_mask, lake_level_m=lake_level, lake_depth_m=depth,
                      lake_id=lake_id, endorheic=endorheic,

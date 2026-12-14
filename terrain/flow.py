@@ -44,6 +44,25 @@ EPS_REL = np.float32(1.2e-7)
 # --------------------------------------------------------------------------------------
 
 
+# Channel width from discharge, w = c * Q^0.5 with Q in km^3/yr: the one width law in the
+# model, read by the climate (how much of a cell is open water) and by hydrology (what
+# ships). In SI it is w = 7.2 * Q^0.5, Q in m^3/s; 1 km^3/yr is 31.7 m^3/s, so c is
+# 7.2 * sqrt(31.7) = 40.5. It puts the Mississippi (17,000 m^3/s) at 940 m.
+#
+# The exponent is the standard hydraulic-geometry value. THE 7.2 IS UNVERIFIED: it is what
+# Moody & Troutman (2002, Earth Surf. Process. Landforms 27, 1251) are remembered as giving,
+# and neither the paper nor a source quoting it could be reached to check. It replaces two
+# laws that disagreed by 4x, 90 * Q^0.5 in hydrology and about 20 * Q^0.5 in the climate.
+CHANNEL_WIDTH_COEFF = 40.5
+CHANNEL_WIDTH_EXPONENT = 0.5
+
+
+def channel_width_m(discharge_km3_per_yr):
+    """Width in metres of a channel carrying `discharge_km3_per_yr`."""
+    q = np.maximum(np.asarray(discharge_km3_per_yr, dtype=np.float64), 0.0)
+    return CHANNEL_WIDTH_COEFF * q ** CHANNEL_WIDTH_EXPONENT
+
+
 @njit(cache=True, inline="always")
 def heap_push(keys, idxs, size, key, val):
     c = size

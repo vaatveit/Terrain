@@ -12,7 +12,7 @@ import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
-from terrain import climate, stage1, stage2  # noqa: E402
+from terrain import climate, flow, stage1, stage2  # noqa: E402
 from terrain.grid import build_goldberg  # noqa: E402
 
 
@@ -32,6 +32,10 @@ def world():
     res = coupled.run(g, crust.elevation, crust.uplift, ~crust.land_mask,
                       passes=2, steps_per_pass=150)
     return g, res.elevation, crust.land_mask, res.climate
+
+
+# Drainage whose channel is as wide as a 100 m cell: (100 / 40.5)^2 km^3/yr over 600 mm.
+FULL_CELL_KM2 = (100.0 / flow.CHANNEL_WIDTH_COEFF) ** 2 / 600e-6
 
 
 # --------------------------------------------------------------------------------------
@@ -551,7 +555,7 @@ def test_a_river_waters_the_ground_it_runs_through(world):
     # fills its cell -- the strongest source the parameterisation can produce.
     dry = land & (base <= np.percentile(base[land], 20))
     assert dry.sum() > 50
-    q = np.where(dry, p.river_full_area_km2, 0.0)
+    q = np.where(dry, FULL_CELL_KM2, 0.0)
     wet = climate.compute_climate(g, z, land, p, discharge=q).precipitation_mm.astype(np.float64)
 
     assert wet[dry].mean() > base[dry].mean()
@@ -566,9 +570,8 @@ def test_a_river_waters_the_ground_it_runs_through(world):
 def test_open_water_fraction_follows_hydraulic_geometry():
     """Width goes as the square root of discharge, and a cell cannot be more than full."""
     p = climate.ClimateParams()
-    q = np.array([0.0, p.river_full_area_km2 / 4.0, p.river_full_area_km2,
-                  p.river_full_area_km2 * 100.0])
-    f = climate.open_water_fraction(q, p)
+    q = np.array([0.0, 0.25, 1.0, 100.0]) * FULL_CELL_KM2
+    f = climate.open_water_fraction(q, p, 0.1)
     assert f[0] == 0.0
     assert f[1] == pytest.approx(0.5)      # quarter the discharge, half the width
     assert f[2] == pytest.approx(1.0)
@@ -915,3 +918,14 @@ def test_a_mountain_does_not_make_its_own_monsoon(world):
     assert hill.max() > 1900.0
     winds = [climate.compute_climate(g, e, land, p, decl_deg=22.0).wind for e in (flat, hill)]
     assert np.abs(winds[0] - winds[1]).max() < 1e-4      # float32 temperature
+
+
+def test_climate_and_hydrology_agree_on_river_width():
+    """One channel, two readers. The climate had a 100 km^2 river at 5 m and hydrology had
+    the same river at 22 m, so the water that evaporated and the water on the map were not
+    the same water."""
+    p = climate.ClimateParams()
+    area_km2 = np.array([1.0, 100.0, 1000.0])
+    width = flow.channel_width_m(area_km2 * p.river_runoff_mm * 1e-6)
+    assert np.allclose(climate.open_water_fraction(area_km2, p, 0.1) * 100.0, width, atol=1e-6)
+    assert np.allclose(width, 40.5 * np.sqrt(area_km2 * 600e-6))
