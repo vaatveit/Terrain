@@ -99,8 +99,9 @@ def export_world(out_dir, grid, elevation, land_mask, seed, *, slope=None,
                  plate_id=None, boundary_type=None, boundary_stress=None,
                  boundary_speed=None, boundary_slip=None,
                  boundary_dist_km=None, nearest_boundary=None,
-                 subduction=None, overriding_plate=None, foreland=None,
-                 fossil_belt_dist_km=None, fossil_subduction=None, craton=None,
+                 subduction=None, overriding_plate=None, plate_advance=None, foreland=None,
+                 fossil_belt_dist_km=None, fossil_subduction=None, fossil_overriding=None,
+                 fossil_rift_dist_km=None, craton=None,
                  rock=None, sediment_m=None, soil=None, paleolatitude_100myr_deg=None,
                  crust_thickness=None, uplift=None, is_continental=None,
                  resource_copper=None, resource_iron=None, resource_gold=None,
@@ -163,10 +164,13 @@ def export_world(out_dir, grid, elevation, land_mask, seed, *, slope=None,
                       # Which way the closing goes: `plates.convergence`.
                       ("subduction", subduction),
                       ("overriding_plate", as_flag(overriding_plate)),
+                      ("plate_advance", plate_advance),    # `plates.plate_advance`
                       ("foreland", foreland),
                       # What an older set of plates left behind: `fossil.fossil_epoch`.
                       ("fossil_belt_dist_km", fossil_belt_dist_km),
                       ("fossil_subduction", fossil_subduction),
+                      ("fossil_overriding", as_flag(fossil_overriding)),
+                      ("fossil_rift_dist_km", fossil_rift_dist_km),
                       ("craton", as_flag(craton)),
                       ("rock", rock),                      # `lithology` codes; 0 at sea
                       ("sediment_m", sediment_m),          # laid down and still there

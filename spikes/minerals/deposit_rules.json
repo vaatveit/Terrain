@@ -1,345 +1,351 @@
 {
  "facts": {
-  "world_149_cal": {
-   "  of it at or above 5 C, %": 10.36,
+  "world_149_v3": {
+   "  farthest two, km": 144.9,
+   "  hold, % of tin": 85.0,
+   "  land inside, %": 4.673,
+   "  nearest two centres, km": 45.6,
+   "  of it at or above 5 C, %": 10.39,
+   "  poorest": 13.68,
+   "  richest": 29.06,
+   "  strength of tin elsewhere, %": 2.239,
    "closing boundary on continent, subducting > 0.5, %": 76.87,
-   "coal on ground under 500 mm today, %": 37.68,
-   "laterite soil, % of land": 18.44,
+   "coal on ground under 500 mm today, %": 37.86,
+   "laterite soil, % of land": 18.34,
    "nitrate ground within 1 km of a salt flat, %": 1.378,
-   "nitrate score on ground at or above 5 C, %": 33.45,
-   "old belts within one decay length, % of land": 19.85,
-   "old share: coal, %": 45.71,
-   "old share: lead veins, %": 34.06,
-   "old share: orogenic gold, %": 69.94,
-   "old share: tin, %": 45.08,
-   "overlap hot-spring mercury ~ epithermal_ls": 0.4311,
-   "overlap tin ~ porphyry": 0.1135,
-   "peat, % of land": 3.404,
-   "rain under 15 mm, % of land": 0.5892,
-   "rock: basin fill, % of land": 2.742,
-   "rock: carbonate, % of land": 15.47,
-   "rock: clastic sediment, % of land": 51.41,
-   "rock: granite, % of land": 6.922,
-   "rock: metamorphic, % of land": 4.378,
-   "rock: ophiolite, % of land": 0.9853,
-   "rock: shield, % of land": 11.08,
-   "rock: volcanic, % of land": 7.02,
-   "salt flat with rain under 15 mm, % of land": 0.0002828,
-   "salt flat, % of land": 0.05217,
+   "nitrate score on ground at or above 5 C, %": 33.65,
+   "old belts within one decay length, % of land": 19.86,
+   "old share: coal, %": 45.79,
+   "old share: lead veins, %": 34.11,
+   "old share: orogenic gold, %": 69.99,
+   "old share: tin, %": 23.1,
+   "overlap hot-spring mercury ~ epithermal_ls": 0.415,
+   "overlap tin ~ porphyry": 0.01635,
+   "peat, % of land": 3.437,
+   "rain under 15 mm, % of land": 0.589,
+   "rock: basin fill, % of land": 2.799,
+   "rock: carbonate, % of land": 15.46,
+   "rock: clastic sediment, % of land": 51.37,
+   "rock: granite, % of land": 6.92,
+   "rock: metamorphic, % of land": 4.375,
+   "rock: ophiolite, % of land": 0.9848,
+   "rock: shield, % of land": 11.07,
+   "rock: volcanic, % of land": 7.015,
+   "salt flat with rain under 15 mm, % of land": 0.0003296,
+   "salt flat, % of land": 0.0614,
    "sea level that floods a fifth of the land, m": 7,
-   "silica-carbonate mercury within 1 km of ophiolite, %": 68.94,
-   "tin on granite or metamorphic rock, %": 56.28,
-   "upper-plate arc ground stretched > 0.2, %": 29.69,
-   "wetland, % of land": 8.703
+   "silica-carbonate mercury within 1 km of ophiolite, %": 68.61,
+   "tin on granite or metamorphic rock, %": 67.5,
+   "tin provinces": 4.0,
+   "upper-plate arc ground stretched > 0.2, %": 7.328,
+   "wetland, % of land": 8.811
   },
-  "world_1_cal": {
-   "  of it at or above 5 C, %": 11.56,
+  "world_1_v3": {
+   "  farthest two, km": 160.8,
+   "  hold, % of tin": 85.0,
+   "  land inside, %": 3.731,
+   "  nearest two centres, km": 66.23,
+   "  of it at or above 5 C, %": 11.69,
+   "  poorest": 9.442,
+   "  richest": 38.06,
+   "  strength of tin elsewhere, %": 1.683,
    "closing boundary on continent, subducting > 0.5, %": 74.84,
-   "coal on ground under 500 mm today, %": 41.82,
-   "laterite soil, % of land": 17.71,
+   "coal on ground under 500 mm today, %": 41.72,
+   "laterite soil, % of land": 17.68,
    "nitrate ground within 1 km of a salt flat, %": 0.0,
-   "nitrate score on ground at or above 5 C, %": 13.31,
+   "nitrate score on ground at or above 5 C, %": 13.5,
    "old belts within one decay length, % of land": 28.85,
-   "old share: coal, %": 39.59,
+   "old share: coal, %": 39.47,
    "old share: lead veins, %": 46.36,
    "old share: orogenic gold, %": 67.0,
-   "old share: tin, %": 48.7,
-   "overlap hot-spring mercury ~ epithermal_ls": 0.3568,
-   "overlap tin ~ porphyry": 0.08762,
-   "peat, % of land": 1.285,
-   "rain under 15 mm, % of land": 0.898,
-   "rock: basin fill, % of land": 3.279,
+   "old share: tin, %": 33.15,
+   "overlap hot-spring mercury ~ epithermal_ls": 0.3569,
+   "overlap tin ~ porphyry": 0.009826,
+   "peat, % of land": 1.295,
+   "rain under 15 mm, % of land": 0.9018,
+   "rock: basin fill, % of land": 3.297,
    "rock: carbonate, % of land": 15.35,
-   "rock: clastic sediment, % of land": 50.89,
-   "rock: granite, % of land": 7.381,
-   "rock: metamorphic, % of land": 4.243,
-   "rock: ophiolite, % of land": 0.9893,
-   "rock: shield, % of land": 10.96,
-   "rock: volcanic, % of land": 6.9,
-   "salt flat with rain under 15 mm, % of land": 0.0,
-   "salt flat, % of land": 0.1743,
-   "sea level that floods a fifth of the land, m": 7,
-   "silica-carbonate mercury within 1 km of ophiolite, %": 47.73,
-   "tin on granite or metamorphic rock, %": 46.75,
-   "upper-plate arc ground stretched > 0.2, %": 27.51,
-   "wetland, % of land": 4.634
-  },
-  "world_42_cal": {
-   "  of it at or above 5 C, %": 14.15,
-   "closing boundary on continent, subducting > 0.5, %": 69.78,
-   "coal on ground under 500 mm today, %": 39.49,
-   "laterite soil, % of land": 16.43,
-   "nitrate ground within 1 km of a salt flat, %": 0.0,
-   "nitrate score on ground at or above 5 C, %": 19.28,
-   "old belts within one decay length, % of land": 25.14,
-   "old share: coal, %": 39.97,
-   "old share: lead veins, %": 46.38,
-   "old share: orogenic gold, %": 73.17,
-   "old share: tin, %": 47.05,
-   "overlap hot-spring mercury ~ epithermal_ls": 0.4736,
-   "overlap tin ~ porphyry": 0.08518,
-   "peat, % of land": 1.378,
-   "rain under 15 mm, % of land": 0.1864,
-   "rock: basin fill, % of land": 2.953,
-   "rock: carbonate, % of land": 15.67,
    "rock: clastic sediment, % of land": 50.88,
-   "rock: granite, % of land": 7.207,
-   "rock: metamorphic, % of land": 4.338,
-   "rock: ophiolite, % of land": 0.9672,
-   "rock: shield, % of land": 10.97,
-   "rock: volcanic, % of land": 7.018,
+   "rock: granite, % of land": 7.382,
+   "rock: metamorphic, % of land": 4.242,
+   "rock: ophiolite, % of land": 0.9899,
+   "rock: shield, % of land": 10.96,
+   "rock: volcanic, % of land": 6.898,
    "salt flat with rain under 15 mm, % of land": 0.0,
-   "salt flat, % of land": 0.1918,
+   "salt flat, % of land": 0.1421,
    "sea level that floods a fifth of the land, m": 7,
-   "silica-carbonate mercury within 1 km of ophiolite, %": 46.08,
-   "tin on granite or metamorphic rock, %": 51.2,
-   "upper-plate arc ground stretched > 0.2, %": 29.99,
-   "wetland, % of land": 4.428
+   "silica-carbonate mercury within 1 km of ophiolite, %": 47.51,
+   "tin on granite or metamorphic rock, %": 63.84,
+   "tin provinces": 4.0,
+   "upper-plate arc ground stretched > 0.2, %": 4.31,
+   "wetland, % of land": 4.643
+  },
+  "world_42_v3": {
+   "  farthest two, km": 175.1,
+   "  hold, % of tin": 85.0,
+   "  land inside, %": 5.292,
+   "  nearest two centres, km": 38.84,
+   "  of it at or above 5 C, %": 14.37,
+   "  poorest": 11.73,
+   "  richest": 35.42,
+   "  strength of tin elsewhere, %": 1.795,
+   "closing boundary on continent, subducting > 0.5, %": 69.78,
+   "coal on ground under 500 mm today, %": 39.53,
+   "laterite soil, % of land": 16.44,
+   "nitrate ground within 1 km of a salt flat, %": 0.0,
+   "nitrate score on ground at or above 5 C, %": 19.2,
+   "old belts within one decay length, % of land": 25.13,
+   "old share: coal, %": 39.85,
+   "old share: lead veins, %": 46.39,
+   "old share: orogenic gold, %": 73.18,
+   "old share: tin, %": 31.91,
+   "overlap hot-spring mercury ~ epithermal_ls": 0.4632,
+   "overlap tin ~ porphyry": 0.04453,
+   "peat, % of land": 1.393,
+   "rain under 15 mm, % of land": 0.186,
+   "rock: basin fill, % of land": 3.011,
+   "rock: carbonate, % of land": 15.67,
+   "rock: clastic sediment, % of land": 50.84,
+   "rock: granite, % of land": 7.202,
+   "rock: metamorphic, % of land": 4.336,
+   "rock: ophiolite, % of land": 0.9669,
+   "rock: shield, % of land": 10.96,
+   "rock: volcanic, % of land": 7.015,
+   "salt flat with rain under 15 mm, % of land": 0.0,
+   "salt flat, % of land": 0.2134,
+   "sea level that floods a fifth of the land, m": 7,
+   "silica-carbonate mercury within 1 km of ophiolite, %": 45.91,
+   "tin on granite or metamorphic rock, %": 54.56,
+   "tin provinces": 4.0,
+   "upper-plate arc ground stretched > 0.2, %": 8.186,
+   "wetland, % of land": 4.426
   }
  },
  "mass_per_1000": {
-  "world_149_cal": {
-   "bif_iron": 40.0,
-   "bog_iron": 17.08,
-   "carbonate_lead": 23.91,
-   "channel_iron": 1.494,
-   "coal": 96.37,
-   "coal_old": 44.05,
-   "enriched_iron": 16.33,
-   "epithermal_hs": 12.45,
-   "epithermal_ls": 11.92,
-   "flint": 112.0,
-   "gold_present": 6.145,
-   "hot_spring_mercury": 16.11,
-   "iocg": 5.749,
-   "kiruna_iron": 3.716,
-   "margin_lead": 45.91,
-   "nitrate": 0.847,
-   "orogenic_gold": 20.44,
-   "placer_gold": 0.7307,
-   "placer_tin": 1.58,
-   "porphyry": 15.25,
-   "rift_lead": 7.917,
-   "seafloor_copper": 9.853,
-   "sediment_copper": 2.876,
-   "sediment_copper_present": 1.079,
-   "silica_carbonate_mercury": 2.648,
-   "supergene_copper": 5.038,
-   "tin_granite": 25.22,
-   "tin_present": 13.85,
-   "vein_lead": 52.82,
-   "vein_present": 34.83
+  "world_149_v3": {
+   "bif_iron": 40.08,
+   "bog_iron": 17.15,
+   "carbonate_lead": 23.89,
+   "channel_iron": 1.567,
+   "coal": 96.13,
+   "coal_old": 44.02,
+   "enriched_iron": 16.41,
+   "epithermal_hs": 14.33,
+   "epithermal_ls": 7.318,
+   "flint": 111.9,
+   "hot_spring_mercury": 15.39,
+   "iocg": 5.745,
+   "kiruna_iron": 3.713,
+   "margin_lead": 45.92,
+   "nitrate": 0.8446,
+   "orogenic_gold": 20.46,
+   "placer_gold": 1.591,
+   "placer_tin": 0.2643,
+   "porphyry": 15.24,
+   "rift_lead": 7.915,
+   "seafloor_copper": 9.848,
+   "sediment_copper": 2.877,
+   "sediment_copper_present": 1.082,
+   "silica_carbonate_mercury": 2.659,
+   "supergene_copper": 5.047,
+   "tin_granite": 3.481,
+   "vein_lead": 52.82
   },
-  "world_1_cal": {
+  "world_1_v3": {
    "bif_iron": 39.97,
-   "bog_iron": 10.37,
-   "carbonate_lead": 20.36,
-   "channel_iron": 1.121,
-   "coal": 87.6,
+   "bog_iron": 10.43,
+   "carbonate_lead": 20.37,
+   "channel_iron": 1.088,
+   "coal": 87.86,
    "coal_old": 34.68,
-   "enriched_iron": 15.1,
-   "epithermal_hs": 6.505,
-   "epithermal_ls": 8.212,
-   "flint": 113.1,
-   "gold_present": 9.594,
-   "hot_spring_mercury": 21.12,
-   "iocg": 5.188,
-   "kiruna_iron": 5.045,
-   "margin_lead": 42.05,
-   "nitrate": 1.984,
+   "enriched_iron": 15.09,
+   "epithermal_hs": 7.478,
+   "epithermal_ls": 5.746,
+   "flint": 113.3,
+   "hot_spring_mercury": 20.82,
+   "iocg": 5.187,
+   "kiruna_iron": 5.044,
+   "margin_lead": 42.02,
+   "nitrate": 1.983,
    "orogenic_gold": 29.07,
-   "placer_gold": 1.411,
-   "placer_tin": 1.898,
-   "porphyry": 9.944,
+   "placer_gold": 2.584,
+   "placer_tin": 0.259,
+   "porphyry": 9.942,
    "rift_lead": 10.51,
-   "seafloor_copper": 9.893,
-   "sediment_copper": 3.636,
-   "sediment_copper_present": 2.146,
-   "silica_carbonate_mercury": 1.779,
-   "supergene_copper": 2.726,
-   "tin_granite": 28.16,
-   "tin_present": 14.45,
-   "vein_lead": 58.08,
-   "vein_present": 31.16
+   "seafloor_copper": 9.899,
+   "sediment_copper": 3.637,
+   "sediment_copper_present": 2.161,
+   "silica_carbonate_mercury": 1.787,
+   "supergene_copper": 2.723,
+   "tin_granite": 2.996,
+   "vein_lead": 58.07
   },
-  "world_42_cal": {
+  "world_42_v3": {
    "bif_iron": 40.34,
-   "bog_iron": 9.456,
-   "carbonate_lead": 23.94,
-   "channel_iron": 0.8564,
-   "coal": 93.31,
-   "coal_old": 37.29,
-   "enriched_iron": 12.28,
-   "epithermal_hs": 8.334,
-   "epithermal_ls": 7.904,
-   "flint": 114.2,
-   "gold_present": 6.132,
-   "hot_spring_mercury": 13.78,
-   "iocg": 4.522,
-   "kiruna_iron": 2.749,
-   "margin_lead": 42.25,
+   "bog_iron": 9.494,
+   "carbonate_lead": 23.95,
+   "channel_iron": 0.8352,
+   "coal": 93.53,
+   "coal_old": 37.27,
+   "enriched_iron": 12.16,
+   "epithermal_hs": 9.142,
+   "epithermal_ls": 5.591,
+   "flint": 114.0,
+   "hot_spring_mercury": 13.48,
+   "iocg": 4.52,
+   "kiruna_iron": 2.748,
+   "margin_lead": 42.21,
    "nitrate": 0.3192,
-   "orogenic_gold": 22.86,
-   "placer_gold": 0.8611,
-   "placer_tin": 1.311,
-   "porphyry": 9.549,
-   "rift_lead": 9.627,
-   "seafloor_copper": 9.672,
-   "sediment_copper": 3.601,
-   "sediment_copper_present": 1.019,
-   "silica_carbonate_mercury": 1.942,
-   "supergene_copper": 3.193,
-   "tin_granite": 24.69,
-   "tin_present": 13.07,
-   "vein_lead": 54.55,
-   "vein_present": 29.25
+   "orogenic_gold": 22.85,
+   "placer_gold": 1.656,
+   "placer_tin": 0.1731,
+   "porphyry": 9.544,
+   "rift_lead": 9.628,
+   "seafloor_copper": 9.669,
+   "sediment_copper": 3.604,
+   "sediment_copper_present": 1.024,
+   "silica_carbonate_mercury": 1.948,
+   "supergene_copper": 3.195,
+   "tin_granite": 2.8,
+   "vein_lead": 54.52
   }
  },
  "over_0_1_pct": {
-  "world_149_cal": {
-   "bif_iron": 4.273,
-   "bog_iron": 2.467,
-   "carbonate_lead": 4.769,
-   "channel_iron": 0.4608,
-   "coal": 18.77,
-   "coal_old": 9.004,
-   "enriched_iron": 1.807,
-   "epithermal_hs": 4.997,
-   "epithermal_ls": 4.308,
-   "flint": 13.66,
-   "gold_present": 1.661,
-   "hot_spring_mercury": 4.152,
-   "iocg": 1.984,
-   "kiruna_iron": 0.863,
-   "margin_lead": 17.01,
-   "nitrate": 0.2597,
-   "orogenic_gold": 3.253,
-   "placer_gold": 0.1034,
-   "placer_tin": 0.2094,
-   "porphyry": 5.582,
+  "world_149_v3": {
+   "bif_iron": 4.281,
+   "bog_iron": 2.48,
+   "carbonate_lead": 4.765,
+   "channel_iron": 0.4751,
+   "coal": 18.73,
+   "coal_old": 8.998,
+   "enriched_iron": 1.815,
+   "epithermal_hs": 5.911,
+   "epithermal_ls": 2.205,
+   "flint": 13.65,
+   "hot_spring_mercury": 3.727,
+   "iocg": 1.982,
+   "kiruna_iron": 0.8623,
+   "margin_lead": 17.02,
+   "nitrate": 0.2583,
+   "orogenic_gold": 3.264,
+   "placer_gold": 0.1209,
+   "placer_tin": 0.0502,
+   "porphyry": 5.578,
    "rift_lead": 1.651,
-   "seafloor_copper": 0.9853,
-   "sediment_copper": 0.7013,
-   "sediment_copper_present": 0.2437,
-   "silica_carbonate_mercury": 0.6738,
-   "supergene_copper": 1.753,
-   "tin_granite": 5.93,
-   "tin_present": 2.977,
-   "vein_lead": 19.31,
-   "vein_present": 12.4
+   "seafloor_copper": 0.9848,
+   "sediment_copper": 0.702,
+   "sediment_copper_present": 0.2455,
+   "silica_carbonate_mercury": 0.6752,
+   "supergene_copper": 1.761,
+   "tin_granite": 0.885,
+   "vein_lead": 19.32
   },
-  "world_1_cal": {
+  "world_1_v3": {
    "bif_iron": 4.302,
-   "bog_iron": 1.354,
+   "bog_iron": 1.36,
    "carbonate_lead": 3.914,
-   "channel_iron": 0.3357,
-   "coal": 17.98,
+   "channel_iron": 0.3245,
+   "coal": 18.01,
    "coal_old": 7.237,
-   "enriched_iron": 1.828,
-   "epithermal_hs": 2.261,
-   "epithermal_ls": 2.99,
-   "flint": 13.57,
-   "gold_present": 2.927,
-   "hot_spring_mercury": 6.813,
-   "iocg": 1.738,
+   "enriched_iron": 1.825,
+   "epithermal_hs": 2.626,
+   "epithermal_ls": 1.962,
+   "flint": 13.56,
+   "hot_spring_mercury": 6.678,
+   "iocg": 1.737,
    "kiruna_iron": 1.461,
    "margin_lead": 15.94,
-   "nitrate": 0.7594,
-   "orogenic_gold": 5.643,
-   "placer_gold": 0.3423,
-   "placer_tin": 0.2591,
-   "porphyry": 3.612,
-   "rift_lead": 2.087,
-   "seafloor_copper": 0.9893,
-   "sediment_copper": 0.8926,
-   "sediment_copper_present": 0.5135,
-   "silica_carbonate_mercury": 0.2934,
-   "supergene_copper": 0.9442,
-   "tin_granite": 5.428,
-   "tin_present": 3.031,
-   "vein_lead": 20.95,
-   "vein_present": 10.53
+   "nitrate": 0.7592,
+   "orogenic_gold": 5.642,
+   "placer_gold": 0.4068,
+   "placer_tin": 0.05134,
+   "porphyry": 3.611,
+   "rift_lead": 2.088,
+   "seafloor_copper": 0.9899,
+   "sediment_copper": 0.8933,
+   "sediment_copper_present": 0.5197,
+   "silica_carbonate_mercury": 0.2953,
+   "supergene_copper": 0.9435,
+   "tin_granite": 0.6541,
+   "vein_lead": 20.95
   },
-  "world_42_cal": {
-   "bif_iron": 4.269,
-   "bog_iron": 1.333,
+  "world_42_v3": {
+   "bif_iron": 4.27,
+   "bog_iron": 1.33,
    "carbonate_lead": 4.342,
-   "channel_iron": 0.2584,
-   "coal": 18.19,
-   "coal_old": 7.247,
-   "enriched_iron": 1.499,
-   "epithermal_hs": 3.16,
-   "epithermal_ls": 2.524,
+   "channel_iron": 0.2543,
+   "coal": 18.22,
+   "coal_old": 7.243,
+   "enriched_iron": 1.487,
+   "epithermal_hs": 3.549,
+   "epithermal_ls": 1.684,
    "flint": 13.83,
-   "gold_present": 1.695,
-   "hot_spring_mercury": 3.7,
-   "iocg": 1.339,
-   "kiruna_iron": 0.7665,
-   "margin_lead": 15.49,
-   "nitrate": 0.1302,
-   "orogenic_gold": 3.889,
-   "placer_gold": 0.17,
-   "placer_tin": 0.1399,
-   "porphyry": 3.42,
-   "rift_lead": 2.13,
-   "seafloor_copper": 0.9672,
-   "sediment_copper": 0.8835,
-   "sediment_copper_present": 0.1412,
-   "silica_carbonate_mercury": 0.3146,
-   "supergene_copper": 1.095,
-   "tin_granite": 5.058,
-   "tin_present": 2.812,
-   "vein_lead": 20.19,
-   "vein_present": 10.56
+   "hot_spring_mercury": 3.563,
+   "iocg": 1.338,
+   "kiruna_iron": 0.7661,
+   "margin_lead": 15.48,
+   "nitrate": 0.1303,
+   "orogenic_gold": 3.887,
+   "placer_gold": 0.2024,
+   "placer_tin": 0.02677,
+   "porphyry": 3.419,
+   "rift_lead": 2.131,
+   "seafloor_copper": 0.9669,
+   "sediment_copper": 0.8853,
+   "sediment_copper_present": 0.1428,
+   "silica_carbonate_mercury": 0.316,
+   "supergene_copper": 1.093,
+   "tin_granite": 0.5085,
+   "vein_lead": 20.18
   }
  },
  "split": {
   "copper": {
    "iocg": {
     "got": [
-     9.284,
-     10.91,
-     9.802
+     9.282,
+     10.92,
+     9.796
     ],
-    "peak_of_255": 7.668,
+    "peak_of_255": 7.675,
     "target": 10,
-    "weight": 0.08493
+    "weight": 0.085
    },
    "porphyry": {
     "got": [
-     8.842,
-     9.434,
+     8.841,
+     9.441,
      11.72
     ],
-    "peak_of_255": 4.656,
+    "peak_of_255": 4.661,
     "target": 10,
-    "weight": 0.0383
+    "weight": 0.03833
    },
    "seafloor_copper": {
     "got": [
-     15.55,
-     16.3,
-     13.15
+     15.54,
+     16.31,
+     13.14
     ],
     "peak_of_255": 16.96,
     "target": 15,
-    "weight": 0.0665
+    "weight": 0.06653
    },
    "sediment_copper": {
     "got": [
-     33.36,
-     34.51,
-     22.13
+     33.37,
+     34.52,
+     22.11
     ],
     "peak_of_255": 14.76,
     "target": 30,
-    "weight": 0.3832
+    "weight": 0.3831
    },
    "supergene_copper": {
     "got": [
      32.97,
-     28.84,
-     43.19
+     28.8,
+     43.23
     ],
     "peak_of_255": 51.65,
     "target": 35,
@@ -349,103 +355,103 @@
   "gold": {
    "epithermal_hs": {
     "got": [
-     7.799,
-     4.383,
-     11.82
+     7.663,
+     4.649,
+     11.69
     ],
-    "peak_of_255": 1.517,
+    "peak_of_255": 2.464,
     "target": 8,
-    "weight": 0.01534
+    "weight": 0.02491
    },
    "epithermal_ls": {
     "got": [
-     10.99,
-     8.216,
-     16.8
+     11.86,
+     9.039,
+     15.1
     ],
-    "peak_of_255": 3.684,
+    "peak_of_255": 7.686,
     "target": 12,
-    "weight": 0.02278
+    "weight": 0.06303
    },
    "orogenic_gold": {
     "got": [
-     31.88,
-     29.19,
-     28.92
+     31.98,
+     30.17,
+     27.86
     ],
-    "peak_of_255": 4.525,
+    "peak_of_255": 8.229,
     "target": 30,
-    "weight": 0.02286
+    "weight": 0.04158
    },
    "placer_gold": {
     "got": [
-     49.33,
-     58.21,
-     42.46
+     48.5,
+     56.15,
+     45.35
     ],
-    "peak_of_255": 124.1,
+    "peak_of_255": 121.0,
     "target": 50,
-    "weight": 0.939
+    "weight": 0.8705
    }
   },
   "iron": {
    "bif_iron": {
     "got": [
-     12.07,
-     9.916,
-     8.015
+     12.11,
+     9.908,
+     7.985
     ],
-    "peak_of_255": 4.806,
+    "peak_of_255": 4.803,
     "target": 10,
-    "weight": 0.01885
+    "weight": 0.01884
    },
    "bog_iron": {
     "got": [
-     38.48,
-     34.98,
-     46.54
+     38.63,
+     35.06,
+     46.31
     ],
-    "peak_of_255": 65.36,
+    "peak_of_255": 65.13,
     "target": 40,
-    "weight": 0.2563
+    "weight": 0.2554
    },
    "channel_iron": {
     "got": [
-     4.611,
-     5.004,
-     5.386
+     4.517,
+     4.86,
+     5.624
     ],
-    "peak_of_255": 83.42,
+    "peak_of_255": 82.4,
     "target": 5,
-    "weight": 0.3392
+    "weight": 0.3394
    },
    "enriched_iron": {
     "got": [
-     36.09,
-     36.78,
-     32.13
+     35.96,
+     36.84,
+     32.2
     ],
-    "peak_of_255": 47.19,
+    "peak_of_255": 47.31,
     "target": 35,
-    "weight": 0.1851
+    "weight": 0.1855
    },
    "kiruna_iron": {
     "got": [
-     8.754,
-     13.32,
-     7.924
+     8.789,
+     13.33,
+     7.883
     ],
-    "peak_of_255": 38.89,
+    "peak_of_255": 38.92,
     "target": 10,
-    "weight": 0.2006
+    "weight": 0.2008
    }
   },
   "lead": {
    "carbonate_lead": {
     "got": [
-     26.1,
-     22.21,
-     26.69
+     26.11,
+     22.22,
+     26.67
     ],
     "peak_of_255": 72.02,
     "target": 25,
@@ -454,10 +460,10 @@
    "margin_lead": {
     "got": [
      19.3,
-     19.22,
-     21.48
+     19.21,
+     21.49
     ],
-    "peak_of_255": 10.56,
+    "peak_of_255": 10.57,
     "target": 20,
     "weight": 0.1184
    },
@@ -473,9 +479,9 @@
    },
    "vein_lead": {
     "got": [
-     39.26,
+     39.25,
      41.82,
-     38.92
+     38.93
     ],
     "peak_of_255": 33.04,
     "target": 40,
@@ -485,137 +491,137 @@
   "mercury": {
    "hot_spring_mercury": {
     "got": [
-     36.98,
-     49.55,
-     33.47
+     37.11,
+     49.84,
+     33.05
     ],
-    "peak_of_255": 11.06,
+    "peak_of_255": 11.38,
     "target": 40,
-    "weight": 0.07638
+    "weight": 0.07857
    },
    "silica_carbonate_mercury": {
     "got": [
-     63.02,
-     50.45,
-     66.53
+     62.89,
+     50.16,
+     66.95
     ],
-    "peak_of_255": 165.6,
+    "peak_of_255": 165.2,
     "target": 60,
-    "weight": 0.9236
+    "weight": 0.9214
    }
   },
   "silver": {
    "carbonate_lead": {
     "got": [
-     2.274,
-     1.862,
-     1.864
+     2.234,
+     1.848,
+     1.919
     ],
-    "peak_of_255": 2.639,
+    "peak_of_255": 1.629,
     "target": 2,
-    "weight": 0.01035
+    "weight": 0.00639
    },
    "epithermal_hs": {
     "got": [
-     4.03,
-     3.028,
-     4.942
+     3.816,
+     3.035,
+     5.15
     ],
-    "peak_of_255": 5.211,
+    "peak_of_255": 2.828,
     "target": 4,
-    "weight": 0.05268
+    "weight": 0.02859
    },
    "epithermal_ls": {
     "got": [
-     42.62,
-     42.63,
-     52.75
+     44.14,
+     44.11,
+     49.75
     ],
-    "peak_of_255": 95.01,
+    "peak_of_255": 65.95,
     "target": 46,
-    "weight": 0.5875
+    "weight": 0.5408
    },
    "margin_lead": {
     "got": [
-     5.263,
-     5.043,
-     4.695
+     5.165,
+     4.999,
+     4.836
     ],
-    "peak_of_255": 1.211,
+    "peak_of_255": 0.748,
     "target": 5,
-    "weight": 0.01357
+    "weight": 0.00838
    },
    "rift_lead": {
     "got": [
-     5.503,
-     5.782,
-     3.715
+     5.417,
+     5.749,
+     3.834
     ],
-    "peak_of_255": 2.399,
+    "peak_of_255": 1.484,
     "target": 5,
-    "weight": 0.06227
+    "weight": 0.03854
    },
    "seafloor_copper": {
     "got": [
-     4.254,
-     4.189,
-     3.557
+     4.178,
+     4.159,
+     3.663
     ],
-    "peak_of_255": 12.22,
+    "peak_of_255": 7.547,
     "target": 4,
-    "weight": 0.04792
+    "weight": 0.0296
    },
    "sediment_copper": {
     "got": [
-     4.567,
-     4.439,
-     2.994
+     4.497,
+     4.413,
+     3.09
     ],
-    "peak_of_255": 5.322,
+    "peak_of_255": 3.292,
     "target": 4,
-    "weight": 0.1382
+    "weight": 0.08547
    },
    "tin_granite": {
     "got": [
-     10.22,
-     11.22,
-     8.566
+     9.644,
+     10.03,
+     10.32
     ],
-    "peak_of_255": 5.131,
+    "peak_of_255": 25.23,
     "target": 10,
-    "weight": 0.04508
+    "weight": 0.2359
    },
    "vein_lead": {
     "got": [
-     21.28,
-     21.81,
-     16.91
+     20.91,
+     21.65,
+     17.44
     ],
-    "peak_of_255": 7.529,
+    "peak_of_255": 4.654,
     "target": 20,
-    "weight": 0.0425
+    "weight": 0.02627
    }
   },
   "tin": {
    "placer_tin": {
     "got": [
-     46.65,
-     52.59,
-     50.77
+     45.5,
+     53.87,
+     50.63
     ],
-    "peak_of_255": 88.06,
+    "peak_of_255": 91.45,
     "target": 50,
-    "weight": 0.9427
+    "weight": 0.9311
    },
    "tin_granite": {
     "got": [
-     53.35,
-     47.41,
-     49.23
+     54.5,
+     46.13,
+     49.37
     ],
-    "peak_of_255": 6.519,
+    "peak_of_255": 7.37,
     "target": 50,
-    "weight": 0.05727
+    "weight": 0.06893
    }
   }
  }

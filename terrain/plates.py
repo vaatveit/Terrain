@@ -389,11 +389,11 @@ def boundary_speed(nbr, plate_id, vel):
     return speed.astype(np.float32)
 
 
-def _boundary_motion(xyz, nbr, plate_id, vel, passes):
-    """Relative plate motion split along the boundary's OWN normal.
+def _boundary_normal(xyz, nbr, plate_id, passes):
+    """The boundary's OWN normal, a unit tangent vector pointing at the other plate.
 
-    Returns the boundary cells, and for each the closing rate (positive where the plates
-    converge) and the slip along the boundary, both mm/yr.
+    Returns the boundary cells `b`, their neighbours `jb`, which of those lie across the
+    boundary `xb`, and the normal at each cell of `b`.
 
     `_classify_boundaries` never had this normal: it takes the direction to a single
     neighbour, and on a hexagonal mesh a jagged boundary leaves that direction tens of
@@ -405,9 +405,9 @@ def _boundary_motion(xyz, nbr, plate_id, vel, passes):
     j = np.maximum(nbr, 0)
     across = (nbr >= 0) & (plate_id[j] != plate_id[:, None])
     b = np.flatnonzero(across.any(axis=1))
-    if b.size == 0:
-        return b, np.zeros(0), np.zeros(0)
     jb, xb, r = j[b], across[b], xyz[b]
+    if b.size == 0:
+        return b, jb, xb, np.zeros((0, 3))
 
     def tangent_unit(v):
         v = v - np.einsum("ij,ij->i", v, r)[:, None] * r
@@ -423,6 +423,18 @@ def _boundary_motion(xyz, nbr, plate_id, vel, passes):
     weight = np.where(jrow >= 0, np.where(xb, -1.0, 1.0), 0.0)
     for _ in range(passes):
         normal = tangent_unit(normal + (normal[jrow] * weight[:, :, None]).sum(axis=1))
+    return b, jb, xb, normal
+
+
+def _boundary_motion(xyz, nbr, plate_id, vel, passes):
+    """Relative plate motion split along the boundary's own normal: `_boundary_normal`.
+
+    Returns the boundary cells, and for each the closing rate (positive where the plates
+    converge) and the slip along the boundary, both mm/yr.
+    """
+    b, jb, xb, normal = _boundary_normal(xyz, nbr, plate_id, passes)
+    if b.size == 0:
+        return b, np.zeros(0), np.zeros(0)
 
     # Motion relative to the plate across the boundary; the fastest, where there are two.
     dv = vel[b][:, None, :] - vel[jb]
@@ -604,6 +616,33 @@ def build_plates(grid, params: PlateParams = None, seed=0) -> Plates:
                                               p.stress_smoothing_passes, motion),
                   boundary_dist_km=dist, nearest_boundary=source,
                   radius_km=float(grid.radius_km))
+
+
+def plate_advance(grid, plates: Plates, params: PlateParams = None):
+    """(N,) f32: how fast each cell's OWN plate moves toward its nearest boundary, mm/yr.
+
+    Negative where the plate draws back from the line; 0 beyond the uplift reach. The
+    closing rate cannot say this, since both sides share it: a plate can close on a trench
+    only because the other one comes to meet it faster than it retreats, and that is where
+    the crust behind an arc stretches.
+
+    Read per cell and not off `nearest_boundary`, whose cell can stand on the other plate.
+    The motion is over the mantle, as the plates' rates are, so the trench counts as fixed.
+    """
+    p = params or PlateParams()
+    b, _, _, normal = _boundary_normal(grid.xyz, grid.neighbours, plates.plate_id,
+                                       p.stress_smoothing_passes)
+    out = np.zeros(grid.cell_count, dtype=np.float32)
+    cell = np.flatnonzero(plates.nearest_boundary >= 0)
+    if b.size == 0 or cell.size == 0:
+        return out
+    at = plates.nearest_boundary[cell]
+    vel = plate_velocity(grid.xyz[at], plates.euler_axis, plates.euler_rate,
+                         plates.plate_id[cell], plates.radius_km or grid.radius_km)
+    toward = np.einsum("ij,ij->i", vel, normal[np.searchsorted(b, at)])
+    same = plates.plate_id[cell] == plates.plate_id[at]
+    out[cell] = np.where(same, toward, -toward)
+    return out
 
 
 def paleolatitude(xyz, plates: Plates, age_myr):

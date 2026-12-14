@@ -1,4 +1,4 @@
-"""Mineral prospectivity: where copper, iron and gold could plausibly be.
+"""Mineral prospectivity: where ore could plausibly be.
 
 A post-process. It reads fields the archive already carries and changes nothing upstream,
 so a saved world can be re-scored without regenerating it. The research behind every choice
@@ -35,8 +35,27 @@ The arc band then sorts into six deposit types with no further parameters:
     mid          porphyry                 iocg
     deep         (stripped; nothing)      kiruna_iron
 
+`epithermal_ls` also takes arcs that stretch, where the upper plate draws back from its
+trench, and the ground behind them.
+
 Orogenic gold takes the belt axis, deep erosion, and motion that both closes and slips.
 Sediment-hosted copper takes continental rifts.
+
+Tin, lead and mercury stand at other distances from the same boundaries, all drawn by `belts`:
+
+    trench to arc          silica_carbonate_mercury, best beside sea-floor rock
+    arc                    hot_spring_mercury, shallowest of all; also in rifts
+    just outside the arc   vein_lead, in collisions too
+    behind the arc         tin_granite, best in collisions and on granite
+
+`seafloor_copper` is the ophiolites of the rock map. These types are scored and tested but
+feed no resource field yet: that, and the types still missing, is mineral-plan.md.
+
+OLD BELTS KEEP WHAT FORMED DEEP. `terrain/fossil.py` draws the belts of an older set of
+plates, worn flat. They hold tin, lead veins and some orogenic gold, weaker than a present
+belt's, and nothing that forms near the surface. Nothing in the terrain marks them.
+
+TIN PROVINCES ARE INVENTED, as iron formation is: see `invent_tin_provinces`.
 
 CRATONS ARE INFERRED AND IRON FORMATION IS INVENTED. Most of the world's iron, and a
 quarter of its copper, follow the edges and interiors of cratons: old continental crust with
@@ -60,8 +79,8 @@ erode it away; `enriched_iron` is iron formation weathered to ore where it is wa
 and a rift keeps only a share of its `sediment_copper` unless it is dry enough for
 evaporites.
 
-RIVERS CARRY TWO TYPES DOWNSTREAM. `placer_gold` is orogenic gold, and `channel_iron` is
-enriched iron formation, picked up by the river below it and dropped where the river
+RIVERS CARRY THREE TYPES DOWNSTREAM. `placer_gold` is orogenic gold, `channel_iron` is
+enriched iron formation and `placer_tin`, which travels least, is tin, picked up by the river below it and dropped where the river
 slackens. Each cell passes its load to its receiver and loses a little per cell, so what
 arrives is a mean of the sources upstream that favours the near ones; the drop is how much
 gentler this reach is than the river above it. Only river cells score. The placer in a
@@ -80,8 +99,8 @@ import dataclasses
 import numpy as np
 from numba import njit
 
-from terrain import flow, noise, plates
-from terrain.stage1 import area_quantile
+from terrain import flow, fossil, lithology, noise, plates
+from terrain.stage1 import area_quantile, label_components
 
 
 @dataclasses.dataclass
@@ -99,19 +118,21 @@ class MineralParams:
     # Tuned on three production worlds, n=785, seeds 42 / 1 / 149. Share each type then
     # carries, against its target:
     #
-    #     copper   porphyry      40%   40 / 34 / 45      gold   orogenic      40%   39 / 47 / 33
-    #              supergene     20%   21 / 15 / 24             placer        15%   15 / 19 / 11
-    #              sediment      23%   20 / 35 / 15             epithermal_hs 15%   15 / 10 / 21
-    #              iocg          17%   18 / 17 / 16             epithermal_ls 15%   16 / 13 / 17
-    #     iron     enriched      50%   48 / 50 / 52             porphyry      10%   10 /  8 / 13
-    #              formation     35%   40 / 33 / 33             iocg           5%    5 /  5 /  6
+    #     copper   porphyry      40%   40 / 34 / 45      gold   orogenic      40%   42 / 45 / 33
+    #              supergene     20%   21 / 15 / 24             placer        15%   14 / 19 / 12
+    #              sediment      23%   20 / 35 / 15             epithermal_hs 15%   15 / 10 / 20
+    #              iocg          17%   18 / 17 / 16             epithermal_ls 15%   15 / 13 / 17
+    #     iron     enriched      50%   48 / 50 / 52             porphyry      10%    9 /  8 / 13
+    #              formation     35%   40 / 33 / 33             iocg           5%    5 /  5 /  5
     #              kiruna        10%    8 / 13 /  9
     #              channel        5%    4 /  5 /  6
     #
     # Before tuning the weights WERE the shares, and the worlds did not agree: porphyry
     # carried 67-78% of the copper, placers 1.0-1.4% of the gold and iron formation 72-79%
-    # of the iron. What moved most is what covers least ground. Placer gold needs 0.57 to
+    # of the iron. What moved most is what covers least ground. Placer gold needs 0.51 to
     # be picked 15% of the time, so a placer reach now outscores the lode beside it.
+    #
+    # Gold was tuned again when old belts and stretched arcs joined it, to the same shares.
     #
     # Do not re-tune on a small world. The routed and the climatic types do not transfer:
     # see the script.
@@ -119,8 +140,8 @@ class MineralParams:
         "porphyry": 0.1212, "supergene_copper": 0.1922, "sediment_copper": 0.5706,
         "iocg": 0.1158})
     gold: dict = dataclasses.field(default_factory=lambda: {
-        "orogenic_gold": 0.2085, "placer_gold": 0.5694, "epithermal_hs": 0.0533,
-        "epithermal_ls": 0.0989, "porphyry": 0.0328, "iocg": 0.0368})
+        "orogenic_gold": 0.1099, "placer_gold": 0.5118, "epithermal_hs": 0.0964,
+        "epithermal_ls": 0.1600, "porphyry": 0.0573, "iocg": 0.0643})
     iron: dict = dataclasses.field(default_factory=lambda: {
         "enriched_iron": 0.3054, "bif_iron": 0.0777, "kiruna_iron": 0.2320,
         "channel_iron": 0.3847})
@@ -147,6 +168,38 @@ class MineralParams:
     evaporite_dry_mm: tuple = (750.0, 250.0)
     # What a rift keeps without them. Not zero: one giant deposit has no evaporites.
     rift_share_without_evaporites: float = 0.25
+
+    # The bands of `belts` that uplift has no use for. Behind the arc, as a fraction of the
+    # sphere's radius: 300 km on Earth, between the copper and the tin of the Andes (Lehmann
+    # 2021). Lead veins ring the arc outside its copper, in a band half as wide: JUDGEMENT,
+    # in arc offsets and arc widths.
+    back_arc_r: float = 300.0 / 6371.0
+    vein_offset_arcs: float = 1.5
+    vein_width_arcs: float = 0.5
+    # What ore in an old belt scores against a present belt's, and gold again as a share of
+    # that. JUDGEMENT, both.
+    old_belt_share: float = 0.35
+    old_gold_share: float = 0.5
+    # What a type that prefers one rock keeps on any other. Not zero: the rock map shows
+    # only what is at the surface. JUDGEMENT.
+    off_host_share: float = 0.3
+    # How near sea-floor rock counts as beside it, 100 km on Earth. JUDGEMENT.
+    ophiolite_reach_r: float = 100.0 / 6371.0
+    # Placer tin's reach as a share of `placer_reach_r`. Its placers lie within a few
+    # kilometres of the lode (Lehmann 2021), which is less than a cell. JUDGEMENT.
+    placer_tin_reach: float = 0.3
+
+    # Tin provinces, invented: see `invent_tin_provinces`. Four regions gave about 85% of all
+    # the tin mined on Earth (Lehmann 2021). The patches they are picked from hold a quarter
+    # of the tin, at a size that gives them 4 to 5% of the land: JUDGEMENT.
+    tin_province_count: int = 4
+    tin_province_share: float = 0.85
+    tin_patch_share: float = 0.25
+    tin_province_frequency: float = 3.0
+
+    # Ground rising faster than this, m/Myr, has lost what an old belt left near its
+    # surface. JUDGEMENT, at 0.3 of the ceiling.
+    old_belt_max_uplift: float = 30.0
 
     # Invented cratons; see the module docstring. Both shares are of AREA, and both
     # frequencies are in the unit-sphere units the crust noise uses, where continents are
@@ -209,6 +262,45 @@ def invent_cratons(grid, seed, is_continental, params: MineralParams = None, cra
     return {"craton": craton, "iron_formation": iron, "craton_margin_km": dist}
 
 
+def invent_tin_provinces(grid, seed, tin, params: MineralParams = None):
+    """(N,) factor on a tin score that gathers most of it into a few rich provinces.
+
+    Tin is the patchiest of the metals here and nothing in the model says why: the likely
+    reasons, the source rock and how far its granites evolved, are not in it. So smooth noise
+    cuts the tin belts into patches, the richest few keep their strength, and the rest is
+    dimmed by one factor until those few hold `tin_province_share` of the tin. Letting the
+    noise set their number instead gave 8 to 24 on three production worlds.
+
+    Deterministic in `seed`, on a sub-seed of its own. 1 everywhere where there is no tin.
+    """
+    p = params or MineralParams()
+    n = grid.cell_count
+    mass = np.asarray(tin, dtype=np.float64) * grid.area
+    total = mass.sum()
+    if total <= 0.0:
+        return np.ones(n)
+    field = np.empty(n, dtype=np.float64)
+    noise.fbm(np.ascontiguousarray(grid.xyz),
+              noise.permutation(noise.sub_seed("tin_province", seed)), noise.GRAD3, 2,
+              p.tin_province_frequency, 2.0, 0.5, field)
+    # The highest ground of the noise that holds the patches' share of the tin.
+    order = np.argsort(-field)
+    reached = np.searchsorted(np.cumsum(mass[order]), p.tin_patch_share * total)
+    patch = field > field[order[min(reached, n - 1)]]
+
+    label = np.empty(n, dtype=np.int32)
+    count = label_components(patch, np.ascontiguousarray(grid.neighbours), label,
+                             np.empty(n, dtype=np.int32))
+    held = np.bincount(label[patch], weights=mass[patch], minlength=max(count, 1)) / total
+    richest = np.argsort(-held, kind="stable")[:p.tin_province_count]
+    inside = held[richest].sum()
+    if not 0.0 < inside < 1.0:
+        return np.ones(n)
+    dim = min(1.0, inside / (1.0 - inside) * (1.0 - p.tin_province_share)
+              / p.tin_province_share)
+    return np.where(patch & np.isin(label, richest), 1.0, dim)
+
+
 @njit(cache=True)
 def _carry_downstream(order, rec, keep, load):
     """Pass each cell's load, scaled by `keep`, to its receiver, donors before receivers.
@@ -231,19 +323,45 @@ def _ramp(x, lo_hi):
     return np.clip((np.asarray(x, dtype=np.float64) - lo) / (hi - lo), 0.0, 1.0)
 
 
-def deposit_scores(*, land_mask, is_continental, boundary_stress, boundary_speed,
-                   boundary_slip, boundary_dist_km, nearest_boundary, uplift,
-                   precipitation_mm, temperature_c, flow_receiver, slope, river_width_m,
-                   craton_margin_km, iron_formation, cell_km, radius_km,
-                   plate_params: plates.PlateParams, subduction=None, overriding=None,
-                   params: MineralParams = None):
-    """Score per deposit type, each (N,) float32 in 0..1. See the module docstring.
+@dataclasses.dataclass
+class Belts:
+    """Where each cell stands against the plate boundaries, present and old: `belts`.
 
-    The array arguments are the archive's fields under the same names, so a loaded world
-    can be passed straight in, with `craton_margin_km` and `iron_formation` from
-    `invent_cratons`. `plate_params` are the ones the world was built with: they set how
-    wide its belts are. `subduction` and `overriding` are `plates.convergence`'s; without
-    them every closing boundary carries both an arc and a collision belt, on both sides.
+    Every layer is (N,) float64 in 0..1, and 0 off continental land. Those of a present
+    boundary carry its rate. An old one's rate is unknown, so its layers are distance alone,
+    and what its ore is worth against a present belt's is the deposit type's business.
+    A layer whose fields were not given is None.
+    """
+    slip_share: np.ndarray      # of the motion, the part along the boundary
+    arc: np.ndarray             # closing: the volcanic arc, on the upper plate
+    axis: np.ndarray            # closing: the boundary itself, where plates collide
+    rift: np.ndarray            # opening
+    wide_rift: np.ndarray       # opening: twice as far out
+    fore_arc: np.ndarray        # closing: from the trench to the arc, on the upper plate
+    back_arc: np.ndarray        # closing: inland of the arc, on both plates, unweighted
+    vein: np.ndarray            # closing: just outside the arc, in arcs and collisions
+    collision: np.ndarray       # weight: 1 in a collision, 0.4 over a subducting plate, 0 on it
+    fault: np.ndarray = None    # sliding: along a transform boundary
+    stretch: np.ndarray = None  # how far the upper plate draws back from its trench
+    old_axis: np.ndarray = None
+    old_back_arc: np.ndarray = None
+    old_vein: np.ndarray = None
+    old_rift: np.ndarray = None
+    old_collision: np.ndarray = None
+
+
+def belts(*, land_mask, is_continental, boundary_stress, boundary_speed, boundary_slip,
+          boundary_dist_km, nearest_boundary, uplift, radius_km,
+          plate_params: plates.PlateParams, boundary_type=None, subduction=None,
+          overriding=None, plate_advance=None, fossil_belt_dist_km=None,
+          fossil_subduction=None, fossil_overriding=None, fossil_rift_dist_km=None,
+          params: MineralParams = None) -> Belts:
+    """The layers every boundary deposit type is built from.
+
+    The array arguments are the archive's fields under the same names, but for `overriding`,
+    which is `overriding_plate` there. The optional ones reached the archive later than the
+    rest; a world without them can have them drawn again from its seed, by
+    `plates.build_plates`, `plates.plate_advance` and `fossil.fossil_epoch`.
     """
     p = params or MineralParams()
     pp = plate_params.for_radius(radius_km)
@@ -266,13 +384,89 @@ def deposit_scores(*, land_mask, is_continental, boundary_stress, boundary_speed
     closing = np.where(stress > 0.0, rate, 0.0)
     opening = np.where(stress < 0.0, rate, 0.0)
 
-    collision_weight, arc_weight = ((1.0, 1.0) if subduction is None else plates.Convergence(
-        np.asarray(subduction), np.asarray(overriding, dtype=bool)).weights())
-    arc = closing * arc_weight * np.exp(-((d - pp.arc_offset_km) / pp.arc_width_km) ** 2)
-    axis = closing * collision_weight * np.exp(-d / pp.orogen_decay_km)
-    rift = opening * np.exp(-(d / pp.rift_shoulder_km) ** 2)
+    def band(dist, at, width):
+        return np.exp(-((dist - at) / width) ** 2)
 
-    e = np.clip(np.asarray(uplift, dtype=np.float64) / pp.u_max_m_per_myr, 0.0, 1.0)
+    def back_arc(dist):
+        return band(dist, pp.arc_offset_km + p.back_arc_r * radius_km, pp.arc_width_km)
+
+    def vein(dist):
+        return band(dist, p.vein_offset_arcs * pp.arc_offset_km,
+                    p.vein_width_arcs * pp.arc_width_km)
+
+    def weights(sub, over):
+        return plates.Convergence(np.asarray(sub), np.asarray(over, dtype=bool)).weights()
+
+    collision_weight, arc_weight = ((1.0, 1.0) if subduction is None
+                                    else weights(subduction, overriding))
+    out = Belts(
+        slip_share=slip_share,
+        arc=closing * arc_weight * band(d, pp.arc_offset_km, pp.arc_width_km),
+        axis=closing * collision_weight * np.exp(-d / pp.orogen_decay_km),
+        rift=opening * np.exp(-(d / pp.rift_shoulder_km) ** 2),
+        wide_rift=opening * np.exp(-(d / (2.0 * pp.rift_shoulder_km)) ** 2),
+        fore_arc=closing * arc_weight * np.exp(-(d / (0.5 * pp.arc_offset_km)) ** 2),
+        collision=collision_weight,
+        back_arc=closing * back_arc(d),
+        vein=closing * np.maximum(collision_weight, arc_weight) * vein(d))
+
+    if boundary_type is not None:
+        sliding = ok & (np.asarray(boundary_type)[src] == plates.TRANSFORM)
+        out.fault = (sliding * np.clip(speed / p.full_rate_mm_per_yr, 0.0, 1.0) * slip_share
+                     * np.exp(-d / pp.transform_decay_km))
+    if plate_advance is not None:
+        retreat = np.clip(-np.asarray(plate_advance, dtype=np.float64)
+                          / p.full_rate_mm_per_yr, 0.0, 1.0)
+        out.stretch = np.where(closing > 0.0, retreat * arc_weight, 0.0)
+
+    worn = ground & (np.asarray(uplift) < p.old_belt_max_uplift)
+    if fossil_belt_dist_km is not None and fossil_overriding is not None:
+        od = np.asarray(fossil_belt_dist_km, dtype=np.float64)
+        old_collision, old_arc = weights(fossil_subduction, fossil_overriding)
+        out.old_collision = old_collision
+        out.old_axis = worn * old_collision * np.exp(-od / pp.orogen_decay_km)
+        out.old_back_arc = worn * back_arc(od)
+        out.old_vein = worn * np.maximum(old_collision, old_arc) * vein(od)
+    if fossil_rift_dist_km is not None:
+        out.old_rift = worn * np.exp(-(np.asarray(fossil_rift_dist_km, dtype=np.float64)
+                                       / pp.rift_shoulder_km) ** 2)
+    return out
+
+
+def deposit_scores(*, land_mask, is_continental, boundary_stress, boundary_speed,
+                   boundary_slip, boundary_dist_km, nearest_boundary, uplift,
+                   precipitation_mm, temperature_c, flow_receiver, slope, river_width_m,
+                   craton_margin_km, iron_formation, boundary_type, plate_advance,
+                   fossil_belt_dist_km, fossil_subduction, fossil_overriding, rock,
+                   ophiolite_km, cell_km, radius_km,
+                   plate_params: plates.PlateParams, subduction=None, overriding=None,
+                   tin_provinces=None, params: MineralParams = None):
+    """Score per deposit type, each (N,) float32 in 0..1. See the module docstring.
+
+    `score_world` gathers all of this for a whole world, and is the one to call. The array
+    arguments are the archive's fields under the same names, with `craton_margin_km` and
+    `iron_formation` from `invent_cratons`, and `ophiolite_km` the distance to the nearest
+    sea-floor rock. `tin_provinces` is a function from the even tin score to a factor on it,
+    as `invent_tin_provinces` is; without one tin is spread evenly along its belts.
+    `plate_params` are the ones the world was built with: they set how
+    wide its belts are. `subduction` and `overriding` are `plates.convergence`'s; without
+    them every closing boundary carries both an arc and a collision belt, on both sides.
+    """
+    p = params or MineralParams()
+    ground = np.asarray(land_mask, dtype=bool) & np.asarray(is_continental, dtype=bool)
+    b = belts(land_mask=land_mask, is_continental=is_continental,
+              boundary_stress=boundary_stress, boundary_speed=boundary_speed,
+              boundary_slip=boundary_slip, boundary_dist_km=boundary_dist_km,
+              nearest_boundary=nearest_boundary, uplift=uplift, radius_km=radius_km,
+              plate_params=plate_params, subduction=subduction, overriding=overriding,
+              boundary_type=boundary_type, plate_advance=plate_advance,
+              fossil_belt_dist_km=fossil_belt_dist_km, fossil_subduction=fossil_subduction,
+              fossil_overriding=fossil_overriding, params=p)
+    arc, axis, rift, slip_share = b.arc, b.axis, b.rift, b.slip_share
+    # An arc stretches where its plates slide and where the upper one draws back.
+    pull = 1.0 - (1.0 - slip_share) * (1.0 - b.stretch)
+
+    e = np.clip(np.asarray(uplift, dtype=np.float64) / plate_params.u_max_m_per_myr, 0.0, 1.0)
     shallow, mid, deep = (1.0 - e) ** 2, 2.0 * e * (1.0 - e), e ** 2
     head_on = 1.0 - slip_share
     # sin(2 theta) for motion at angle theta to the boundary normal: zero when the plates
@@ -295,20 +489,42 @@ def deposit_scores(*, land_mask, is_continental, boundary_stress, boundary_speed
     def share(off, term):
         return off + (1.0 - off) * term
 
+    rock = np.asarray(rock)
+    on_granite = np.where(np.isin(rock, (lithology.GRANITE, lithology.METAMORPHIC)), 1.0,
+                          p.off_host_share)
+    by_ophiolite = np.where(np.asarray(ophiolite_km) < p.ophiolite_reach_r * radius_km, 1.0,
+                            p.off_host_share)
+    # Deepest at mid level, and richer where the plates slide past each other as they close.
+    tin = on_granite * np.maximum(
+        b.back_arc * b.collision * share(0.5, slip_share) * (mid + 0.5 * shallow),
+        p.old_belt_share * b.old_back_arc * b.old_collision)
+    if tin_provinces is not None:
+        tin = tin * tin_provinces(tin)
+
     porphyry = arc * head_on * mid
     bif_iron = quiet * np.asarray(iron_formation, dtype=bool)
     scores = {
         "porphyry": porphyry,
         "supergene_copper": porphyry * semi_arid,
-        "epithermal_hs": arc * head_on * shallow,
-        "epithermal_ls": arc * slip_share * shallow,
+        "epithermal_hs": arc * (1.0 - pull) * shallow,
+        "epithermal_ls": np.maximum(arc * pull, 0.5 * b.back_arc * b.stretch) * shallow,
         "iocg": arc * slip_share * mid,
         "kiruna_iron": arc * slip_share * deep,
-        "orogenic_gold": axis * both * deep,
+        "orogenic_gold": np.maximum(axis * both * deep,
+                                    p.old_belt_share * p.old_gold_share * b.old_axis),
         "sediment_copper": (rift * share(p.rift_share_off_craton, near_margin)
                             * share(p.rift_share_without_evaporites, dry)),
         "bif_iron": bif_iron,
         "enriched_iron": bif_iron * warm_wet,
+        "tin_granite": tin,
+        "vein_lead": np.maximum(0.7 * b.vein * (shallow + mid),
+                                p.old_belt_share * b.old_vein),
+        # Formed at the old water table, so only the shallowest ground still has it.
+        "hot_spring_mercury": np.maximum(arc * share(0.3, pull), 0.5 * b.wide_rift)
+                              * shallow ** 2,
+        "silica_carbonate_mercury": np.maximum(b.fore_arc, 0.1 * b.fault) * shallow
+                                    * by_ophiolite,
+        "seafloor_copper": ground & (rock == lithology.OPHIOLITE),
     }
 
     # Routed types: what a river carries off a source and drops where it slackens. Each
@@ -316,22 +532,79 @@ def deposit_scores(*, land_mask, is_continental, boundary_stress, boundary_speed
     # cell is a mean of the sources upstream that favours the near ones. Carrying a 1 the
     # same way gives the weight to divide by, and carrying the slope gives the gradient of
     # the river above, against which this reach is slack or not.
-    n = near.shape[0]
+    n = ground.shape[0]
     rec = np.ascontiguousarray(flow_receiver, dtype=np.int32)
     order = np.empty(n, dtype=np.int32)
     flow.build_order(rec, np.empty(n, dtype=np.int32), np.empty(n + 1, dtype=np.int64),
                      np.empty(n, dtype=np.int32), order)
     here = np.asarray(slope, dtype=np.float64)
-    load = np.stack([np.ones(n), here, scores["orogenic_gold"], scores["enriched_iron"]],
-                    axis=1)
-    _carry_downstream(order, rec, np.exp(-cell_km / (p.placer_reach_r * radius_km)), load)
-    weight, above = load[:, 0], load[:, 1] / load[:, 0]
-    slack = np.where(above > 0.0, np.clip(1.0 - here / np.where(above > 0.0, above, 1.0),
-                                          0.0, 1.0), 0.0)
-    trap = slack * (np.asarray(river_width_m) > 0.0)
-    scores["placer_gold"] = trap * load[:, 2] / weight
-    scores["channel_iron"] = trap * load[:, 3] / weight
+
+    def washed(reach_r, *sources):
+        load = np.stack([np.ones(n), here, *sources], axis=1)
+        _carry_downstream(order, rec, np.exp(-cell_km / (reach_r * radius_km)), load)
+        weight, above = load[:, 0], load[:, 1] / load[:, 0]
+        slack = np.where(above > 0.0, np.clip(1.0 - here / np.where(above > 0.0, above, 1.0),
+                                              0.0, 1.0), 0.0)
+        trap = slack * (np.asarray(river_width_m) > 0.0)
+        return [trap * load[:, 2 + k] / weight for k in range(len(sources))]
+
+    scores["placer_gold"], scores["channel_iron"] = washed(
+        p.placer_reach_r, scores["orogenic_gold"], scores["enriched_iron"])
+    scores["placer_tin"], = washed(p.placer_reach_r * p.placer_tin_reach, scores["tin_granite"])
     return {name: s.astype(np.float32) for name, s in scores.items()}
+
+
+_AS_ARCHIVED = ("land_mask", "is_continental", "boundary_type", "boundary_stress",
+                "boundary_speed", "boundary_slip", "boundary_dist_km", "nearest_boundary",
+                "uplift", "precipitation_mm", "temperature_c", "flow_receiver", "slope",
+                "river_width_m", "rock", "subduction", "fossil_belt_dist_km",
+                "fossil_subduction")
+_REDRAWN = ("plate_advance", "fossil_overriding")
+
+
+def score_inputs(grid, seed, fields, plate_params: plates.PlateParams,
+                 params: MineralParams = None):
+    """The arguments of `deposit_scores` for a whole world, but for `tin_provinces`.
+
+    `fields` is the archive's, as `export.load_native` returns it. A world saved before the
+    newest of them lacks some that its seed fixes, and those are drawn again; a seed that no
+    longer gives the plates the world was saved with is refused.
+    """
+    p = params or MineralParams()
+    cratons = invent_cratons(grid, seed, fields["is_continental"], p,
+                             craton=fields.get("craton"))
+    late = {name: fields.get(name) for name in _REDRAWN}
+    if any(v is None for v in late.values()):
+        pl = plates.build_plates(grid, plate_params, seed)
+        if not np.array_equal(pl.plate_id, fields["plate_id"]):
+            raise ValueError("this seed no longer gives the plates the world was saved with, "
+                             f"so {', '.join(_REDRAWN)} cannot be drawn again")
+        old = fossil.fossil_epoch(grid, fields["is_continental"], pl, plate_params, seed)
+        late = {"plate_advance": plates.plate_advance(grid, pl, plate_params),
+                "fossil_overriding": old.overriding}
+    n = grid.cell_count
+    ophiolite_km = np.empty(n, dtype=np.float32)
+    plates.boundary_distance(np.asarray(fields["rock"]) == lithology.OPHIOLITE, grid.xyz,
+                             grid.radius_km, ophiolite_km, np.empty(n, dtype=np.int32),
+                             2.0 * p.ophiolite_reach_r * grid.radius_km)
+    return dict(
+        {name: fields[name] for name in _AS_ARCHIVED}, **late,
+        overriding=fields["overriding_plate"], ophiolite_km=ophiolite_km,
+        craton_margin_km=cratons["craton_margin_km"],
+        iron_formation=cratons["iron_formation"], plate_params=plate_params,
+        cell_km=float(np.mean(grid.arc_dist[grid.neighbours >= 0])),
+        radius_km=grid.radius_km, params=p)
+
+
+def score_world(grid, seed, fields, plate_params: plates.PlateParams,
+                params: MineralParams = None):
+    """Every deposit type's score over a world, from its archive's fields.
+
+    What `deposit_scores` returns, with the cratons and tin provinces this seed draws.
+    """
+    return deposit_scores(
+        tin_provinces=lambda tin: invent_tin_provinces(grid, seed, tin, params),
+        **score_inputs(grid, seed, fields, plate_params, params))
 
 
 def weights_for_shares(mass, shares):
@@ -351,13 +624,12 @@ def weights_for_shares(mass, shares):
     return {t: w / total for t, w in raw.items()}
 
 
-def resources(*, params: MineralParams = None, **fields):
+def resources(scores, params: MineralParams = None):
     """The three resource fields, each (N,) float32 in 0..1: copper, iron, gold.
 
-    Each is the weighted sum of the deposit types that yield it; see `MineralParams`.
-    Takes the same arguments as `deposit_scores`.
+    Each is the weighted sum of the deposit types in `scores` that yield it; see
+    `MineralParams`. The types no resource takes yet wait for their own fields.
     """
     p = params or MineralParams()
-    scores = deposit_scores(params=p, **fields)
     return {name: sum(w * scores[t] for t, w in weights.items()).astype(np.float32)
             for name, weights in (("copper", p.copper), ("iron", p.iron), ("gold", p.gold))}

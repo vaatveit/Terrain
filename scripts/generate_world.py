@@ -412,25 +412,34 @@ def main():
     # A post-process on what Stage 1 knew and the coastline that ships. Nothing reads it
     # back: it is here so the archive says where a sim should look for each resource.
     print("[7b] mineral prospectivity")
-    # Where iron formation lies inside the cratons is invented, from noise on a sub-seed of
-    # the world seed. See terrain/minerals.py.
-    cratons = minerals.invent_cratons(grid, args.seed, crust.is_continental,
-                                      craton=crust.fossil.craton)
-    ore = minerals.resources(
-        craton_margin_km=cratons["craton_margin_km"],
-        iron_formation=cratons["iron_formation"],
-        land_mask=land, is_continental=crust.is_continental,
-        boundary_stress=crust.boundary_stress, boundary_speed=crust.plates.boundary_speed,
+    # Stage 1's plates, as generated. Unlike `margin` these are not re-derived after the
+    # reflood: boundary type, motion and distance are geometry, not coastline. `uplift` is the
+    # one field here that was masked by the Stage 1 coast, and it is exported as the field
+    # erosion actually ran on.
+    tectonics = dict(
+        plate_id=crust.plate_id, boundary_type=crust.boundary_type,
+        boundary_stress=crust.boundary_stress,
+        boundary_speed=crust.plates.boundary_speed,
         boundary_slip=crust.plates.boundary_slip,
         boundary_dist_km=crust.plates.boundary_dist_km,
-        nearest_boundary=crust.plates.nearest_boundary, uplift=crust.uplift,
+        nearest_boundary=crust.plates.nearest_boundary,
+        subduction=crust.convergence.subduction,
+        overriding_plate=crust.convergence.overriding,
+        plate_advance=plates.plate_advance(grid, crust.plates, plate_params),
+        fossil_belt_dist_km=crust.fossil.belt_dist_km,
+        fossil_subduction=crust.fossil.subduction,
+        fossil_overriding=crust.fossil.overriding,
+        fossil_rift_dist_km=crust.fossil.rift_dist_km, craton=crust.fossil.craton,
+        uplift=crust.uplift, is_continental=crust.is_continental,
+        rock=np.where(land, rock, lithology.WATER).astype(np.uint8))
+    # Where iron formation lies inside the cratons, and which tin belts are rich, is invented,
+    # from noise on sub-seeds of the world seed. See terrain/minerals.py.
+    ore = minerals.resources(minerals.score_world(grid, args.seed, dict(
+        tectonics, land_mask=land,
         # The climate that ships, solved on the reflooded coastline.
         precipitation_mm=clim.precipitation_mm, temperature_c=clim.temperature_c,
         # The rivers that ship, for what they carry off a lode and drop downstream.
-        flow_receiver=fr.rec, slope=slope, river_width_m=hyd.river_width_m,
-        cell_km=cell_km,
-        radius_km=grid.radius_km, plate_params=plate_params,
-        subduction=crust.convergence.subduction, overriding=crust.convergence.overriding)
+        flow_receiver=fr.rec, slope=slope, river_width_m=hyd.river_width_m), plate_params))
     print("    " + ", ".join(
         f"{name} on {grid.area[land & (score > 0.1)].sum() / grid.area[land].sum():.1%} "
         f"of land (peak {score.max():.2f})" for name, score in ore.items()))
@@ -467,27 +476,11 @@ def main():
         temperature_season_c=clim.temperature_season,
         precipitation_season_mm=clim.precipitation_season, months=months,
         export_monthly=args.export_monthly,
-        # Stage 1's plates, as generated. Unlike `margin` these are not re-derived after the
-        # reflood: boundary type, motion and distance are geometry, not coastline. `uplift`
-        # is the one field here that was masked by the Stage 1 coast, and it is exported as
-        # the field erosion actually ran on.
-        plate_id=crust.plate_id, boundary_type=crust.boundary_type,
-        boundary_stress=crust.boundary_stress,
-        boundary_speed=crust.plates.boundary_speed,
-        boundary_slip=crust.plates.boundary_slip,
-        boundary_dist_km=crust.plates.boundary_dist_km,
-        nearest_boundary=crust.plates.nearest_boundary,
-        subduction=crust.convergence.subduction,
-        overriding_plate=crust.convergence.overriding, foreland=crust.foreland,
-        fossil_belt_dist_km=crust.fossil.belt_dist_km,
-        fossil_subduction=crust.fossil.subduction, craton=crust.fossil.craton,
-        rock=np.where(land, rock, lithology.WATER).astype(np.uint8),
-        soil=ground,
+        **tectonics, foreland=crust.foreland, soil=ground,
         sediment_m=np.where(land, sediment, 0.0).astype(np.float32),
         paleolatitude_100myr_deg=plates.paleolatitude(
             grid.xyz, crust.plates, 100.0).astype(np.float32),
-        crust_thickness=crust.crust_thickness, uplift=crust.uplift,
-        is_continental=crust.is_continental,
+        crust_thickness=crust.crust_thickness,
         resource_copper=ore["copper"], resource_iron=ore["iron"],
         resource_gold=ore["gold"],
         params=params, metrics_summary=summary)

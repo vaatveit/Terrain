@@ -3,6 +3,7 @@
 Run:  .venv\\Scripts\\python.exe -m pytest tests -q
 """
 
+import dataclasses
 import pathlib
 import sys
 
@@ -480,6 +481,59 @@ def test_the_arc_stands_on_the_overriding_side_only():
     assert np.allclose(arc[closing & cont], 1.0)
     assert np.allclose(collision[closing & cont], 0.4)
     assert np.allclose(collision[closing & ~cont], 0.0)
+
+
+def test_a_plate_advances_where_it_moves_toward_the_line():
+    """Both plates of this pair move at 25 mm/yr: toward the line on the half where it
+    closes and away from it on the half where it opens."""
+    g, pl, _ = ocean_under_continent()
+    advance = plates.plate_advance(g, pl)
+    at = np.maximum(pl.nearest_boundary, 0)
+    near = pl.nearest_boundary >= 0
+    for kind, sign in ((plates.CONVERGENT, 1.0), (plates.DIVERGENT, -1.0)):
+        # Off the poles, where the plates move appreciably.
+        ground = near & (pl.boundary_type[at] == kind) & (np.abs(g.xyz[at, 2]) < 0.5)
+        for plate in (0, 1):
+            got = advance[ground & (pl.plate_id == plate)]
+            want = sign * 25.0 * np.sqrt(1.0 - g.xyz[at, 2] ** 2)[ground & (pl.plate_id == plate)]
+            assert np.allclose(got, want, atol=2.5), (kind, plate)
+    assert (advance[~near] == 0).all()
+
+
+def test_the_advances_of_two_plates_add_up_to_their_closing_rate(g, pl):
+    """On boundaries as jagged as a world's, where averaging directions along the belt
+    without minding which side each faces cancels them and leaves nearly random ones."""
+    vel = plates.plate_velocity(g.xyz, pl.euler_axis, pl.euler_rate, pl.plate_id, g.radius_km)
+    b, closing, _ = plates._boundary_motion(g.xyz, g.neighbours, pl.plate_id, vel,
+                                            plates.PlateParams().stress_smoothing_passes)
+    advance = plates.plate_advance(g, pl)
+    across = pl.plate_id[g.neighbours[b]] != pl.plate_id[b][:, None]
+    other = g.neighbours[b, across.argmax(axis=1)]
+    wrong = np.abs(advance[b] + advance[other] - closing)
+    assert np.median(wrong) < 0.1 * np.median(np.abs(closing))
+
+
+def test_a_plate_that_stands_still_advances_nowhere():
+    """The closing rate is shared by both sides of a boundary. This is not."""
+    g, pl, _ = ocean_under_continent()
+    pl = dataclasses.replace(pl, euler_rate=pl.euler_rate * np.array([1.0, 0.0]))
+    advance = plates.plate_advance(g, pl)
+    assert np.abs(advance[pl.plate_id == 1]).max() == 0
+    assert advance[pl.plate_id == 0].max() > 20
+
+
+def test_a_cell_nearest_the_far_side_still_reads_its_own_plate():
+    """A cell's nearest boundary cell can stand on the other plate."""
+    g, pl, _ = ocean_under_continent()
+    pl = dataclasses.replace(pl, euler_rate=pl.euler_rate * np.array([1.0, 0.0]))
+    before = plates.plate_advance(g, pl)
+    cell = int(np.flatnonzero((pl.plate_id == 0) & (pl.boundary_dist_km == 0)
+                              & (before > 20))[0])
+    far_side = next(j for j in g.neighbours[cell] if j >= 0 and pl.plate_id[j] == 1)
+    source = pl.nearest_boundary.copy()
+    source[cell] = far_side
+    after = plates.plate_advance(g, dataclasses.replace(pl, nearest_boundary=source))
+    assert after[cell] == pytest.approx(before[cell], rel=0.1)
 
 
 def test_continents_meeting_make_no_arc():

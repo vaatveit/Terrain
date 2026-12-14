@@ -234,9 +234,12 @@ grid, fields, meta = load_native("data/world01/world.npz")
 | `field_boundary_slip` | float32 | mm/yr | the part of that speed **along** the boundary; 0 off-boundary. `slip / speed` is obliquity: 0 head-on, 1 pure strike-slip |
 | `field_subduction` | float32 | 0–1 | how far the nearest closing boundary is subducting rather than colliding, by how near ocean crust comes to it; 0 elsewhere |
 | `field_overriding_plate` | uint8 | — | 1 where the cell's plate is the upper one at its nearest boundary. Arcs stand on this side only |
+| `field_plate_advance` | float32 | mm/yr | how fast the cell's own plate moves toward its nearest boundary; negative where it draws back, which is where the crust behind an arc stretches. 0 beyond the uplift reach |
 | `field_foreland` | float32 | — | how strongly the load of a mountain belt bends this ground down, 0 to 1.5: the foreland trough. Already inside `field_uplift` |
 | `field_fossil_belt_dist_km` | float32 | km | distance to the nearest mountain belt of an older set of plates, worn flat; `1e30` beyond the uplift reach. See `terrain/fossil.py` |
 | `field_fossil_subduction` | float32 | 0–1 | how far that old belt subducted rather than collided |
+| `field_fossil_overriding` | uint8 | — | 1 where the cell was on that old belt's upper side |
+| `field_fossil_rift_dist_km` | float32 | km | distance to the nearest rift of those older plates; `1e30` beyond the uplift reach |
 | `field_craton` | uint8 | — | 1 on old quiet continent: the 30% of continental crust farthest from any closing or opening boundary, present or fossil |
 | `field_rock` | uint8 | code | rock at the surface: `0` sea, `1` shield, `2` metamorphic, `3` granite, `4` volcanic, `5` carbonate, `6` clastic sediment, `7` basin fill, `8` ophiolite. Rivers cut each at its own rate. See `terrain/lithology.py` |
 | `field_soil` | uint8 | code | `0` water or ice, `1` peat, `2` alluvium, `3` thin upland, `4` volcanic, `5` desert, `6` calcareous, `7` laterite, `8` podzol, `9` loam; the first rule that matches wins. See `terrain/soil.py` |
@@ -315,6 +318,9 @@ Which parts of a craton hold iron formation, 15% of it, is drawn from noise by
 `minerals.invent_cratons`, because nothing here says where the old seas stood. A rift keeps
 most of its copper only near a craton margin. Gold owes nothing to them.
 
+`minerals.score_world` also scores tin, mercury, lead veins and sea-floor copper. They have no
+field of their own yet; [mineral-plan.md](mineral-plan.md) says what is still to come.
+
 They are a post-process on the tectonic fields above, so a saved world can be re-scored
 without regenerating it. `terrain/minerals.py` explains how each belt is scored, and
 [mineral-distribution.md](mineral-distribution.md) holds the research and what is still to
@@ -322,24 +328,15 @@ build. `manifest.json` → `params.minerals` records the weights that were used.
 
 Those weights are tuned, not chosen: `scripts/tune_mineral_weights.py` measures how much
 ground each deposit type covers on production worlds and sets each weight so the type is
-sampled as often as intended. A weight is therefore not a share. Placer gold is weighted 0.57
+sampled as often as intended. A weight is therefore not a share. Placer gold is weighted 0.51
 to be picked 15% of the time, because it covers so little ground. Re-run the script on
 production worlds only; the result does not transfer from small ones.
 
 ```python
 from terrain import minerals, plates
-cratons = minerals.invent_cratons(grid, meta["seed"], fields["is_continental"],
-                                  craton=fields["craton"])
-keys = ("land_mask", "is_continental", "boundary_stress", "boundary_speed", "boundary_slip",
-        "boundary_dist_km", "nearest_boundary", "uplift", "precipitation_mm", "temperature_c",
-        "flow_receiver", "slope", "river_width_m", "subduction")
-ore = minerals.resources(radius_km=grid.radius_km,
-                         cell_km=float(grid.arc_dist[grid.neighbours >= 0].mean()),
-                         craton_margin_km=cratons["craton_margin_km"],
-                         iron_formation=cratons["iron_formation"],
-                         overriding=fields["overriding_plate"],
-                         plate_params=plates.PlateParams(**meta["params"]["plates"]),
-                         **{k: fields[k] for k in keys})
+scores = minerals.score_world(grid, meta["seed"], fields,
+                              plates.PlateParams(**meta["params"]["plates"]))
+ore = minerals.resources(scores)
 ```
 
 ### `manifest.json`

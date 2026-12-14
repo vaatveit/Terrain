@@ -5,6 +5,7 @@ Run:  .venv\\Scripts\\python.exe -m pytest tests -q
 
 import json
 import pathlib
+import subprocess
 import sys
 
 import numpy as np
@@ -12,7 +13,7 @@ import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
-from terrain import biomes, coupled, export, flow, hydrology, stage1  # noqa: E402
+from terrain import biomes, coupled, export, flow, fossil, hydrology, plates, stage1  # noqa: E402
 from terrain.grid import build_goldberg  # noqa: E402
 
 
@@ -268,7 +269,10 @@ def test_the_tectonics_reach_the_archive(world, tmp_path):
             "boundary_dist_km": pl.boundary_dist_km,
             "nearest_boundary": pl.nearest_boundary,
             "crust_thickness": crust.crust_thickness, "uplift": crust.uplift,
-            "is_continental": crust.is_continental}
+            "is_continental": crust.is_continental,
+            "plate_advance": plates.plate_advance(g, pl),
+            "fossil_overriding": crust.fossil.overriding,
+            "fossil_rift_dist_km": crust.fossil.rift_dist_km}
     ex2 = export.export_world(tmp_path, g, res.elevation, crust.land_mask, seed=1, **sent)
     _, fields, _ = export.load_native(ex2.files["native"])
 
@@ -276,8 +280,29 @@ def test_the_tectonics_reach_the_archive(world, tmp_path):
         assert np.array_equal(fields[name], arr), f"{name} did not round-trip"
     # Masks travel as uint8, like land_mask.
     assert fields["is_continental"].dtype == np.uint8
+    assert fields["fossil_overriding"].dtype == np.uint8
     # The index that carries a boundary's properties inland has to stay an index.
     assert fields["nearest_boundary"].dtype == np.int32
+
+
+def test_a_generated_world_ships_the_plate_fields_its_seed_gives(tmp_path):
+    """The generator itself, at a size that takes seconds. What an older set of plates left
+    and how each plate moves can be drawn again from the seed, so a world made before these
+    fields shipped can still be scored with them."""
+    script = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "generate_world.py"
+    subprocess.run([sys.executable, str(script), "--n", "32", "--seed", "3", "--steps", "2",
+                    "--passes", "1", "--out", str(tmp_path)], check=True, capture_output=True)
+    g, fields, meta = export.load_native(tmp_path / "world.npz")
+    pp = plates.PlateParams(**meta["params"]["plates"])
+    pl = plates.build_plates(g, pp, meta["seed"])
+    old = fossil.fossil_epoch(g, fields["is_continental"], pl, pp, meta["seed"])
+    for name, again in (("plate_advance", plates.plate_advance(g, pl, pp)),
+                        ("fossil_belt_dist_km", old.belt_dist_km),
+                        ("fossil_subduction", old.subduction),
+                        ("fossil_overriding", old.overriding),
+                        ("fossil_rift_dist_km", old.rift_dist_km)):
+        assert np.array_equal(fields[name], again), name
+        assert np.ptp(fields[name]) > 0, f"{name} is the same everywhere"
 
 
 def test_native_archive_rebuilds_the_grid_rather_than_storing_it(world):
