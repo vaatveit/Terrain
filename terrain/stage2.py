@@ -314,6 +314,24 @@ def hillslope_diffusion(z, nbr, edge_len_km, arc_dist_km, area_km2, D, dt_yr,
 
 
 @njit(cache=True, parallel=True)
+def _diffusion_sweep(src, dst, nbr, edge_len_km, arc_dist_km, area_km2, D, dt_yr,
+                     is_fixed, in_lake):
+    n_cells = src.shape[0]
+    k = nbr.shape[1]
+    for i in prange(n_cells):
+        if is_fixed[i] or in_lake[i]:
+            dst[i] = src[i]
+            continue
+        total = 0.0
+        for s in range(k):
+            j = nbr[i, s]
+            if j < 0 or in_lake[j]:
+                continue
+            total += edge_len_km[i, s] * (src[j] - src[i]) / arc_dist_km[i, s]
+        dst[i] = src[i] + D * dt_yr * total / (area_km2[i] * SEC_PER_KM2)
+
+
+@njit(cache=True)
 def diffuse(z, nbr, edge_len_km, arc_dist_km, area_km2, D, dt_sub, n_sub,
             is_fixed, in_lake, tmp):
     """`n_sub` explicit steps of `hillslope_diffusion`, in place.
@@ -321,25 +339,20 @@ def diffuse(z, nbr, edge_len_km, arc_dist_km, area_km2, D, dt_sub, n_sub,
     Same arithmetic, in one compiled call. Driven from Python, each of the ~20 sub-steps a
     timestep cost a kernel launch, a write to `dz` and then a single-threaded numpy add.
     Here a sweep reads one buffer and writes the other, and the two swap.
+
+    The sweep is its own function with the buffers as ARGUMENTS, and has to be: rebinding
+    `src, dst` between sweeps inside one parallel function compiles without complaint and
+    reads the wrong array.
     """
-    n_cells = z.shape[0]
-    k = nbr.shape[1]
     for sweep in range(n_sub):
-        src, dst = (z, tmp) if sweep % 2 == 0 else (tmp, z)
-        for i in prange(n_cells):
-            if is_fixed[i] or in_lake[i]:
-                dst[i] = src[i]
-                continue
-            total = 0.0
-            for s in range(k):
-                j = nbr[i, s]
-                if j < 0 or in_lake[j]:
-                    continue
-                total += edge_len_km[i, s] * (src[j] - src[i]) / arc_dist_km[i, s]
-            dst[i] = src[i] + D * dt_sub * total / (area_km2[i] * SEC_PER_KM2)
+        if sweep % 2 == 0:
+            _diffusion_sweep(z, tmp, nbr, edge_len_km, arc_dist_km, area_km2, D, dt_sub,
+                             is_fixed, in_lake)
+        else:
+            _diffusion_sweep(tmp, z, nbr, edge_len_km, arc_dist_km, area_km2, D, dt_sub,
+                             is_fixed, in_lake)
     if n_sub % 2 == 1:
-        for i in prange(n_cells):
-            z[i] = tmp[i]
+        z[:] = tmp
 
 
 @njit(cache=True, parallel=True)
