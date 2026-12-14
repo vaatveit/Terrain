@@ -126,7 +126,7 @@ def classify(temperature_season, precipitation_season, land_mask, lat_deg,
     p_winter = annual - p_summer
     p_dry_summer = np.where(p_m[warm_half, idx].size, p_m[warm_half, idx].min(axis=0), 0.0)
     cold_half = order[:t_m.shape[0] // 2, :]
-    p_dry_winter = p_m[cold_half, idx].min(axis=0)
+    p_wet_winter = p_m[cold_half, idx].max(axis=0)
 
     out = np.full(t_mean.shape, -1, dtype=np.int8)
     land = np.asarray(land_mask, dtype=bool)
@@ -169,7 +169,9 @@ def classify(temperature_season, precipitation_season, land_mask, lat_deg,
     c = cd & (t_cold >= -3.0)
     d = cd & (t_cold < -3.0)
 
-    dry_summer = (p_dry_summer < 40.0) & (p_dry_summer < p_dry_winter / 3.0)
+    # Against the WETTEST winter month, which is Koppen's rule. This compared against the
+    # driest one, so a climate with one dry winter month could never be Mediterranean.
+    dry_summer = (p_dry_summer < 40.0) & (p_dry_summer < p_wet_winter / 3.0)
     out[c & dry_summer] = CSA
     out[c & ~dry_summer & (t_hot >= 22.0)] = CFA
     out[c & ~dry_summer & (t_hot < 22.0)] = CFB

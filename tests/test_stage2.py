@@ -441,7 +441,7 @@ def test_a_tiny_nudge_permanently_reorganises_some_divides():
     nudged_z[land] += (rng.standard_normal(int(land.sum())) * 0.01).astype(np.float32)
 
     changed = {}
-    for steps in (300, 400):
+    for steps in (400, 500):
         base = stage2.evolve(g, crust.elevation, uplift, is_ocean, p, n_steps=steps)
         nudged = stage2.evolve(g, nudged_z, uplift, is_ocean, p, n_steps=steps)
         delta = np.abs(base.elevation[land] - nudged.elevation[land])
@@ -455,14 +455,18 @@ def test_a_tiny_nudge_permanently_reorganises_some_divides():
     # and this figure 0.26% -> 17.85%. A longer, more integrated network has more divide to
     # flip, so the old stability was an artifact of the anchors and not a property of the
     # solver. What the test is actually for -- flips happen, and they stay -- is below.
-    frac, worst = changed[400]
+    #
+    # 17.85% -> 28.4% when lakes began presenting their water surface, not their bed, as base
+    # level for the rivers entering them (22.5% just before that change).
+    frac, worst = changed[500]
     assert frac < 0.30, f"{frac:.1%} of land moved; expected divide flips, not a reset"
     assert worst > 1.0, "expected at least one divide to flip and stay flipped"
-    # Settled, not still decaying: the same cells differ by the same amount at 300 and 400.
+    # Settled, not still decaying: the same cells differ by the same amount at 400 and 500.
     # The window was 200/300 until the basin change; the longer network takes longer to come
     # to rest, and 200 now lands inside the transient (18.18% / 911 m against 17.85% / 842).
-    # From 300 the result is bit-identical at 400, 600, 900 and 1400.
-    assert changed[400] == pytest.approx(changed[300], rel=1e-6)
+    # It moved again, from 300/400, with the lake base level: at 300 the nudged run is still
+    # 1.5 cm from rest. From 400 the result is identical at 500, 600, 800, 1000 and 1400.
+    assert changed[500] == pytest.approx(changed[400], rel=1e-6)
 
 
 def test_diffusion_reorganises_divides_far_beyond_where_it_acts():
@@ -559,8 +563,8 @@ def test_closed_basins_survive_erosion():
             lambda z, nb, e, a, ar, D, dt, fx, il, dz:
             real_diffuse(z, nb, e, a, ar, D, dt, fx, np.zeros_like(il), dz))
         stage2.solve_stream_power = (
-            lambda z, o, r, s, ac, u, dt, K, m, n, fx, il, ni, out:
-            real_solve(z, o, r, s, ac, u, dt, K, m, n, fx, np.zeros_like(il), ni, out))
+            lambda z, o, r, s, ac, u, dt, K, m, n, fx, il, fl, ni, out:
+            real_solve(z, o, r, s, ac, u, dt, K, m, n, fx, np.zeros_like(il), fl, ni, out))
         erased = stage2.evolve(g, crust.elevation, crust.uplift, is_ocean, n_steps=120)
     finally:
         stage2.hillslope_diffusion, stage2.solve_stream_power = real_diffuse, real_solve
@@ -571,6 +575,30 @@ def test_closed_basins_survive_erosion():
         f"{without:.4%} without -- the exemption is not doing anything")
     assert with_exemption > 0.002, (
         f"only {with_exemption:.4%} of land holds a closed basin; Earth's lake cover is ~1%")
+
+
+def test_a_river_entering_a_lake_grades_to_the_water_not_the_bed():
+    """A lake's base level is its surface.
+
+    Four cells in a chain: sea, a 50 m sill, a lake bed at 10 m under water standing at the
+    sill, and a 60 m cell draining into the lake. Graded to the bed, the inflow cell drops to
+    22.5 m in one step -- below the water -- and joins the lake on the next, so lakes creep
+    up their tributaries. Graded to the surface it stays above 50 m.
+    """
+    z = np.array([0.0, 50.0, 10.0, 60.0])
+    filled = np.array([0.0, 50.0, 50.0001, 60.0], dtype=np.float32)
+    order = np.arange(4, dtype=np.int32)
+    rec = np.array([0, 0, 1, 2], dtype=np.int32)
+    step = np.full(4, 0.1, dtype=np.float32)
+    acc = np.ones(4, dtype=np.float32)
+    is_fixed = np.array([True, False, False, False])
+    in_lake = np.array([False, False, True, False])
+    out = np.empty(4)
+    stage2.solve_stream_power(z, order, rec, step, acc, np.zeros(4), 5.0e5, 1.2e-6, 0.45,
+                              1.0, is_fixed, in_lake, filled, 8, out)
+    assert out[2] == 10.0, "the lake bed itself is not incised"
+    assert 50.0 < out[3] < 60.0, (
+        f"inflow cell went to {out[3]:.1f} m against a lake surface at 50 m")
 
 
 def test_diffusion_conserves_mass_around_a_lake():
