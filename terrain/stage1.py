@@ -287,6 +287,7 @@ class TectonicCrust(Crust):
     uplift: np.ndarray = None
     is_continental: np.ndarray = None
     convergence: object = None      # plates.Convergence
+    foreland: np.ndarray = None     # plates.foreland
 
 
 def generate_crust_tectonic(grid, params: CrustParams = None,
@@ -417,6 +418,7 @@ def generate_crust_tectonic(grid, params: CrustParams = None,
         uplift=uplift,
         is_continental=is_continental,
         convergence=conv,
+        foreland=plates_mod.foreland(pl, is_continental, pp, conv),
     )
 
 

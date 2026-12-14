@@ -434,7 +434,7 @@ def main():
         boundary_dist_km=crust.plates.boundary_dist_km,
         nearest_boundary=crust.plates.nearest_boundary,
         subduction=crust.convergence.subduction,
-        overriding_plate=crust.convergence.overriding,
+        overriding_plate=crust.convergence.overriding, foreland=crust.foreland,
         crust_thickness=crust.crust_thickness, uplift=crust.uplift,
         is_continental=crust.is_continental,
         resource_copper=ore["copper"], resource_iron=ore["iron"],

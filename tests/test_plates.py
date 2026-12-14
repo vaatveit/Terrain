@@ -522,3 +522,36 @@ def test_uplift_loses_the_arc_on_the_plate_going_down():
                               overriding=pl.plate_id == 1)
     collision_only = plates.derive_uplift(pl, land, land, convergence=none)
     assert (collision_only <= plates.derive_uplift(pl, land, land)).all()
+
+
+# --------------------------------------------------------------------------------------
+# Foreland basins
+# --------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("belt_width", [1.0, 3.0])
+def test_ground_sinks_outboard_of_a_collision(belt_width):
+    """A mountain belt is a load, and the plate beside it bends down under it."""
+    g, pl, _ = ocean_under_continent()
+    land = np.ones(g.cell_count, dtype=bool)                 # continent on both sides
+    p = plates.PlateParams(orogen_decay_km=2.04 * belt_width, arc_width_km=1.02 * belt_width)
+    conv = plates.convergence(g, pl, land, p)
+    u = plates.derive_uplift(pl, land, land, p, convergence=conv)
+    sink = plates.foreland(pl, land, p, conv)
+    near = np.maximum(pl.nearest_boundary, 0)
+    full = ((pl.nearest_boundary >= 0) & (pl.boundary_type[near] == plates.CONVERGENT)
+            & (pl.boundary_stress[near] > 40.0))
+    decay = p.for_radius(g.radius_km).orogen_decay_km
+    assert 2.8 * decay < plates.UPLIFT_REACH_R * g.radius_km, "the trough is out of reach"
+    trough = full & (np.abs(pl.boundary_dist_km / decay - 2.5) < 0.3)
+    axis = full & (pl.boundary_dist_km < 0.5 * decay)
+    assert trough.any() and axis.any()
+    assert u[trough].mean() < -5.0
+    assert u[axis].mean() > 50.0
+    assert sink[trough].mean() > 0.6 and sink[axis].mean() < 0.02
+    assert (sink[~full & (pl.boundary_type[near] == plates.DIVERGENT)] == 0).all()
+
+
+def test_no_foreland_on_ocean_crust():
+    g, pl, cont = ocean_under_continent()
+    assert (plates.foreland(pl, cont)[~cont] == 0).all()

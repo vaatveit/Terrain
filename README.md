@@ -224,7 +224,8 @@ grid, fields, meta = load_native("data/world01/world.npz")
 | `field_boundary_slip` | float32 | mm/yr | the part of that speed **along** the boundary; 0 off-boundary. `slip / speed` is obliquity: 0 head-on, 1 pure strike-slip |
 | `field_subduction` | float32 | 0–1 | how far the nearest closing boundary is subducting rather than colliding, by how near ocean crust comes to it; 0 elsewhere |
 | `field_overriding_plate` | uint8 | — | 1 where the cell's plate is the upper one at its nearest boundary. Arcs stand on this side only |
-| `field_boundary_dist_km` | float32 | km | great-circle distance to the nearest boundary cell. Beyond the uplift reach (0.188 R) it is a sentinel of 10× the reach, not a distance |
+| `field_foreland` | float32 | — | how strongly the load of a mountain belt bends this ground down, 0 to 1.5: the foreland trough. Already inside `field_uplift` |
+| `field_boundary_dist_km` | float32 | km | great-circle distance to the nearest boundary cell. Beyond the uplift reach (0.35 R) it is a sentinel of 10× the reach, not a distance |
 | `field_nearest_boundary` | int32 | — | **cell id** of that nearest boundary cell; −1 beyond the reach. Index the three boundary fields with it to carry them inland |
 | `field_crust_thickness` | float32 | km | Stage 1 crust, after tectonic thickening and thinning |
 | `field_uplift` | float32 | m/Myr | the uplift erosion ran on; negative in rift grabens, 0 over the Stage 1 ocean |

@@ -28,9 +28,10 @@ NONE, CONVERGENT, DIVERGENT, TRANSFORM = 0, 1, 2, 3
 INLAND, PASSIVE, ACTIVE = 0, 1, 2
 
 # How far inland boundary stress is felt, as a FRACTION OF THE SPHERE'S RADIUS. Was a
-# hardcoded 1200 km, which is 0.188 R on Earth and larger than the whole world at
-# R = 64.9 km. See `build_plates`.
-UPLIFT_REACH_R = 0.188
+# hardcoded 1200 km, which is larger than the whole world at R = 64.9 km. See `build_plates`.
+# It has to contain the foreland trough at the widest belt a preset asks for: 2.5 decay
+# lengths, 15.3 km at --belt-width 3, against 22.7 here.
+UPLIFT_REACH_R = 0.35
 
 # How close to a convergent or transform boundary a coast has to be to count as an active
 # margin, again as a fraction of the radius: 400 km on Earth. Same reason as above -- held in
@@ -150,6 +151,11 @@ class PlateParams:
     # keeps its uplift and individual worlds move by up to a quarter either way.
     full_uplift_rate_mm_per_yr: float = 50.0
     craton_floor_m_per_myr: float = 2.0
+
+    # Subsidence of the trough a mountain belt loads into the plate beside it, as a share of
+    # u_max. The belt is still rising there at exp(-2.5) = 0.08, so the net is about -0.10,
+    # or -10 m/Myr at full rate, and stage2's max_subsidence_m bounds the total. JUDGEMENT.
+    foreland_share: float = 0.18
 
     # A closing boundary counts as fully subducting with ocean crust this near it, and not
     # at all with none inside the second distance. World-scale, 200 and 600 km on Earth.
@@ -703,6 +709,26 @@ def convergence(grid, plates: Plates, is_continental, params: PlateParams = None
     return Convergence(subduction=subduction, overriding=overriding)
 
 
+def foreland(plates: Plates, is_continental, params: PlateParams = None,
+             convergence: Convergence = None):
+    """(N,) f32: how strongly the load of a mountain belt bends this ground down.
+
+    A trough 2.5 decay lengths from a closing boundary, on continental crust either side of
+    it, scaled by the closing rate. It lies beside a collision belt or behind an arc. At
+    production size that is 5.1 km from the boundary, 500 km on Earth; the Ganges plain lies
+    some 300 to 500 from the suture it belongs to. Scaled by `foreland_share` inside
+    `derive_uplift`.
+    """
+    p = params or PlateParams()
+    if plates.radius_km:
+        p = p.for_radius(plates.radius_km)
+    near_type, strength = boundary_strength(plates, p)
+    weight = 1.0 if convergence is None else np.maximum(*convergence.weights())
+    off = (plates.boundary_dist_km / p.orogen_decay_km - 2.5) / 0.6
+    return np.where((near_type == CONVERGENT) & is_continental,
+                    np.exp(-off ** 2) * strength * weight, 0.0).astype(np.float32)
+
+
 def derive_uplift(plates: Plates, is_continental, land_mask, params: PlateParams = None,
                   contrast_cap=None, convergence: Convergence = None):
     """Uplift from boundary type, stress and distance. A separate operator on purpose.
@@ -713,7 +739,8 @@ def derive_uplift(plates: Plates, is_continental, land_mask, params: PlateParams
 
     Cases follow the boundary table in terrain-algorithms.md: continental collision gives a
     broad orogen peaked on the boundary; an oceanic-continental trench puts the arc ~150 km
-    inland on the continental side; continental rifting gives uplifted shoulders flanking a
+    inland on the continental side; the load of either bends down a foreland basin outboard
+    of it; continental rifting gives uplifted shoulders flanking a
     subsiding graben; transform boundaries do little vertically.
 
     `contrast_cap` raises the cratonic floor to bound the craton-to-orogen ratio. Earth's
@@ -741,6 +768,8 @@ def derive_uplift(plates: Plates, is_continental, land_mask, params: PlateParams
     # Volcanic arc: offset inland from the trench, on the overriding plate.
     u += np.where(conv, 0.6 * np.exp(-((d - p.arc_offset_km) / p.arc_width_km) ** 2)
                   * strength * arc_weight, 0.0)
+
+    u -= p.foreland_share * foreland(plates, is_continental, params, convergence)
 
     # Continental rifting: shoulders up, graben down.
     rift = (near_type == DIVERGENT) & is_continental

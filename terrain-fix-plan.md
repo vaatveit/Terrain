@@ -534,8 +534,8 @@ def test_G_zero_is_the_old_solver():               # hash of a 40-step n=48 run,
 
 Add to `derive_uplift`, on convergent continental ground: `−foreland_share · exp(−((d − 2.5λ)/(0.6λ))²) · strength · collision`, where λ is `orogen_decay_km`, and on the overriding side also behind arcs (use `max(collision, arc)`). `foreland_share = 0.18`, so the net at the trough is about −0.10 of `u_max`, −10 m/Myr, bounded by `max_subsidence_m`. Raise `UPLIFT_REACH_R` to 0.35, because with `belt_width` 3 the trough sits at 15.3 km and the present reach is 12.2. Values are *judgement*. 5.1 km from the boundary here is 500 km on Earth, outboard of a collision belt 200 km wide; check it against a real foreland before Task 30.
 
-- [ ] **Step 1: Failing tests** `test_ground_sinks_outboard_of_a_collision` (two continental hemispheres, full rate: mean uplift in 2.2–2.8 λ is below −5 and the belt axis is above +50) and the same with `belt_width` 3, asserting the trough is inside the reach.
-- [ ] **Step 2:** Implement. Export `foreland` (f32, the gaussian × weight) for the rock map and minerals. Run `tests/test_plates.py tests/test_stage2.py`; commit.
+- [x] **Step 1: Failing tests** `test_ground_sinks_outboard_of_a_collision` (two continental hemispheres, full rate: mean uplift in 2.2–2.8 λ is below −5 and the belt axis is above +50) and the same with `belt_width` 3, asserting the trough is inside the reach.
+- [x] **Step 2:** Implement. Export `foreland` (f32, the gaussian × weight) for the rock map and minerals. Run `tests/test_plates.py tests/test_stage2.py`; commit.
 
 ### Task 19: A fossil plate epoch (G2)
 
