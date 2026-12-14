@@ -10,7 +10,7 @@
 
 **Spec:** [terrain-review.md](terrain-review.md). Item codes (3–11, M1–M3, P1–P7, G1–G5, H1–H4, C1, L1–L3) are its codes.
 
-**Status:** Not started. Written 2026-12-13 at commit `a083bbb`. Tick boxes and commit as tasks finish, so this file is always the record of progress.
+**Status:** In progress; ticked tasks are done. Written 2026-12-13 at commit `a083bbb`. Tick boxes and commit as tasks finish, so this file is always the record of progress.
 
 ## Global Constraints
 
@@ -85,8 +85,8 @@ Dependencies: 13 needs 12. 18 needs 15. 19 needs 15. 20 needs 18 and 19. 25 need
 - `field_hash(fields: dict) -> str`, sha256 over sorted names, dtypes and bytes.
 - CLI: `PY scripts/world_stats.py WORLD [WORLD ...] [--hash] [--json OUT]`.
 
-- [ ] **Step 1:** Tag the current code: `git tag worlds-v1 a083bbb && git push origin worlds-v1`.
-- [ ] **Step 2: Write the failing tests**
+- [x] **Step 1:** Tag the current code: `git tag worlds-v1 a083bbb && git push origin worlds-v1`.
+- [x] **Step 2: Write the failing tests**
 
 ```python
 def test_hash_changes_with_one_value_and_not_with_key_order():
@@ -101,11 +101,11 @@ def test_stats_survive_a_world_with_missing_fields(small_world):   # n=48 grid, 
     assert 0 < s["land_fraction"] < 1 and np.isnan(s["koppen_A"])
 ```
 
-- [ ] **Step 3:** Run `PY -m pytest tests/test_world_stats.py -q`. Expected: import error.
-- [ ] **Step 4:** Implement. Reuse `metrics.report`, `climate._area_median`, `koppen.summary`, `biomes.summary`. "Interior" is ≥ 16 km from the coast, "coast" ≤ 1 km, as in the table in `climate._annual_anchor_scale`.
-- [ ] **Step 5:** Run the test again. Expected: 2 passed.
-- [ ] **Step 6:** Record the reference world: `PY scripts/generate_world.py --n 96 --seed 1 --steps 90 --passes 3 --out data/ref96`, then `PY scripts/world_stats.py data/ref96 --hash`. Write the hash here: `ref96 = ________`. (`data/` is git-ignored.)
-- [ ] **Step 7:** Commit.
+- [x] **Step 3:** Run `PY -m pytest tests/test_world_stats.py -q`. Expected: import error.
+- [x] **Step 4:** Implement. Reuse `metrics.report`, `climate._area_median`, `koppen.summary`, `biomes.summary`. "Interior" is ≥ 16 km from the coast, "coast" ≤ 1 km, as in the table in `climate._annual_anchor_scale`.
+- [x] **Step 5:** Run the test again. Expected: 2 passed.
+- [x] **Step 6:** Record the reference world: `PY scripts/generate_world.py --n 96 --seed 1 --steps 90 --passes 3 --out data/ref96`, then `PY scripts/world_stats.py data/ref96 --hash`. Write the hash here: `ref96 = f985fd68…417840ef`. (`data/` is git-ignored.)
+- [x] **Step 7:** Commit.
 
 **The unchanged-output check**, used by Tasks 2–6: regenerate `ref96` and compare the hash. It must match, except where the task says otherwise.
 
