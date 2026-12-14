@@ -49,7 +49,7 @@ these features:
 
 - **Linked views.** Both globes share one camera until you untick *link views*.
 - **Colour modes.** Elevation, Köppen, biome, temperature, precipitation, discharge, uplift,
-  plates and landmasses (the ten largest, each in its own colour).
+  plates, landmasses (the ten largest, each in its own colour) and rock.
 - **Shared colour scale.** Each mode's range is the union of the two worlds', so a colour
   means the same value on both globes.
 - **Stats strip.** Above each globe: land fraction, landmasses holding at least 5% of land,
@@ -65,7 +65,7 @@ these features:
   - Precipitation and discharge use log₂(A / B).
   - The scale saturates at the 98th percentile of the difference, so a few extreme cells
     don't wash out the rest.
-  - Köppen, biome and plates mark the cells whose class differs.
+  - Köppen, biome, plates and rock mark the cells whose class differs.
   - Landmasses shows the coastline change: land in A only (orange), B only (blue) or both.
   - Difference mode needs both worlds on the same grid (same `n`), where a cell id is the
     same place. It is most useful for one seed run with different settings, such as
@@ -121,6 +121,9 @@ The grid is cached to `data/grid_n<N>_r<R>m.npz` on first build (34 s and 650 MB
 and reused. The radius is in the filename because a grid cached before the rescale has the
 same `n` and a 98× larger sphere, and would otherwise be loaded silently.
 
+A default n=785 run took 24 to 34 minutes and up to 5.7 GB of memory over six runs, using
+every core. Erosion is most of it.
+
 ### Command-line options
 
 | flag | default | meaning |
@@ -152,7 +155,9 @@ belts. It sets `--crust-frequency 1.0 --crust-octaves 2 --continental-fraction 0
 | landmasses kept | 50–56 | 49–76 |
 | land uplifting > 20 m/Myr | 9–13% | 21–25% |
 
-Through the full pipeline (n=256, seed 2) the preset gives 6 landmasses holding ≥5% of land
+**The figures in the rest of this section were measured before uplift, rock and deposition
+changed in December 2026, and have not been repeated.** Through the full pipeline (n=256,
+seed 2) the preset gives 6 landmasses holding ≥5% of land
 against the default's 2, three times the land above 300 m (6% against 2%), and peaks of
 1,565 m against 760 m. **The cost is the rivers:** the largest basin shrinks from 88 to
 25 km², so per-basin θ reports `nan` (no basin is big enough to fit). Hack h is 0.570
@@ -185,11 +190,10 @@ value is at `PRESETS` in `scripts/generate_world.py`.
 ### `world.npz` — the native archive
 
 Field arrays over the mesh, plus the little needed to rebuild it. **The grid is not stored**
-— it regenerates from `n`, which is why the archive is 79 MB rather than 730 MB at n=785. The twelve months of
-temperature and rainfall do not share that economy: 24 float32 rows that barely compress,
-about 85% of the archive. **Measured at n=785, seed 42: 646 MB.** That figure read "near
-600 MB (estimated, not yet measured)" until a production world was run with everything in it.
-The ten tectonic fields are 31.0 MB of that and the three resource fields 0.37 MB.
+— it regenerates from `n`, which saves 650 MB a world. An n=785 archive is about 380 MB. The
+year is stored as the four seasons the climate was solved for, 8 float32 rows; the twelve
+months are rebuilt from them on load. Version 1 archives stored 24 monthly rows instead and
+measured 646 MB with fewer fields. They still load.
 
 ```python
 from terrain.export import load_native
@@ -205,41 +209,63 @@ grid, fields, meta = load_native("data/world01/world.npz")
 | `field_land_mask` | uint8 | — | 1 = land, 0 = ocean. Ocean is the largest **connected** body of water, so an inland basin is land even where its floor is below sea level |
 | `field_temperature_c` | float32 | °C | mean annual surface temperature |
 | `field_precipitation_mm` | float32 | mm/yr | mean annual precipitation |
-| `field_temperature_monthly_c` | float32 | °C | **(12, N)**, one row per month; averages to `field_temperature_c` |
-| `field_precipitation_monthly_mm` | float32 | mm | **(12, N)**, rainfall *in* each month; sums to `field_precipitation_mm`. The same months Köppen classifies on |
-| `field_biome` | uint8 | code | Whittaker; see the biome table below |
+| `field_temperature_season_c` | float32 | °C | **(4, N)**, one row per solved season; averages to `field_temperature_c` |
+| `field_precipitation_season_mm` | float32 | mm/yr | **(4, N)**, the *rate* in each season; averages to `field_precipitation_mm` |
+| `field_temperature_monthly_c` | float32 | °C | **(12, N)**, one row per month. **Rebuilt by `load_native`**, and stored only with `--export-monthly` |
+| `field_precipitation_monthly_mm` | float32 | mm | **(12, N)**, rainfall *in* each month; sums to `field_precipitation_mm`. The same months Köppen classifies on. Rebuilt or stored as above |
+| `field_biome` | uint8 | code | what grows or lies there, from the year's months; see the biome table below |
 | `field_koppen` | int8 | code | Köppen–Geiger; −1 at sea. Alongside `field_biome`, not instead of it |
-| `field_slope` | float32 | m/m | gradient toward the flow receiver |
+| `field_slope` | float32 | m/m | gradient toward the flow receiver; down to the water where that is the sea, not to its bed |
 | `field_drainage_km2` | float32 | km² | upstream drainage area |
 | `field_flow_receiver` | int32 | — | **cell id** the water flows into, always a neighbour. `rec[i] == i` terminates the tree (ocean or outlet). Chain it to walk downstream |
 | `field_discharge_km3_per_yr` | float32 | km³/yr | water volume routed through the cell (Stage 6) |
-| `field_river_width_m` | float32 | m | channel width, `90·√Q`; **0 means no river**. There is no separate river mask — the channel threshold puts a 0.65 m floor under every river cell, so `> 0` is exactly that test |
+| `field_river_width_m` | float32 | m | channel width, `40.5·√Q`; **0 means no river**. There is no separate river mask — the channel threshold puts a 0.29 m floor under every river cell, so `> 0` is exactly that test |
+| `field_flow_peak_month` | uint8 | 0–11 | month of the greatest flow, as a row of the monthly climate fields. Snow waits for the thaw |
+| `field_flow_peak_ratio` | float32 | — | flow in that month over the year's mean; 0 at sea. Lakes are not given credit for evening it out |
+| `field_flow_low_ratio` | float32 | — | flow in the least month over the year's mean; near 0 the river runs dry |
+| `field_wetness_index` | float32 | — | how readily ground stays wet: ln(drainage per metre of width / slope) × P/PET |
+| `field_wetland` | uint8 | — | 1 where that index is above `wetland_wetness`, off lakes and ice |
+| `field_salt_flat` | uint8 | — | 1 on a dry basin filled with sediment, where the air takes more water than arrives. A label: the discharge field still crosses it. See `hydrology.salt_flat` |
 | `field_margin_class` | uint8 | code | `0` inland, `1` passive coast, `2` active coast. Re-derived **after** the reflood, on the coastline that ships — the Stage 1 margins describe a coast that no longer exists |
 | `field_plate_id` | int16 | — | which plate the cell rides on |
 | `field_boundary_type` | uint8 | code | `0` not a boundary, `1` convergent, `2` divergent, `3` transform. Set only on cells that touch another plate |
 | `field_boundary_stress` | float32 | mm/yr | **normal** component of relative plate motion on a boundary cell, smoothed along strike; positive is closing. 0 off-boundary |
 | `field_boundary_speed` | float32 | mm/yr | **total** relative plate speed on a boundary cell; 0 off-boundary. Exact, where `boundary_stress` is an estimate — do not difference the two to get slip; use the next field |
 | `field_boundary_slip` | float32 | mm/yr | the part of that speed **along** the boundary; 0 off-boundary. `slip / speed` is obliquity: 0 head-on, 1 pure strike-slip |
-| `field_boundary_dist_km` | float32 | km | great-circle distance to the nearest boundary cell. Beyond the uplift reach (0.188 R) it is a sentinel of 10× the reach, not a distance |
+| `field_subduction` | float32 | 0–1 | how far the nearest closing boundary is subducting rather than colliding, by how near ocean crust comes to it; 0 elsewhere |
+| `field_overriding_plate` | uint8 | — | 1 where the cell's plate is the upper one at its nearest boundary. Arcs stand on this side only |
+| `field_foreland` | float32 | — | how strongly the load of a mountain belt bends this ground down, 0 to 1.5: the foreland trough. Already inside `field_uplift` |
+| `field_fossil_belt_dist_km` | float32 | km | distance to the nearest mountain belt of an older set of plates, worn flat; `1e30` beyond the uplift reach. See `terrain/fossil.py` |
+| `field_fossil_subduction` | float32 | 0–1 | how far that old belt subducted rather than collided |
+| `field_craton` | uint8 | — | 1 on old quiet continent: the 30% of continental crust farthest from any closing or opening boundary, present or fossil |
+| `field_rock` | uint8 | code | rock at the surface: `0` sea, `1` shield, `2` metamorphic, `3` granite, `4` volcanic, `5` carbonate, `6` clastic sediment, `7` basin fill, `8` ophiolite. Rivers cut each at its own rate. See `terrain/lithology.py` |
+| `field_soil` | uint8 | code | `0` water or ice, `1` peat, `2` alluvium, `3` thin upland, `4` volcanic, `5` desert, `6` calcareous, `7` laterite, `8` podzol, `9` loam; the first rule that matches wins. See `terrain/soil.py` |
+| `field_sediment_m` | float32 | m | sediment rivers laid down and have not yet carried off. Ground under 10 m or more of it is rock `7` |
+| `field_paleolatitude_100myr_deg` | float32 | ° | latitude the cell's plate carried it through 100 Myr ago |
+| `field_boundary_dist_km` | float32 | km | great-circle distance to the nearest boundary cell. Beyond the uplift reach (0.35 R) it is a sentinel of 10× the reach, not a distance |
 | `field_nearest_boundary` | int32 | — | **cell id** of that nearest boundary cell; −1 beyond the reach. Index the three boundary fields with it to carry them inland |
 | `field_crust_thickness` | float32 | km | Stage 1 crust, after tectonic thickening and thinning |
 | `field_uplift` | float32 | m/Myr | the uplift erosion ran on; negative in rift grabens, 0 over the Stage 1 ocean |
 | `field_is_continental` | uint8 | — | 1 = continental crust, 0 = oceanic. Not the land mask: continental crust is 40% of the surface and the excess drowns as shelf |
 | `field_resource_copper` | uint8 | 0–255 | prospectivity for copper, 255 = 1.0. See [Mineral prospectivity](#mineral-prospectivity) |
-| `field_resource_iron` | uint8 | 0–255 | the same for iron. Rests on **invented** cratons; see below |
+| `field_resource_iron` | uint8 | 0–255 | the same for iron. Rests on **invented** iron-formation provinces; see below |
 | `field_resource_gold` | uint8 | 0–255 | the same for gold |
 | `field_lake_mask` | uint8 | — | 1 where a lake stands |
 | `field_lake_level_m` | float32 | m | water surface elevation; NaN off-lake |
 | `field_lake_depth_m` | float32 | m | surface minus bed; 0 off-lake |
 | `field_lake_id` | int32 | — | index into `manifest.json` → `lakes`; −1 off-lake |
 | `field_endorheic` | uint8 | — | 1 where the lake is terminal (no outlet to the sea) |
+| `field_glacier` | uint8 | — | 1 where ice stands on the shipped coastline and climate (`glacial.ice_cover`). The ice biome is this mask, except under lakes |
+| `field_ice_flux_km3_per_yr` | float32 | km³/yr | ice passing through the cell; 0 at sea |
+| `_format` | int64 | — | 2; absent in version 1 archives, which stored months and no seasons |
 | `_n` | int64 | — | grid frequency; rebuilds the geometry |
 | `_radius_km` | float64 | km | planet radius (64.927) |
 | `_seed` | int64 | — | world seed |
 | `_params_json` | str | — | every parameter dataclass, as JSON |
 
-All field arrays are length `10n²+2` and share cell indexing with `grid`; the two monthly
-fields are `(12, 10n²+2)`, month-major, so `field[k]` is month `k` everywhere.
+All field arrays are length `10n²+2` and share cell indexing with `grid`; the
+seasonal fields are `(4, 10n²+2)` and the rebuilt monthly ones `(12, 10n²+2)`, so `field[k]`
+is season or month `k` everywhere. Pass `monthly=False` to `load_native` to skip the rebuild.
 
 The months are rebuilt from Stage 3's four solves through the year by a two-harmonic fit
 (`koppen.monthly_from_seasons`), which four evenly spaced samples determine exactly — they
@@ -282,11 +308,11 @@ cells = rng.choice(grid.cell_count, size=20, replace=False, p=w / w.sum())
 Scores are absolute, not rescaled per world, so a field can be zero everywhere: a world with
 no continental rift has no rift copper. Check `w.sum() > 0` before sampling.
 
-**The iron field is mostly invented, and so is part of the copper.** Most of the world's iron
-sits in old cratons, and this model has no crustal age and no mantle to derive a craton
-from. `minerals.invent_cratons` draws them from noise instead: 30% of continental crust, with
-iron formation in 15% of that. Because those are fixed shares, iron covers about the same
-4% of land on every world, where copper and gold vary with the plates. A rift also scores
+**The iron field is partly invented.** Most of the world's iron sits in old cratons. The model
+infers those: `terrain/fossil.py` lays a second, older set of plates over the same continents,
+and the cratons are the 30% of continental crust that no boundary of either set came near.
+Which parts of a craton hold iron formation, 15% of it, is drawn from noise by
+`minerals.invent_cratons`, because nothing here says where the old seas stood. A rift keeps
 most of its copper only near a craton margin. Gold owes nothing to them.
 
 They are a post-process on the tectonic fields above, so a saved world can be re-scored
@@ -296,20 +322,23 @@ build. `manifest.json` → `params.minerals` records the weights that were used.
 
 Those weights are tuned, not chosen: `scripts/tune_mineral_weights.py` measures how much
 ground each deposit type covers on production worlds and sets each weight so the type is
-sampled as often as intended. A weight is therefore not a share. Placer gold is weighted 0.60
+sampled as often as intended. A weight is therefore not a share. Placer gold is weighted 0.57
 to be picked 15% of the time, because it covers so little ground. Re-run the script on
 production worlds only; the result does not transfer from small ones.
 
 ```python
-from terrain import minerals
-cratons = minerals.invent_cratons(grid, meta["seed"], fields["is_continental"])
+from terrain import minerals, plates
+cratons = minerals.invent_cratons(grid, meta["seed"], fields["is_continental"],
+                                  craton=fields["craton"])
 keys = ("land_mask", "is_continental", "boundary_stress", "boundary_speed", "boundary_slip",
         "boundary_dist_km", "nearest_boundary", "uplift", "precipitation_mm", "temperature_c",
-        "flow_receiver", "slope", "river_width_m")
+        "flow_receiver", "slope", "river_width_m", "subduction")
 ore = minerals.resources(radius_km=grid.radius_km,
                          cell_km=float(grid.arc_dist[grid.neighbours >= 0].mean()),
                          craton_margin_km=cratons["craton_margin_km"],
                          iron_formation=cratons["iron_formation"],
+                         overriding=fields["overriding_plate"],
+                         plate_params=plates.PlateParams(**meta["params"]["plates"]),
                          **{k: fields[k] for k in keys})
 ```
 
@@ -336,22 +365,28 @@ which is what `render_world.py` does in five lines.
 Biome codes: `0` ocean, `1` ice, `2` tundra, `3` boreal forest, `4` temperate grassland,
 `5` woodland/shrubland, `6` temperate seasonal forest, `7` temperate rainforest,
 `8` subtropical desert, `9` savanna, `10` tropical seasonal forest, `11` tropical rainforest,
-`12` temperate desert, `13` cold desert, `14` lake.
+`12` temperate desert, `13` cold desert, `14` lake, `15` wetland, `16` riparian,
+`17` salt flat.
 
 Köppen codes: `0` Af, `1` Am, `2` Aw, `3` BWh, `4` BWk, `5` BSh, `6` BSk, `7` Csa, `8` Cfa,
-`9` Cfb, `10` Dfa, `11` Dfb, `12` Dfc, `13` ET, `14` EF, and `−1` at sea.
+`9` Cfb, `10` Dfa, `11` Dfb, `12` Dfc, `13` ET, `14` EF, `15` Cwa, `16` Cwb, `17` Dwa,
+`18` Dwb, `19` Dwc, and `−1` at sea. Codes 15 to 19 are the dry-winter classes; they were added
+at the end so that older worlds keep their meaning.
 
-**Both classifications ship, and they answer different questions.** Whittaker reads the
-annual mean temperature and rainfall, so a summer-dry Mediterranean climate and a summer-wet
-monsoon one with the same annual totals are the same biome to it. Köppen reads *when* the
-rain falls and how cold the winter gets, which is why it needed Stage 3 to grow a seasonal
-cycle first. Whittaker stays the renderer's colour source and the classification every tuned
-share in `terrain-algorithms.md` is measured against.
+**Both classifications ship, and they answer different questions.** The biome says what grows,
+from how many months are dry (rain under half of that month's potential evaporation) and how
+many are warm; `biomes.from_months` holds the table. Köppen says what the climate is, by its
+published rules. They can disagree: ground that is Aw, the savanna climate, is mostly tropical
+seasonal forest here, because savanna needs 5 to 9 dry months. Worlds saved before December 2026 used Whittaker's diagram, on annual
+means, for the biome, and have neither codes 15 to 17 nor the dry-winter climates.
 
-`0` and `14` in the biome table are surface types rather than Whittaker classes, and they are
-how fresh water is told from salt. Elevation cannot do it: an inland basin floor sits below sea level exactly as
-the abyssal plain does. A lake is land by `field_land_mask` — it is a body of water enclosed
-by land — so code `14` is the only thing that marks it.
+Six biome codes are surfaces rather than climates. The first that applies wins: ocean, lake,
+ice, wetland, salt flat, riparian, and then the climate's class. Riparian is the green strip along a
+river at least 2 m wide in desert, savanna or temperate grassland.
+
+Codes `0` and `14` are how fresh water is told from salt. Elevation cannot do it: an inland
+basin floor sits below sea level exactly as the abyssal plain does. A lake is land by
+`field_land_mask`, being water enclosed by land, so code `14` is what marks it.
 
 ---
 
@@ -462,6 +497,9 @@ exchange (BWk 18.3% → 13.4%).
 | `boundary_warp` / `_frequency` | 0.10 / 2.5 | bends plate boundaries. **Set to 0 and mountain ranges render as dead-straight lines** |
 | `stress_smoothing_passes` | 8 | averages boundary stress along strike before it is propagated inland. **At 0, each boundary cell hands its stress to its own wedge of interior cells and orogens render as hard stripes fanning out from the belt** |
 | `u_max_m_per_myr` | 100 | peak orogenic uplift. Sets relief with `LemParams.K`, and hilltop curvature (`U/D`) with `LemParams.D` |
+| `full_uplift_rate_mm_per_yr` | 50 | closing rate at which a boundary uplifts at `u_max`. An absolute rate, so `max_speed_mm_per_yr` now reaches the terrain |
+| `subduction_full_km` / `subduction_none_km` | 2.0 / 6.0 | how near ocean crust must come for a closing boundary to subduct, fading to pure collision. Arcs stand on the upper plate only. **World-scale** |
+| `foreland_share` | 0.18 | depth of the sinking trough beside a mountain belt, as a share of the belt's uplift. *Judgement* |
 | `craton_floor_m_per_myr` | 2.0 | uplift on stable interiors |
 | `orogen_decay_km` | 2.04 | how far uplift reaches from a collision boundary. **World-scale** — rescaled by `PlateParams.for_radius` |
 | `arc_offset_km` / `arc_width_km` | 1.53 / 1.02 | volcanic arc position inland of a trench. **World-scale** — 150 / 100 km ÷ 98.125 |
@@ -469,34 +507,50 @@ exchange (BWk 18.3% → 13.4%).
 | `rift_shoulder_km` | 0.82 | rift flank width. **World-scale** — 80 km ÷ 98.125. The graben **subsides**, which is what creates tectonic lake basins |
 | `convergent_thickening_km` / `divergent_thinning_km` | 5.0 / 2.7 | crustal root and rift thinning. **Vertical**, so not a radius rescale — cut with the relief budget, as `CrustParams` was |
 
+### Stage 1b — rocks · `lithology.LithologyParams`
+
+| parameter | default | effect |
+|---|---|---|
+| `shares` | per class | share of land each rock is aimed at. Clastic sediment is what is left over |
+| `erodibility` | 0.6–2.5 | multiplies `LemParams.K` by rock: shield 0.6, granite 0.7, metamorphic and carbonate 0.8, ophiolite 0.9, volcanic 1.0, clastic 1.5, basin fill 2.5. Rescaled so its geometric mean over land is 1 |
+| `suture_km` | 0.5 | width of the ophiolite strip along an old closed ocean |
+| `carbonate_lat` / `carbonate_age_myr` | (35, 50) / 100 | limestone forms in full below the first latitude and not above the second, at the latitude the plate held that long ago |
+| `carbonate_max_sinking` | 3.0 | ground sinking faster than this, m/Myr, is too muddy for limestone |
+| `raggedness` / `raggedness_frequency` | 0.3 / 12 | noise that breaks up the edges between rocks |
+
 ### Stages 2 & 4 — erosion · `stage2.LemParams`
 
 | parameter | default | effect |
 |---|---|---|
 | `m` / `n` | 0.45 / 1.0 | **stream-power exponents. Steady-state concavity θ = m/n exactly**, so these set the primary realism target (0.4–0.6). `n ≠ 1` costs a Newton iteration per node |
-| `K` | 1.2e-6 | **erodibility — sets relief, not shape.** Peak elevation scales as `U/K`. No longer resolution-dependent (cell size is fixed), but still different for coupled runs; see below |
+| `K` | 1.7e-6 | **erodibility — sets relief, not shape.** Set at n=785; see below |
 | `D` | 0.02 | hillslope diffusion, m²/yr. **Now a first-class term** — it produces a real hillslope regime, and must be sub-cycled (`diffusion_substeps`) because the explicit stability limit fell from 239 Myr to 25 kyr |
-| `G` | 0.0 | sediment deposition (Davy–Lague). 0 = pure detachment-limited |
+| `G` | 0.5 | sediment deposition (Davy–Lague). 0 = pure detachment-limited, and `K` must then come down by about 2.25. The strongest of 0 / 0.5 / 1 that kept the peaks within 15%; it silts up over half the lakes |
+| `deposition_iters` | 3 | sweeps that settle erosion against the sediment it sends downstream |
 | `repose_deg` | 33.0 | angle of repose for `mass_wasting`, run after diffusion each step. A **separate operator from `D`**, not a nonlinear diffusivity, because Roering's critical-slope flux diverges at `Sc` and would worsen the sub-stepping. 0 disables it. A near-no-op on this world — see Known limitations |
 | `wasting_relax` / `wasting_passes` | 0.25 / 3 | share of the excess removed per pass, and passes per timestep. Must stay under ~1/3: a cell has six edges that can all shed at once, and above that a pass overshoots and inverts the slope it was relaxing |
-| `max_subsidence_m` | 500 | **total** subsidence one cell may accumulate over the run. Erosion balances uplift; nothing balances subsidence with `G = 0`, so a constant rate over 300 Myr drove a graben to 5,063 m. Rift subsidence is finite in nature, so the bound is a total rather than a smaller rate |
+| `max_subsidence_m` | 1500 | **total** subsidence one cell may accumulate over the run, however many passes it has. Erosion balances uplift; sediment does not keep up with subsidence everywhere, and without it a constant rate over 300 Myr drove a graben to 5,063 m. Rift subsidence is finite in nature, so the bound is a total rather than a smaller rate |
 | `dt_myr` | 0.5 | timestep. The implicit solver is unconditionally stable, so this can be large |
 | `fill_every` | 1 | priority-flood cadence. 1 is affordable |
 
-**`K` needs recalibrating for coupling, and no longer for resolution:**
+**`K` was set at full size, and one value does not suit every seed.** Worlds made with
+`--preset continents --target-land-fraction 0.35 --continental-fraction 0.39
+--crust-frequency 1.1`, n=785:
 
-- **Coupling.** Stage 4 substitutes discharge for drainage area, a different
-  parameterisation in which `K` means something different. Use **1.2e-6 coupled** and
-  **~2.5e-6 uncoupled** at n=785.
-- **Resolution — this used to matter and does not now.** `K=1e-6` gave 5.8 km peaks at
-  n=128 and 17.6 km at n=785 *when the sphere was Earth-sized and cells coarsened with `n`*.
-  Cell size is fixed at 100 m for every `n`, so the smallest resolved drainage area is
-  always 0.0086 km² and that dependence is gone. What remains is a weak dependence on the
-  *largest* basin, which still grows with the world: peak relief goes as `L^0.156`, so
-  n=785 runs about 12% above n=384 at the same `K`.
+| `K` | seed | peak | p99 of land | per-basin θ | Hack h |
+|---|---|---|---|---|---|
+| 9.0e-7 | 42 | 5,959 m | 1,208 m | 0.330 | 0.533 |
+| **1.7e-6** | 42 | 2,425 m | 485 m | 0.339 | 0.561 |
+| **1.7e-6** | 1 | 1,850 m | 362 m | 0.340 | 0.575 |
+| **1.7e-6** | 149 | 3,637 m | 973 m | 0.345 | 0.543 |
 
-To retarget peak elevation, scale `K` by the ratio you want to remove: relief ∝ 1/K exactly
-for `n=1`.
+The target was 1,800 to 2,600 m. The highest ground is always a dry range at full uplift, so
+its height depends on where the rain falls as much as on `K`. Between the first two rows the
+peak fell faster than 1/`K`, so move `K` in small steps, and judge it at n=785: the same value
+gives 309 to 818 m peaks at n=96.
+
+`K` also means something different when the climate is not coupled, because Stage 4 puts
+discharge in place of drainage area. Use about twice the value for an uncoupled run.
 
 ### Stage 4 — coupling · `coupled.run`
 
@@ -525,7 +579,8 @@ for `n=1`.
 | `saturation_gain` | 0.06 | how fast warm air holds more water |
 | `evaporation` | 1.0 | ocean source strength |
 | `river_evaporation` | 1.0 | open water inland evaporates too, at the ocean's strength per unit area. **The only moisture source that does not depend on the rain falling where it stands** — `land_recycling` returns a fraction of local rain, so its gain is under one and a far interior converges to zero however it is tuned. Set to 0.0 to restore the ocean-only model |
-| `river_full_area_km2` | 40000 | drainage area at which a channel fills a 100 m cell, from hydraulic geometry (W ≈ 0.5·√A metres). Nothing on this world approaches it: the biggest basin at n=256 drains 270 km², giving an 8.2 m channel |
+| `inland_sea_km2` | 50 | a lake this large moderates temperature as the sea does. *Judgement*; scales with the sphere. Every lake evaporates as open water whatever its size |
+| `river_runoff_mm` | 600 | mean runoff that turns routed drainage area into a discharge, whose channel width (`flow.channel_width_m`) over the cell width is the open-water share |
 | `advection_span_km` | 200 | how far the fixed-point sweep carries moisture, as a distance rather than a sweep count. **Replaces `iterations` = 400, which was a reach in cells** — 40 km, so 1.9 R at n=256 but 0.62 R at n=785, and the big worlds were left unfinished in exactly the interiors that were the complaint |
 | `target_median_precip_mm` | 600 | final scaling, on Earth's land **median**; the model gives a pattern, not absolute depths, and its wet tail makes the mean a statistic of the tail rather than of the world |
 | `ekman_deg` | 45 | deflection of the surface current from the wind; right in the north, left in the south |
@@ -535,6 +590,7 @@ for `n=1`.
 | `strip_zonal_mean` | true | keep only the departure from the latitude mean, so poleward transport is not counted twice against `t_pole_c` |
 | `axial_tilt_deg` | 23.44 | drives the declination, and so the seasons |
 | `seasonal_lag_days` | 30 | seasons trail the sun, because the ocean stores the difference |
+| `wind_seed` | the world seed | phase of the wind's meander. `generate_world.py` sets it; the dataclass default is 0 |
 | `seasonal_gain` | 1.0 | swing per unit of insolation departure: 1.4 °C at the equator, 14.6 at 45°, 20.7 at the pole. **0 removes seasons** |
 | `seasonal_continentality` / `sea_seasonal_damping` | 0.8 / 0.35 | land swings up to 1.8× the baseline, sea only 0.35×. **This differential heating is the monsoon's engine** — without it the June land–sea contrast is 0.58 °C with land *colder* than sea |
 | `itcz_follow` / `itcz_taper_deg` | 0.4 / 45 | how far the circulation follows the sun, and where that dies away. Tapered so the mid-latitude westerlies do not reverse |
@@ -552,9 +608,9 @@ n=785, where they were tuned.
 
 | parameter | default | effect |
 |---|---|---|
-| `freeze_c` | −2.0 | ice accumulates below this mean annual temperature |
-| `balance_per_degc` | 0.35 | metres of ice per year per degree below freezing |
-| `K` / `m` / `n` | 0.003 / 0.30 / 1.0 | abrasion law on ice flux. `m` is below the fluvial value on purpose. `K` was 0.02 — inside the published 0.1–10 mm/yr band, and still removing 34% of the world's total relief in 300 kyr, because the band spans two orders of magnitude and this world's relief budget is 432 m, not several km |
+| `snow_threshold_c` | 1.0 °C | a month colder than this gets its rain as snow |
+| `melt_mm_per_degc_day` | 5.0 | degree-day melt, between snow (≈3) and bare ice (≈8). *Judgement* |
+| `K` / `m` / `n` | 0.010 / 0.30 / 1.0 | abrasion law on ice flux, spread across the width of the glacier (up to 2 km). `m` is below the fluvial value on purpose. Set at n=785, where 1.0e-2 cuts ground above 300 m at 0.12 mm/yr, inside the published 0.1–10; 4.5e-3 gave 0.055. Over all the ice it is 0.04, because most ice lies on plains near sea level |
 | `slope_baseline_km` | 1.22 | **driving slope is regional, not local.** With a local slope, overdeepenings are impossible rather than merely rare. Cell-scale (12 cells of flow path) |
 | `max_balance_m_per_yr` | 3.0 | ceiling on accumulation |
 | `min_flux_km3_per_yr` | 1.04e-6 | below this it is snow, not a glacier. Cell-scale — 1e-2 ÷ 98.125², a volume so R² |
@@ -571,7 +627,8 @@ re-applies Stage 1's two rules to the eroded surface: below the datum is water, 
 the largest connected body of it. A trough joined to the sea floods; a hole that is not
 stays land and becomes a lake candidate for Stage 6.
 
-**How much it takes depends on world size**, so quote the resolution with the figure:
+**How much it takes depends on world size.** At n=785 the reflood now takes 1 to 2 points: land
+goes 35.8% → 33.8%, 36.2% → 35.0% and 36.0% → 33.7% on seeds 42, 1 and 149. Before December 2026:
 29.4% → 22.7% at n=64, 29.6% → 25.6% at n=128, and at n=785 the shipped worlds export
 0.295 ± 0.003 against a 0.29 target — i.e. by production the reflood removes *less* than
 the inland basins add back. Drowning after erosion is a small-world effect: median land
@@ -589,10 +646,13 @@ back into erosion — Stages 2 and 5 have already run — and Stage 5 deliberate
 | parameter | default | effect |
 |---|---|---|
 | `pet_base_mm` / `pet_linear` / `pet_cubic` | 300 / 25 / 0.05 | Thornthwaite-style potential evapotranspiration from temperature. Runoff is `P − AET` on the **Turc–Pike** curve, `AET = P/sqrt(1 + (P/PET)²)`; the obvious `min(P, PET)` kinks at `P = PET` and gave 59% of land exactly zero runoff |
+| `pet_max_mm` | 2500 | ceiling on it |
+| `snow_threshold_c` / `melt_mm_per_degc_day` | 1.0 / 5.0 | snow storage and thaw, for the month of greatest flow. The same rule as Stage 5 |
+| `wetland_wetness` | 17 | wetness index above which ground is wetland. Fixed, not solved per world, so a dry world keeps few. Gave 4.4, 4.6 and 8.7% of land on three n=785 worlds, against Earth's 5–8% |
+| `salt_sediment_m` / `salt_slope` / `salt_aridity` | 2 / 0.01 / 0.5 | a salt flat needs at least this much sediment, less slope than this, and rain under this share of potential evaporation. *Judgement*, but for the last, the dry edge of the sub-humid zone |
 | `endorheic_margin_m` | 2 | how far below spill a lake must settle to count as terminal |
 | `min_lake_area_km2` | 0.0415 | below this a depression is not a lake (~5 cells) |
 | `channel_threshold_km3_per_yr` | 5.2e-5 | discharge defining a river (~6 cells of drainage) |
-| `width_coeff_m` / `width_exponent` | 90 / 0.5 | `w = c·Q^0.5`, standard hydraulic geometry |
 
 ### Stage 8 — mesh sampling · `amplify.AmplifyParams`
 
@@ -653,10 +713,14 @@ Mindanao, Uintas — each a 63 km window:
 
 | metric | SRTM, 9 tiles | typical generated |
 |---|---|---|
-| slope–area concavity θ, per basin | 0.293 ± 0.131 (102 basins) | **0.286 ± 0.006** at n=785 |
-| slope–area concavity θ, whole window | 0.311 ± 0.139 (range 0.130–0.516) | planet-wide 0.257 ± 0.045 — too seed-noisy to quote |
-| Hack exponent h | 0.513 ± 0.057 | 0.565 ± 0.007 |
-| Horton bifurcation Rb | 5.87 (range 4.67–6.95) | ~5.1 |
+| slope–area concavity θ, per basin | 0.293 ± 0.131 (102 basins) | **0.341 ± 0.003** at n=785 |
+| slope–area concavity θ, whole window | 0.311 ± 0.139 (range 0.130–0.516) | planet-wide: too seed-noisy to quote |
+| Hack exponent h | 0.513 ± 0.057 | 0.560 ± 0.016 |
+| Horton bifurcation Rb | 5.87 (range 4.67–6.95) | ~5.1, not re-measured |
+
+The generated θ and Hack figures are seeds 42, 1 and 149 with the settings under
+[Stages 2 & 4](#stages-2--4--erosion--stage2lemparams). `scripts/world_stats.py` prints them,
+with the land, climate and water shares, for any saved worlds side by side.
 
 The per-basin row is at a **40-cell (0.344 km²)** channel threshold, matching the generated
 figure it sits beside; the whole-window row is at the **1.0 km²** `validate_metrics.py` uses
@@ -699,7 +763,8 @@ peaks at the channel head, then falls as `A^-θ`. That rising limb is the convex
 Every channel head there is inside the real 0.01–1 km² band, so that criterion does not
 pick between them. `D=0.02` is the chosen trade.
 
-**The drainage structure at production is good.** Measured on the n=785 world:
+**The drainage structure at production is good.** Measured on n=785 worlds made before rock,
+deposition and the new uplift (θ is 0.341 now, and the other two rows have not been repeated):
 
 | measurement | 9.77 km cells | 100 m cells | real terrain, 9 SRTM tiles |
 |---|---|---|---|
@@ -769,24 +834,46 @@ take it back.
 
 ## Known limitations
 
-Recorded with measurements in [terrain-algorithms.md](terrain-algorithms.md):
+Recorded with measurements in [terrain-algorithms.md](terrain-algorithms.md). "The three
+worlds" are seeds 42, 1 and 149 at n=785, December 2026, in that order. They were made just
+before the sinking limit became a total for the whole run, which moved peaks by under 1% and
+lakes by up to 0.2 points of land at n=256, and has not been run at n=785. Their savanna and
+salt-flat figures are the present rules applied to them.
 
+- **Too few lakes:** 0.61, 0.63 and 0.30% of land, against a target of 1 to 4%. Rivers now
+  fill basins with sediment, which took over half the lakes at n=256. Stronger ice added
+  almost none, and letting basins sink further made a few rift lakes kilometres deep. A `G`
+  between 0 and 0.5 was not tried; a lake traps all its sediment at any value above 0.
+- **No closed-basin lakes.** None of the 415 lakes on the three worlds is endorheic. They
+  covered 0.03% of land or less before, and sediment now fills a dry basin up to its spill.
+  `field_salt_flat` marks where they would have been: 0.19, 0.17 and 0.05% of land.
+- **Peaks vary twofold between seeds:** 2,425, 1,850 and 3,637 m. The outlier is one dry range
+  near the pole; 0.03% of that world's land stands over 3,000 m.
+- **Little savanna:** 4.0, 3.4 and 1.7% of land, against roughly 15% on Earth. It needs 5 to 9
+  dry months, and most of the seasonal tropics here have 3 or 4, so they come out as tropical
+  seasonal forest (6 to 9%). Köppen's savanna climate, Aw, covers 7 to 10%.
+- **No groundwater.** Rivers run on the year's rain less evaporation, so a dry season is drier
+  than it would be with springs, and there are no oases away from rivers.
+- **Clastic sediment is half the land** against a published 38% or so, because volcanic rock and
+  basin fill fall short of their shares.
+- **The plates are one snapshot.** `terrain/fossil.py` adds one older, invented set of belts.
+  Nothing moves through time, and sea level has no history.
 - **No subtropical desert belt from circulation.** Needs a vertical dimension the
   surface-only climate model does not have.
-- **Precipitation is over-dispersed** — log₁₀ sd **0.681** against Earth's ~0.45, with the
-  wettest 5% of land taking **53.1%** of all land rain against roughly 15%. It is *not*
-  convergence (the wettest cells have the same incoming advection weight as everywhere
-  else); it is the ascent factor and the moisture field multiplying, which is the same
-  missing vertical dimension as the item above. **No knob moves it and one source did** —
-  all six knobs swept against it are coefficients on transport that was already present,
-  where `river_evaporation` took it from 2.146 to 0.681 at n=785. The anchor is set on
-  Earth's land **median** rather than its mean to make the best of what is left.
+- **Precipitation is over-dispersed** — log₁₀ sd **0.60, 0.66 and 0.66** against Earth's
+  ~0.45, with the wettest 5% of land taking **49 to 52%** of all land rain against roughly
+  15%. It is *not* convergence (the wettest cells have the same incoming advection weight as
+  everywhere else); it is the ascent factor and the moisture field multiplying, which is the
+  same missing vertical dimension as the item above. Six knobs were swept and none moved it.
+  What did was a new source, `river_evaporation`: 2.146 to 0.681 when it was added. The
+  anchor is set on Earth's land **median** rather than its mean to make the best of the rest.
 - **Biomes remain visibly zonal**, and this is now understood rather than merely observed.
   Adding arid classes outside the tropics widened the desert belt's latitude wander from
   4.4° to 9.9°. Ocean-current heat transport and a seasonal cycle were then both built —
   the two things this entry used to name as the fix — and temperature zonality moved
   0.9926 → 0.9898, which is nothing. **The cause is that the world has no vertical
-  dimension to spend.** Land elevation std is 104 m at production against Earth's ~800, so
+  dimension to spend.** Land elevation std was 104 m when this was measured (79 to 186 m on the
+  three worlds) against Earth's ~800, so
   the lapse rate can contribute 0.68 °C where Earth gives ~5, against a latitude term with
   a std of 13.7 °C. It is not a mistuning and there is no knob: raising uplift is blocked
   by hilltop curvature, which is exactly `U/D` and already implies a 45° basal gradient,
@@ -807,16 +894,13 @@ Recorded with measurements in [terrain-algorithms.md](terrain-algorithms.md):
   hillslopes run p50 0.9° because `U/D` equilibrium does not put them near failure. It is
   kept on because glacial erosion does create real over-steep land (80 → 4,530 edges),
   almost all of which Stage 5b then floods.
-- **Concavity is fine, and this bullet used to say it was the largest open gap in the
-  project.** Per-basin θ is **0.286 ± 0.006** across three n=785 seeds, against **0.290**
-  measured the same way over 102 basins in nine SRTM tiles. The gap it reported was against
-  SRTM east's 0.516 — a whole-window fit on the highest tile of nine, compared to a per-basin
-  median. Correcting either half shrinks it; correcting both closes it. Hack *h* is 0.565 ±
-  0.007 against a nine-tile 0.513 ± 0.057. Planet-wide θ is still *not* a usable statistic
-  here — 0.257 ± 0.045 at 40 cells, ±0.065 at 400 — so state per-basin, and state the
-  threshold.
+- **Concavity is slightly high.** Per-basin θ is 0.339, 0.340 and 0.345, against **0.290**
+  measured the same way over 102 basins in nine SRTM tiles, whose spread is ±0.131. It was
+  0.286 ± 0.006 on earlier worlds. Hack *h* is 0.561, 0.575 and 0.543 against a nine-tile
+  0.513 ± 0.057. Planet-wide θ is *not* a usable statistic here: it varies with the seed far
+  more than per-basin θ does. State per-basin, and state the threshold.
 - **The temperature field is short of relief, and the obvious fix does not work.** This
-  world's 104 m elevation sd gives the lapse rate 0.68 °C of influence where Earth's ~800 m
+  world's elevation sd of about 100 m gives the lapse rate 0.68 °C of influence where Earth's ~800 m
   gives ~5. `climate_relief_gain` exists to exaggerate the elevation the lapse rate reads and
   **ships at 1.0, disabled**, because at the 7.7 that would close the gap the pipeline raises
   at n=785: land median precipitation collapses to 7.4×10⁻⁶ of the land mean.
@@ -840,20 +924,14 @@ Recorded with measurements in [terrain-algorithms.md](terrain-algorithms.md):
   resolution, so `glacial.K` never needed recalibrating. Decoupling the one path
   temperature → capacity → river evaporation would make a large gain viable, at the cost of
   two temperature fields. Nobody should simply raise the number.
-- **Continental interiors are too wet, by a seed-dependent amount.** The interior/coast
-  rainfall ratio is 2.35 / 1.29 / 0.67 across three seeds where Earth is ≈0.33, so the bias
-  is consistent even though only one of the three actually inverts. It tracks the largest
-  basin in exact rank order, and max drainage area has a 75% coefficient of variation across
-  seeds — the noisiest quantity in the model. See `climate.river_evaporation`.
-- **Endorheic basins are rare** — two of twelve lakes at n=128 — and Turc–Pike runoff
-  makes them rarer than the kinked balance did, by giving every catchment some inflow. The
-  logic is unit-tested on constructed basins.
-- **Glacial erosion drowns 14% of land** when the reflood pass lets the sea into what it
-  carved, against 1% with the ice switched off. `K` has been recalibrated down (0.49 →
-  0.12 mm/yr, 34% → 8.6% of the world's relief), which is most of the way, but the residual
-  is hypsometry rather than the glacial rate: median land elevation is about 10 m, so ground
-  lowered at all tends to go under.
-- **Köppen D is 7% of land against Earth's 24%.** Continental climates need winters this
+- **How wet the interiors are depends on the seed.** Rain more than 8 km inland is 0.26, 0.45
+  and 0.32 of the rain within 1 km of the coast. Earth is about 0.33. See
+  `climate.river_evaporation`.
+- **Erosion drowns some of the land.** On seed 42 land goes from 35.8% of the globe to 33.8%,
+  and to 34.5% with the ice switched off, so ice is about a third of it. Median land elevation
+  is about 20 m, so ground lowered at all tends to go under.
+- **Köppen D is 3 to 5% of land against Earth's 24%.** Continental climates need winters this
   world does not produce — the same relief and continentality shortfall as above.
 - **An Earth-sized ice sheet is larger than this world.** Continental glaciation is no
-  longer something the model can express; 21% of land glaciates as alpine/polar ice.
+  longer something the model can express. Ice covers 9, 8 and 16% of land, as alpine and polar
+  ice, against about 10% on Earth.

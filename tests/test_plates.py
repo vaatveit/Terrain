@@ -12,7 +12,7 @@ import pytest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from terrain import plates, stage1  # noqa: E402
-from terrain.grid import build_goldberg  # noqa: E402
+from terrain.grid import R_WORLD_KM, build_goldberg  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -406,3 +406,152 @@ def test_tectonic_generation_is_reproducible(g):
     assert np.array_equal(a.elevation, b.elevation)
     assert np.array_equal(a.uplift, b.uplift)
     assert not np.array_equal(a.elevation, c.elevation)
+
+
+def test_slower_plates_build_lower_mountains(g):
+    """Strength used to be normalised by the world's own 90th percentile, so halving every
+    plate speed changed nothing at all."""
+    everywhere = np.ones(g.cell_count, bool)
+    fast, slow = (plates.derive_uplift(plates.build_plates(g, p, 1), everywhere, everywhere, p)
+                  for p in (plates.PlateParams(), plates.PlateParams(max_speed_mm_per_yr=20.0)))
+    assert slow.mean() < 0.6 * fast.mean()
+
+
+def test_the_crust_and_the_uplift_read_the_same_strength(g, pl):
+    near_type, strength = plates.boundary_strength(pl, plates.PlateParams())
+    off = pl.nearest_boundary < 0
+    assert (near_type[off] == plates.NONE).all() and (strength[off] == 0).all()
+    stress = np.abs(pl.boundary_stress)
+    b = pl.boundary_type != plates.NONE
+    assert np.allclose(strength[b], np.minimum(stress[b] / 50.0, 1.5))
+
+
+def test_the_plate_count_asked_for_is_the_count_returned(g):
+    """Relaxing the spacing when stuck has to loosen it. It tightened it, and asking for 120
+    plates at 18 degrees returned 76."""
+    p = plates.PlateParams(plate_count=120, min_separation_deg=18.0)
+    assert plates.seed_plates(g, p, 1).shape[0] == 120
+
+
+# --------------------------------------------------------------------------------------
+# Which plate goes down
+# --------------------------------------------------------------------------------------
+
+
+def ocean_under_continent():
+    """Two hemispheres meeting at x = 0, plate 0 ocean and plate 1 continent, closing on
+    one half of the great circle and parting on the other."""
+    g = build_goldberg(48)
+    pid = (g.xyz[:, 0] > 0).astype(np.int16)
+    axis = np.array([[0.0, 0.0, 1.0], [0.0, 0.0, 1.0]])
+    rate = np.array([1.0, -1.0]) * 25.0 / g.radius_km       # 50 mm/yr at the equator
+    vel = plates.plate_velocity(g.xyz, axis, rate, pid, g.radius_km)
+    passes = plates.PlateParams().stress_smoothing_passes
+    b, closing, _ = plates._boundary_motion(g.xyz, g.neighbours, pid, vel, passes)
+    stress = np.zeros(g.cell_count, dtype=np.float32)
+    stress[b] = closing
+    b_type = plates.boundary_types(g.xyz, g.neighbours, pid, vel, 2.5, passes)
+    dist = np.empty(g.cell_count, dtype=np.float32)
+    source = np.empty(g.cell_count, dtype=np.int32)
+    reach = plates.UPLIFT_REACH_R * g.radius_km
+    plates.boundary_distance(b_type != plates.NONE, g.xyz, g.radius_km, dist, source, reach)
+    dist[dist > 1e29] = 10.0 * reach                        # as build_plates does
+    pl = plates.Plates(
+        plate_id=pid, sites=np.array([[-1.0, 0, 0], [1.0, 0, 0]]), euler_axis=axis,
+        euler_rate=rate, boundary_type=b_type, boundary_stress=stress,
+        boundary_speed=plates.boundary_speed(g.neighbours, pid, vel),
+        boundary_slip=plates.boundary_slip(g.xyz, g.neighbours, pid, vel, passes),
+        boundary_dist_km=dist, nearest_boundary=source, radius_km=g.radius_km)
+    return g, pl, pid == 1
+
+
+def test_the_arc_stands_on_the_overriding_side_only():
+    g, pl, cont = ocean_under_continent()
+    c = plates.convergence(g, pl, cont)
+    near = pl.nearest_boundary >= 0
+    assert c.overriding[near & (pl.plate_id == 1)].all()
+    assert not c.overriding[near & (pl.plate_id == 0)].any()
+    collision, arc = c.weights()
+    assert (arc[pl.plate_id == 0] == 0).all()
+    closing = near & (pl.boundary_type[np.maximum(pl.nearest_boundary, 0)]
+                      == plates.CONVERGENT)
+    assert np.allclose(c.subduction[closing], 1.0)       # ocean right at the line
+    assert (c.subduction[~closing] == 0).all()
+    assert np.allclose(arc[closing & cont], 1.0)
+    assert np.allclose(collision[closing & cont], 0.4)
+    assert np.allclose(collision[closing & ~cont], 0.0)
+
+
+def test_continents_meeting_make_no_arc():
+    g, pl, _ = ocean_under_continent()
+    c = plates.convergence(g, pl, np.ones(g.cell_count, dtype=bool))
+    assert c.subduction.max() == 0
+    collision, arc = c.weights()
+    assert (arc == 0).all() and (collision == 1).all()
+    # Nothing to choose between them, so the lower id goes down, and only one of them.
+    near = pl.nearest_boundary >= 0
+    assert np.array_equal(c.overriding[near], pl.plate_id[near] == 1)
+
+
+def test_subduction_fades_as_the_ocean_draws_back_from_the_boundary():
+    """Ocean crust begins at a set distance behind plate 0's edge: full within 2 km at
+    production size, gone by 6."""
+    g, pl, _ = ocean_under_continent()
+    scale = g.radius_km / R_WORLD_KM
+    behind = np.arcsin(np.clip(-g.xyz[:, 0], -1, 1)) * g.radius_km / scale
+    peak = [plates.convergence(g, pl, behind < km).subduction.max() for km in (1.0, 4.0, 8.0)]
+    assert peak[0] > 0.9          # 2 km is 1.2 cells on this fixture
+    assert 0.2 < peak[1] < 0.8
+    assert peak[2] == 0.0
+
+
+def test_uplift_loses_the_arc_on_the_plate_going_down():
+    g, pl, _ = ocean_under_continent()
+    land = np.ones(g.cell_count, dtype=bool)
+    c = plates.Convergence(subduction=np.ones(g.cell_count, np.float32),
+                           overriding=pl.plate_id == 1)
+    u = plates.derive_uplift(pl, land, land, convergence=c)
+    p = plates.PlateParams().for_radius(g.radius_km)
+    closing = pl.boundary_type[np.maximum(pl.nearest_boundary, 0)] == plates.CONVERGENT
+    band = (closing & (pl.nearest_boundary >= 0)
+            & (np.abs(pl.boundary_dist_km - p.arc_offset_km) < 0.5 * p.arc_width_km))
+    assert u[band & (pl.plate_id == 0)].max() <= p.craton_floor_m_per_myr
+    assert u[band & (pl.plate_id == 1)].mean() > 20
+    # Without it nothing changes.
+    none = plates.Convergence(subduction=np.zeros(g.cell_count, np.float32),
+                              overriding=pl.plate_id == 1)
+    collision_only = plates.derive_uplift(pl, land, land, convergence=none)
+    assert (collision_only <= plates.derive_uplift(pl, land, land)).all()
+
+
+# --------------------------------------------------------------------------------------
+# Foreland basins
+# --------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("belt_width", [1.0, 3.0])
+def test_ground_sinks_outboard_of_a_collision(belt_width):
+    """A mountain belt is a load, and the plate beside it bends down under it."""
+    g, pl, _ = ocean_under_continent()
+    land = np.ones(g.cell_count, dtype=bool)                 # continent on both sides
+    p = plates.PlateParams(orogen_decay_km=2.04 * belt_width, arc_width_km=1.02 * belt_width)
+    conv = plates.convergence(g, pl, land, p)
+    u = plates.derive_uplift(pl, land, land, p, convergence=conv)
+    sink = plates.foreland(pl, land, p, conv)
+    near = np.maximum(pl.nearest_boundary, 0)
+    full = ((pl.nearest_boundary >= 0) & (pl.boundary_type[near] == plates.CONVERGENT)
+            & (pl.boundary_stress[near] > 40.0))
+    decay = p.for_radius(g.radius_km).orogen_decay_km
+    assert 2.8 * decay < plates.UPLIFT_REACH_R * g.radius_km, "the trough is out of reach"
+    trough = full & (np.abs(pl.boundary_dist_km / decay - 2.5) < 0.3)
+    axis = full & (pl.boundary_dist_km < 0.5 * decay)
+    assert trough.any() and axis.any()
+    assert u[trough].mean() < -5.0
+    assert u[axis].mean() > 50.0
+    assert sink[trough].mean() > 0.6 and sink[axis].mean() < 0.02
+    assert (sink[~full & (pl.boundary_type[near] == plates.DIVERGENT)] == 0).all()
+
+
+def test_no_foreland_on_ocean_crust():
+    g, pl, cont = ocean_under_continent()
+    assert (plates.foreland(pl, cont)[~cont] == 0).all()

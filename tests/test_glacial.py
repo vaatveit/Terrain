@@ -11,7 +11,7 @@ import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
-from terrain import coupled, flow, glacial, metrics, stage1  # noqa: E402
+from terrain import coupled, glacial, koppen, stage1  # noqa: E402
 from terrain.grid import build_goldberg  # noqa: E402
 
 
@@ -21,7 +21,8 @@ def world():
     crust = stage1.generate_crust_tectonic(g, seed=1)
     res = coupled.run(g, crust.elevation, crust.uplift, ~crust.land_mask,
                       passes=2, steps_per_pass=200)
-    gr = glacial.erode(g, res.elevation, res.climate.temperature_c, ~crust.land_mask)
+    gr = glacial.erode(g, res.elevation, res.climate.temperature_season,
+                       res.climate.precipitation_season, ~crust.land_mask)
     return g, crust, res, gr
 
 
@@ -55,13 +56,36 @@ def test_thermal_talus_is_within_reach_at_100_m_cells():
 # --------------------------------------------------------------------------------------
 
 
-def test_mass_balance_is_positive_only_where_cold():
+def seasons(*v):
+    return np.array(v, dtype=np.float32)[:, None]
+
+
+def test_ice_needs_snow_as_well_as_cold():
+    """Balance used to be temperature alone, so a polar desert with 20 mm of snow a year grew
+    3 m of ice in it."""
+    p, cold = glacial.GlacialParams(), seasons(-30, -30, -30, -30)
+    desert, snowy = (glacial.mass_balance(cold, seasons(*[r] * 4), p)[0] for r in (20, 917))
+    assert 0 < desert < 0.03
+    assert snowy == pytest.approx(1.0, rel=0.01)       # 917 mm of water is 1 m of ice
+
+
+def test_a_hot_summer_melts_a_cold_years_snow():
+    """Siberia: a -10 C annual mean, a +15 C July, and no ice sheet."""
     p = glacial.GlacialParams()
-    b = glacial.mass_balance(np.array([-30.0, -10.0, -2.0, 0.0, 15.0]), p)
-    assert b[0] > 0 and b[1] > 0
-    assert b[2] == pytest.approx(0.0, abs=1e-9)
-    assert b[3] < 0 and b[4] < 0
-    assert b.max() <= p.max_balance_m_per_yr + 1e-9
+    rain = seasons(300, 300, 300, 300)
+    assert glacial.mass_balance(seasons(-35, -10, 15, -10), rain, p)[0] < 0
+    assert glacial.mass_balance(seasons(-12, -10, -8, -10), rain, p)[0] > 0
+
+
+def test_the_balance_is_the_same_in_slices(monkeypatch):
+    rng = np.random.default_rng(5)
+    t = rng.uniform(-30, 20, (4, 1200)).astype(np.float32)
+    r = rng.uniform(0, 2000, (4, 1200)).astype(np.float32)
+    p = glacial.GlacialParams()
+    whole = glacial.mass_balance(t, r, p)
+    monkeypatch.setattr(koppen, "CHUNK", 500)
+    assert np.array_equal(glacial.mass_balance(t, r, p), whole)
+    assert np.abs(whole).max() <= p.max_balance_m_per_yr
 
 
 def test_glaciers_start_cold_but_may_end_warm(world):
@@ -99,7 +123,11 @@ def test_ice_flux_is_never_negative(world):
     not resume as a negative flux that would erode in reverse further down."""
     g, crust, res, gr = world
     assert (gr.ice_flux >= 0).all()
-    assert gr.ice_flux[gr.glaciated].min() >= glacial.GlacialParams().min_flux_km3_per_yr
+    # Every centreline is under ice. Ground beside one is too, and carries no flux itself.
+    flows = gr.ice_flux >= glacial.GlacialParams().min_flux_km3_per_yr
+    land = crust.land_mask
+    assert gr.glaciated[flows & land].all()
+    assert (gr.glaciated & ~flows).sum() < 0.5 * gr.glaciated.sum()
 
 
 def test_ice_flux_accumulates_along_a_synthetic_glacier():
@@ -197,11 +225,11 @@ def test_regional_driving_slope_is_what_allows_overdeepening():
     crust = stage1.generate_crust_tectonic(g, seed=1)
     res = coupled.run(g, crust.elevation, crust.uplift, ~crust.land_mask,
                       passes=1, steps_per_pass=150)
-    t = res.climate.temperature_c
+    t, r = res.climate.temperature_season, res.climate.precipitation_season
 
-    local = glacial.erode(g, res.elevation, t, ~crust.land_mask,
+    local = glacial.erode(g, res.elevation, t, r, ~crust.land_mask,
                           glacial.GlacialParams(slope_baseline_km=0.1, K=8e-2))
-    regional = glacial.erode(g, res.elevation, t, ~crust.land_mask,
+    regional = glacial.erode(g, res.elevation, t, r, ~crust.land_mask,
                              glacial.GlacialParams(slope_baseline_km=1.22, K=8e-2))
 
     # Count only basins under ice. Since rift grabens started subsiding, the world contains
@@ -215,6 +243,76 @@ def test_regional_driving_slope_is_what_allows_overdeepening():
 
 def test_glacial_erosion_is_reproducible(world):
     g, crust, res, gr = world
-    again = glacial.erode(g, res.elevation, res.climate.temperature_c, ~crust.land_mask)
+    again = glacial.erode(g, res.elevation, res.climate.temperature_season,
+                          res.climate.precipitation_season, ~crust.land_mask)
     assert np.array_equal(gr.elevation, again.elevation)
     assert np.array_equal(gr.ice_flux, again.ice_flux)
+
+
+def test_ice_cover_works_without_stage_5(world):
+    g, crust, res, _ = world
+    c, ocean = res.climate, ~crust.land_mask
+    ice, flux = glacial.ice_cover(g, res.elevation, c.temperature_season,
+                                  c.precipitation_season, ocean)
+    assert ice.any() and not ice[ocean].any()
+    assert np.isfinite(flux).all() and (flux >= 0).all() and (flux[ocean] == 0).all()
+    warm, _ = glacial.ice_cover(g, res.elevation, c.temperature_season + 60,
+                                c.precipitation_season, ocean)
+    assert not warm.any()
+
+
+# --------------------------------------------------------------------------------------
+# Glacier width
+# --------------------------------------------------------------------------------------
+
+
+def _widened(flux_km3, shuffle=False):
+    """A glacier along the equator cutting 10 m, carrying `flux_km3`; returns the grid,
+    distance from the centreline in metres, the cells on it, and the widened cut."""
+    g = build_goldberg(48)
+    off_m = np.abs(np.arcsin(np.clip(g.xyz[:, 2], -1, 1))) * g.radius_km * 1000.0
+    line = (off_m < 55.0) & (np.abs(g.xyz[:, 1]) < 0.8) & (g.xyz[:, 0] > 0)
+    cut = np.where(line, 10.0, 0.0)
+    width = np.where(line, glacial.ice_width_km(np.full(g.cell_count, flux_km3)), 0.0)
+    nbr = np.ascontiguousarray(g.neighbours)
+    if shuffle:
+        nbr = np.ascontiguousarray(nbr[:, np.random.default_rng(0).permutation(nbr.shape[1])])
+    out = glacial.widen(nbr, np.ascontiguousarray(g.xyz), g.radius_km, cut, width,
+                        np.zeros(g.cell_count, dtype=bool))
+    middle = (g.xyz[:, 0] > 0) & (np.abs(g.xyz[:, 1]) < 0.5)
+    return g, off_m, line, middle, cut, out
+
+
+def test_a_big_glacier_cuts_a_wide_flat_floor():
+    """0.01 km^3 a year is a kilometre of ice: half that depth 300 m out, none past 500."""
+    g, off_m, line, middle, cut, out = _widened(0.01)
+    beside = middle & (np.abs(off_m - 300.0) < 40.0)
+    assert beside.any() and (out[beside] > 5.0).all() and (out[beside] < 9.0).all()
+    assert (out[middle & (off_m > 600.0)] == 0).all()
+    assert np.allclose(out[line], 10.0)
+
+
+def test_a_small_glacier_stays_one_cell_wide():
+    g, off_m, line, middle, cut, out = _widened(1e-5)
+    assert np.array_equal(out, cut)
+
+
+def test_the_result_does_not_depend_on_cell_order():
+    plain, shuffled = _widened(0.01)[-1], _widened(0.01, shuffle=True)[-1]
+    assert np.array_equal(plain, shuffled)
+
+
+def test_ice_width_follows_the_flux():
+    w = glacial.ice_width_km(np.array([0.0, 0.01, 0.1, 1e3]))
+    assert w[0] == 0.0 and w[1] == pytest.approx(1.0) and w[2] == 2.0 and w[3] == 2.0
+
+
+def test_the_ice_map_covers_the_width_of_the_glaciers(world):
+    """One definition of where ice stands, for the ground it cut and for the map."""
+    g, crust, res, gr = world
+    cl = res.climate
+    ice, flux = glacial.ice_cover(g, res.elevation, cl.temperature_season,
+                                  cl.precipitation_season, ~crust.land_mask)
+    flows = flux >= glacial.GlacialParams().min_flux_km3_per_yr
+    assert ice[flows].all() and (ice & ~flows).any()
+    assert not ice[~crust.land_mask].any()

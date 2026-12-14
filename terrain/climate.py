@@ -197,7 +197,11 @@ class ClimateParams:
     # this value is what the per-step form worked out to at n=785 and is kept so the change
     # of units alters nothing at production resolution. Worth revisiting on its merits.
     current_scale_km: float = 10.0
-    current_iterations: int = 400
+    # The sea-surface and maritime anomalies are iterated until they are within this many
+    # degrees of their fixed point. They used to take 400 and 300 sweeps whatever the grid,
+    # and each sweep removes `per_step_relax` of the remaining error, so how converged they
+    # were depended on n: exactly at n=96, about 2% short at n=785.
+    anomaly_tol_c: float = 1e-3
     # Gain on the sea surface anomaly where it comes ashore. 0.0 disables ocean heat
     # transport entirely and is the regression switch -- see `sst_anomaly` for why zeroing
     # the current speed instead does NOT give a null result.
@@ -206,7 +210,6 @@ class ClimateParams:
     # 5 km here is 491 km on Earth, which is the right order for how far Atlantic air
     # reaches into Europe.
     maritime_scale_km: float = 5.0
-    maritime_iterations: int = 300
     # Keep only the departure from the zonal mean; see `sst_anomaly` for why the mean has
     # to go. Off is available for diagnosing the transport itself, not for production.
     strip_zonal_mean: bool = True
@@ -223,15 +226,18 @@ class ClimateParams:
     #
     # Strength is the ocean's, per unit open water, because open water is open water. What
     # has to be estimated is the AREA of it, and that comes from hydraulic geometry rather
-    # than from a knob: channel width goes as the square root of discharge, W ~ 0.5*sqrt(A)
-    # in metres for A in km^2, which puts the Mississippi near 900 m and a 10 km^2 stream
-    # near 1.6 m. A 100 m cell is therefore full of water at about 40,000 km^2 of drainage.
+    # than from a knob: `flow.channel_width_m`, the same width that ships as river_width_m.
+    # A 1,000 km^2 basin here carries 0.6 km^3/yr in a 31 m channel, 0.31 of a 100 m cell.
     #
-    # No river on this world comes close to that -- the whole sphere is 52,970 km^2 -- so
-    # the fraction stays small, and small is correct. A 1,000 km^2 basin gives 0.16, a 16 m
-    # channel in a 100 m cell. It matters anyway because the interior it is added to is at
-    # 4e-4 of saturation: a few percent of ocean strength is still two orders of magnitude
-    # more water than arrives there today.
+    # This block used to carry its own law, W ~ 0.5*sqrt(A), which made every river about
+    # half as wide as that and a quarter as wide as hydrology then drew it. THE TABLES BELOW
+    # WERE MEASURED WITH THE NARROW ONE, so the term is now about twice as strong as they
+    # describe.
+    #
+    # No river on this world fills its cell, so the fraction stays small, and small is
+    # correct. It matters anyway because the interior it is added to is at 4e-4 of
+    # saturation: a few percent of ocean strength is still two orders of magnitude more
+    # water than arrives there today.
     #
     # Measured on the full coupled pipeline, seed 1, three passes, on against off:
     #
@@ -282,7 +288,7 @@ class ClimateParams:
     # Exact rank order, and max drainage has a 75% coefficient of variation across those
     # three -- the noisiest quantity measured anywhere in this model, because whether a
     # world grows one big continent or several middling ones is an accident of the crust
-    # seed. `open_water_fraction` reads sqrt(A/A_full), so this term inherits that variance
+    # seed. `open_water_fraction` goes as sqrt(A), so this term inherits that variance
     # directly. Only seed 42 actually inverts the gradient; all three are two to seven times
     # wetter inland than Earth, so the bias is consistent even where the inversion is not.
     #
@@ -296,7 +302,13 @@ class ClimateParams:
     # exactly. Note the term is only available where a discharge field exists -- the first
     # pass of `coupled.run` has none and runs without it, by construction.
     river_evaporation: float = 1.0
-    river_full_area_km2: float = 40000.0
+    # A lake this large moderates temperature as the sea does. JUDGEMENT, and world-scale
+    # like the continentality length it feeds: about the Caspian's share of Earth.
+    inland_sea_km2: float = 50.0
+    # Runoff that turns the routed drainage area into a discharge, mm/yr: this world's mean
+    # over land. The routed field is precipitation-weighted already, so a mean is what is
+    # left to supply.
+    river_runoff_mm: float = 600.0
     # Rainout per metre of forced ascent. Expressed per metre it is resolution-robust: the
     # total climb over a range is the same however finely the range is sampled.
     #
@@ -327,6 +339,9 @@ class ClimateParams:
     # obviously along the equator. Real cells meander by tens of degrees of longitude.
     meander_deg: float = 7.0
     meander_frequency: float = 1.8
+    # Which meander. The scripts pass the world seed; left at one value, every world had the
+    # same standing wave in its winds, and the wet and dry sectors sat at the same longitudes.
+    wind_seed: int = 0
     # How far the circulation follows the subsolar point. 0.4 of a 23.44 degree declination
     # gives the ITCZ a 9.4 degree excursion each way, matching Earth's zonal mean.
     itcz_follow: float = 0.4
@@ -631,8 +646,7 @@ def temperature(grid, elevation_m, coast_distance_km, p: ClimateParams,
          # C/km is atmospheric physics and does not care how big the planet is, whereas the
          # elevation field is emergent and shrank with the rescale. Applied here so it lands
          # on exactly one term. Ocean is unaffected -- the clamp makes its lapse term zero.
-         - (p.lapse_rate_c_per_km * p.climate_relief_gain
-            * np.maximum(elevation_m, 0.0) / 1000.0)
+         - _lapse_c(elevation_m, p)
          - p.continental_cooling_c * inland * np.abs(np.sin(lat)) ** 1.5)
 
     # DIFFERENTIAL HEATING. Rock and water do not take a season the same way: land has
@@ -659,6 +673,17 @@ def temperature(grid, elevation_m, coast_distance_km, p: ClimateParams,
     return t.astype(np.float32), seasonality.astype(np.float32)
 
 
+def _lapse_c(elevation_m, p: ClimateParams):
+    """Cooling with height, C. Zero at and below sea level."""
+    return (p.lapse_rate_c_per_km * p.climate_relief_gain
+            * np.maximum(elevation_m, 0.0) / 1000.0)
+
+
+def sea_level_temperature(temperature_c, elevation_m, p: ClimateParams):
+    """Surface temperature with the lapse term taken back out."""
+    return np.asarray(temperature_c, dtype=np.float64) + _lapse_c(elevation_m, p)
+
+
 def band_shift_deg(lat_deg, decl_deg, p: ClimateParams):
     """How far the circulation slides with the sun, per latitude.
 
@@ -683,7 +708,18 @@ def band_shift_deg(lat_deg, decl_deg, p: ClimateParams):
     return p.itcz_follow * float(decl_deg) * taper
 
 
-def _effective_lat(grid, p: ClimateParams, seed=0, decl_deg=0.0):
+def _meander(grid, p: ClimateParams):
+    """The wobble of the circulation bands, in units of `meander_deg`. None when it is off."""
+    if p.meander_deg <= 0.0:
+        return None
+    from terrain import noise
+    out = np.empty(grid.cell_count, dtype=np.float64)
+    noise.fbm(np.ascontiguousarray(grid.xyz), noise.permutation(noise.sub_seed("wind", p.wind_seed)),
+              noise.GRAD3, 3, p.meander_frequency, 2.0, 0.5, out)
+    return out
+
+
+def _effective_lat(grid, p: ClimateParams, decl_deg=0.0, meander=None):
     """Latitude measured from the circulation's centre, with the bands wobbled.
 
     Two separate displacements of the same coordinate. The wobble is spatial and standing
@@ -694,14 +730,12 @@ def _effective_lat(grid, p: ClimateParams, seed=0, decl_deg=0.0):
     lat = lat - band_shift_deg(lat, decl_deg, p)
     if p.meander_deg <= 0.0:
         return np.clip(lat, -90.0, 90.0)
-    from terrain import noise
-    out = np.empty(grid.cell_count, dtype=np.float64)
-    noise.fbm(np.ascontiguousarray(grid.xyz), noise.permutation(noise.sub_seed("wind", seed)),
-              noise.GRAD3, 3, p.meander_frequency, 2.0, 0.5, out)
-    return np.clip(lat + p.meander_deg * out, -90.0, 90.0)
+    if meander is None:
+        meander = _meander(grid, p)
+    return np.clip(lat + p.meander_deg * meander, -90.0, 90.0)
 
 
-def wind_field(grid, p: ClimateParams, decl_deg=0.0):
+def wind_field(grid, p: ClimateParams, decl_deg=0.0, meander=None):
     """Surface wind from the three-cell circulation, as tangent vectors.
 
     Bands are easterly 0-30 (trades), westerly 30-60, easterly 60-90 (polar). Writing the
@@ -713,7 +747,7 @@ def wind_field(grid, p: ClimateParams, decl_deg=0.0):
     in the Hadley and Polar cells and poleward in the Ferrel cell, which is exactly where
     the zonal sign flips, so v is proportional to sign(lat) * u.
     """
-    lat = _effective_lat(grid, p, decl_deg=decl_deg)
+    lat = _effective_lat(grid, p, decl_deg=decl_deg, meander=meander)
     u = -p.wind_speed * np.cos(np.pi * (np.abs(lat) - 15.0) / 30.0)
     v = p.meridional_fraction * np.sign(lat) * u
 
@@ -768,7 +802,8 @@ def _thermal_gradient(xyz, nbr, arc_dist, field, grad):
     return grad
 
 
-def monsoon_wind(grid, land_mask, temperature_c, p: ClimateParams, decl_deg=0.0):
+def monsoon_wind(grid, land_mask, sea_level_c, p: ClimateParams, decl_deg=0.0,
+                 meander=None):
     """The three-cell wind, plus a component blowing toward summer-heated land.
 
     This is the term that makes a monsoon a monsoon. Migrating the circulation bands with
@@ -782,12 +817,17 @@ def monsoon_wind(grid, land_mask, temperature_c, p: ClimateParams, decl_deg=0.0)
     is inland in summer and offshore in winter. The contrast is measured against the zonal
     mean so it is a land-sea difference rather than the equator-to-pole gradient, which is
     far larger and would otherwise swamp it and simply blow everything equatorward.
+
+    `sea_level_c` is temperature REDUCED TO SEA LEVEL (`sea_level_temperature`). Surface
+    pressure answers to how warm the column is, not to how high the ground is: given surface
+    temperature, every range read as a cold anomaly and generated a wind off its own flanks,
+    all year, in the term that is supposed to turn round with the seasons.
     """
-    wind = wind_field(grid, p, decl_deg=decl_deg)
+    wind = wind_field(grid, p, decl_deg=decl_deg, meander=meander)
     if p.monsoon_c <= 0.0:
         return wind
 
-    t = np.asarray(temperature_c, dtype=np.float64)
+    t = np.asarray(sea_level_c, dtype=np.float64)
     contrast = np.ascontiguousarray(t - _band_mean(t, grid.lat, np.ones_like(t),
                                                    p.zonal_band_deg)[1])
     grad = np.empty((grid.cell_count, 3), dtype=np.float64)
@@ -901,7 +941,7 @@ def _deflect_and_bound(xyz, nbr, lat, wind, is_ocean, ekman_rad, cur):
     return cur
 
 
-def current_field(grid, land_mask, p: ClimateParams):
+def current_field(grid, land_mask, p: ClimateParams, meander=None):
     """Surface ocean current, as tangent vectors. Zero on land.
 
     Wind-driven rather than prescribed. The three-cell circulation already alternates
@@ -909,7 +949,7 @@ def current_field(grid, land_mask, p: ClimateParams):
     alternation into a closed anticyclonic gyre in each basin without anything having to
     know where the basins are.
     """
-    wind = wind_field(grid, p)
+    wind = wind_field(grid, p, meander=meander)
     cur = np.zeros((grid.cell_count, 3), dtype=np.float64)
     _deflect_and_bound(np.ascontiguousarray(grid.xyz), np.ascontiguousarray(grid.neighbours),
                        np.ascontiguousarray(grid.lat, dtype=np.float64), wind,
@@ -933,7 +973,10 @@ def _advect_relax(field, nbr, rev, out_w, target, relax, pinned, new):
     construction, so temperature needs no cap and nothing to tune -- and it is the right
     physics anyway, since mixing two bodies of water averages their heat rather than
     accumulating it.
+
+    Returns the largest change any cell made.
     """
+    worst = 0.0
     n = field.shape[0]
     k = nbr.shape[1]
     for i in prange(n):
@@ -954,10 +997,29 @@ def _advect_relax(field, nbr, rev, out_w, target, relax, pinned, new):
             total += w
         upstream = acc / total if total > 0.0 else target[i]
         new[i] = (1.0 - relax) * upstream + relax * target[i]
-    return new
+        worst = max(worst, abs(new[i] - field[i]))
+    return worst
 
 
-def sst_anomaly(grid, land_mask, equilibrium_c, p: ClimateParams, spacing_km=None):
+def _relax_to_target(field, nbr, rev, out_w, target, relax, pinned, tol):
+    """Sweep `_advect_relax` until no cell is further than `tol` from the fixed point.
+
+    Every sweep contracts the error by at least (1 - relax), so a sweep that moved nothing
+    by more than `change` leaves at most change*(1 - relax)/relax still to go. That bound is
+    the stopping test; the change alone would stop a long-reach field far too early.
+    """
+    new = np.empty_like(field)
+    cap = int(np.ceil(20.0 / relax))
+    for _ in range(cap):
+        change = _advect_relax(field, nbr, rev, out_w, target, relax, pinned, new)
+        field, new = new, field
+        if change * (1.0 - relax) <= tol * relax:
+            return field
+    raise RuntimeError(f"anomaly not within {tol} C after {cap} sweeps; last moved {change:.2g}")
+
+
+def sst_anomaly(grid, land_mask, equilibrium_c, p: ClimateParams, spacing_km=None,
+                rev=None, meander=None):
     """Departure of sea surface temperature from its own latitude's equilibrium.
 
     Positive where a current has brought warmer water than belongs here, negative where it
@@ -976,18 +1038,14 @@ def sst_anomaly(grid, land_mask, equilibrium_c, p: ClimateParams, spacing_km=Non
     nbr = np.ascontiguousarray(grid.neighbours)
     out_w = np.zeros(nbr.shape, dtype=np.float64)
     _outgoing_weights(np.ascontiguousarray(grid.xyz), nbr,
-                      current_field(grid, land_mask, p), p.eddy, out_w)
-    rev = np.empty(nbr.shape, dtype=np.int32)
-    _reverse_slots(nbr, rev)
+                      current_field(grid, land_mask, p, meander), p.eddy, out_w)
+    if rev is None:
+        rev = _reverse_slots(nbr, np.empty(nbr.shape, dtype=np.int32))
 
     eq = np.ascontiguousarray(equilibrium_c, dtype=np.float64)
-    sst = eq.copy()
-    new = np.empty_like(sst)
     pinned = np.ascontiguousarray(~is_ocean)
     relax = per_step_relax(grid, p.current_scale_km, spacing_km)
-    for _ in range(p.current_iterations):
-        _advect_relax(sst, nbr, rev, out_w, eq, relax, pinned, new)
-        sst, new = new, sst
+    sst = _relax_to_target(eq.copy(), nbr, rev, out_w, eq, relax, pinned, p.anomaly_tol_c)
     anom = np.where(is_ocean, sst - eq, 0.0)
 
     # Strip the zonal mean, and not as a cosmetic step. What is left after advection is a
@@ -1008,7 +1066,8 @@ def sst_anomaly(grid, land_mask, equilibrium_c, p: ClimateParams, spacing_km=Non
     return anom.astype(np.float32)
 
 
-def maritime_anomaly(grid, land_mask, sst_anom, wind, p: ClimateParams, spacing_km=None):
+def maritime_anomaly(grid, land_mask, sst_anom, wind, p: ClimateParams, spacing_km=None,
+                     rev=None):
     """Carry the sea surface anomaly inland ON THE WIND.
 
     The first version of this decayed the anomaly isotropically with distance from the
@@ -1033,18 +1092,15 @@ def maritime_anomaly(grid, land_mask, sst_anom, wind, p: ClimateParams, spacing_
     nbr = np.ascontiguousarray(grid.neighbours)
     out_w = np.zeros(nbr.shape, dtype=np.float64)
     _outgoing_weights(np.ascontiguousarray(grid.xyz), nbr, wind, p.eddy, out_w)
-    rev = np.empty(nbr.shape, dtype=np.int32)
-    _reverse_slots(nbr, rev)
+    if rev is None:
+        rev = _reverse_slots(nbr, np.empty(nbr.shape, dtype=np.int32))
 
     # Ocean cells hold the sea surface anomaly; land relaxes toward zero.
     is_ocean = np.ascontiguousarray(~np.asarray(land_mask))
     target = np.ascontiguousarray(np.where(is_ocean, anom, 0.0))
-    air = target.copy()
-    new = np.empty_like(air)
     relax = per_step_relax(grid, p.maritime_scale_km, spacing_km)
-    for _ in range(p.maritime_iterations):
-        _advect_relax(air, nbr, rev, out_w, target, relax, is_ocean, new)
-        air, new = new, air
+    air = _relax_to_target(target.copy(), nbr, rev, out_w, target, relax, is_ocean,
+                           p.anomaly_tol_c)
     return air.astype(np.float32)
 
 
@@ -1158,7 +1214,7 @@ def _reverse_slots(nbr, rev):
     return rev
 
 
-def rainout_factor(grid, p: ClimateParams, decl_deg=0.0):
+def rainout_factor(grid, p: ClimateParams, decl_deg=0.0, meander=None):
     """Where the three-cell circulation has air rising (wet) versus subsiding (dry).
 
     cos(pi*|lat|/30) is +1 at 0 and 60 degrees -- the ITCZ and the polar front, where air
@@ -1168,7 +1224,8 @@ def rainout_factor(grid, p: ClimateParams, decl_deg=0.0):
     desert belt still catches rain the way the Atlas does on the edge of the Sahara.
     """
     ascent = 0.5 + 0.5 * np.cos(
-        np.pi * np.abs(_effective_lat(grid, p, decl_deg=decl_deg)) / 30.0)
+        np.pi * np.abs(_effective_lat(grid, p, decl_deg=decl_deg, meander=meander))
+        / 30.0)
     return p.subsidence_floor + (1.0 - p.subsidence_floor) * ascent
 
 
@@ -1531,19 +1588,21 @@ def _solve_moisture(nbr_in, in_w, lift_loss, retain, source, capacity, recycle, 
     return m, sweeps
 
 
-def open_water_fraction(discharge_km2, p: ClimateParams):
-    """Share of a cell's surface that is river, from hydraulic geometry.
+def open_water_fraction(discharge_km2, p: ClimateParams, spacing_km):
+    """Share of a cell's surface that is river: channel width over cell width.
 
-    Channel width goes as the square root of discharge, so the fraction of a fixed-width
-    cell that is water goes as sqrt(A / A_full). See `river_full_area_km2` for where the
-    40,000 km^2 comes from and why nothing on this world reaches it.
+    `discharge_km2` is the routed drainage area; `river_runoff_mm` makes it a discharge.
     """
-    a = np.maximum(np.asarray(discharge_km2, dtype=np.float64), 0.0)
-    return np.clip(np.sqrt(a / p.river_full_area_km2), 0.0, 1.0)
+    from terrain import flow
+
+    volume = np.maximum(np.asarray(discharge_km2, dtype=np.float64), 0.0)
+    width_m = flow.channel_width_m(volume * p.river_runoff_mm * 1e-6)
+    return np.clip(width_m / (spacing_km * 1000.0), 0.0, 1.0)
 
 
 def precipitation(grid, elevation_m, land_mask, temperature_c, wind, p: ClimateParams,
-                  spacing_km=None, decl_deg=0.0, anchor=True, discharge=None):
+                  spacing_km=None, decl_deg=0.0, anchor=True, discharge=None, rev=None,
+                  meander=None, lake_vapour=None):
     """Steady-state moisture transport with orographic and background rainout.
 
     `anchor=False` returns the pattern in the solver's own arbitrary units instead of
@@ -1554,15 +1613,20 @@ def precipitation(grid, elevation_m, land_mask, temperature_c, wind, p: ClimateP
     is what lets an interior be watered by rain that fell somewhere else. None -- the first
     pass of `coupled.run`, and every caller that has no topography solved yet -- gives the
     ocean-only model exactly. See `river_evaporation`.
+
+    `lake_vapour` is the most a cell's lake may give off, in the solver's own units and zero
+    off the lakes. See `compute_seasons` for where it comes from.
     """
     n = grid.cell_count
     nbr = np.ascontiguousarray(grid.neighbours)
     xyz = np.ascontiguousarray(grid.xyz)
+    if spacing_km is None:
+        spacing_km = mean_spacing_km(grid)
 
     out_w = np.zeros(nbr.shape, dtype=np.float64)
     _outgoing_weights(xyz, nbr, wind, p.eddy, out_w)
-    rev = np.empty(nbr.shape, dtype=np.int32)
-    _reverse_slots(nbr, rev)
+    if rev is None:
+        rev = _reverse_slots(nbr, np.empty(nbr.shape, dtype=np.int32))
 
     # Warm air holds more water: the tropics are wet and the poles are dry deserts even
     # though both sit next to ocean.
@@ -1573,8 +1637,12 @@ def precipitation(grid, elevation_m, land_mask, temperature_c, wind, p: ClimateP
     # `_advect_step`, which is what keeps it bounded: it can fill air up to saturation and
     # never past it, so no amount of river can make a cell diverge.
     if discharge is not None and p.river_evaporation > 0.0:
-        river = p.river_evaporation * capacity * open_water_fraction(discharge, p)
+        river = (p.river_evaporation * capacity
+                 * open_water_fraction(discharge, p, spacing_km))
         source = np.where(land_mask, river, source)
+    if lake_vapour is not None:
+        source = np.where(land_mask & (lake_vapour > 0.0),
+                          np.minimum(p.evaporation * capacity, lake_vapour), source)
 
     # Orographic loss: how much of an incoming parcel survives the forced ascent into
     # this cell. Averaged over the upwind neighbours, weighted by how much comes from each.
@@ -1582,7 +1650,7 @@ def precipitation(grid, elevation_m, land_mask, temperature_c, wind, p: ClimateP
     lift_loss = np.exp(-p.orographic_coeff * np.maximum(ascent, 0.0))
     rainout = per_step_relax(grid, p.background_rainout_km, spacing_km)
     retain = np.ascontiguousarray(
-        1.0 - rainout * rainout_factor(grid, p, decl_deg=decl_deg))
+        1.0 - rainout * rainout_factor(grid, p, decl_deg=decl_deg, meander=meander))
 
     recycle = np.ascontiguousarray(np.where(land_mask, p.land_recycling, 0.0))
 
@@ -1593,7 +1661,7 @@ def precipitation(grid, elevation_m, land_mask, temperature_c, wind, p: ClimateP
     _inflow_tables(nbr, rev, out_w, nbr_in, in_w)
     tiling = _moisture_tiling(
         xyz, np.ascontiguousarray(wind, dtype=np.float64), nbr,
-        mean_spacing_km(grid) if spacing_km is None else spacing_km, grid.radius_km)
+        spacing_km, grid.radius_km)
     moisture, _ = _solve_moisture(
         nbr_in, in_w, lift_loss, retain, source, capacity, recycle, tiling,
         max_sweeps=sweeps_for_span(grid, p.advection_span_km, spacing_km))
@@ -1775,53 +1843,153 @@ def _weighted_ascent(xyz, nbr, rev, out_w, z):
 # --------------------------------------------------------------------------------------
 
 
+class ClimateSetup:
+    """What the climate derives from the grid, the coastline and the parameters alone.
+
+    Topography changes every coupling pass; the coastline does not. Everything here used to
+    be rebuilt by every seasonal solve: a KD-tree over the coast, the reverse-slot table, the
+    meander noise, and the sea-surface and maritime anomalies, which are hundreds of sweeps
+    each. A default run does 20 such solves on two coastlines. Build one of these per
+    coastline and hand it to `compute_seasons`.
+
+    The anomalies are kept per declination. Winds and equilibrium temperatures are not: they
+    are cheap arithmetic once the meander is known, and three float64 per cell per season to
+    hold on to.
+    """
+
+    def __init__(self, grid, land_mask, params: ClimateParams = None):
+        from terrain import plates
+
+        self.grid = grid
+        self.land_mask = np.asarray(land_mask, dtype=bool).copy()
+        self.params = params or ClimateParams()
+        self.spacing_km = mean_spacing_km(grid)
+        nbr = np.ascontiguousarray(grid.neighbours)
+        self.rev = _reverse_slots(nbr, np.empty(nbr.shape, dtype=np.int32))
+        self.meander = _meander(grid, self.params)
+
+        dist = np.empty(grid.cell_count, dtype=np.float32)
+        # Cap as a FRACTION OF THE RADIUS. 6000 km on Earth is 0.942 R; as a hardcoded km it
+        # would exceed the antipodal distance on the small sphere, so nothing would ever be
+        # "deep interior" and continentality would lose its ceiling.
+        cap = np.float32(0.942 * grid.radius_km)
+        plates.boundary_distance(~self.land_mask, grid.xyz, grid.radius_km, dist,
+                                 np.empty(grid.cell_count, dtype=np.int32), cap)
+        dist[dist > 1e29] = cap
+        self.coast_distance_km = dist
+        self._mean_insol = None
+        self._anomalies = {}
+        self._water = None
+
+    def check(self, grid, land_mask, params):
+        if grid is not self.grid or not np.array_equal(land_mask, self.land_mask):
+            raise ValueError("this ClimateSetup was built for another coastline")
+        if params != self.params:
+            raise ValueError("this ClimateSetup was built with other parameters")
+
+    def water_distance_km(self, lake_mask):
+        """Distance to the sea or to an inland sea, whichever is nearer.
+
+        A lake of `inland_sea_km2` or more moderates the air around it as the sea does. The
+        last answer is kept, since the four seasons of a year ask for the same one.
+        """
+        from terrain import plates, stage1
+
+        if lake_mask is None:
+            return self.coast_distance_km
+        lake = np.ascontiguousarray(lake_mask, dtype=bool)
+        if self._water is None or not np.array_equal(self._water[0], lake):
+            g, n = self.grid, self.grid.cell_count
+            labels = np.empty(n, dtype=np.int32)
+            count = stage1.label_components(lake, np.ascontiguousarray(g.neighbours), labels,
+                                            np.empty(n, dtype=np.int32))
+            dist = self.coast_distance_km
+            if count:
+                km2 = np.bincount(labels[lake], weights=g.area[lake], minlength=count)
+                least = self.params.inland_sea_km2 * (g.radius_km / R_WORLD_KM) ** 2
+                large = lake & (km2 >= least)[np.maximum(labels, 0)]
+                to_lake = np.empty(n, dtype=np.float32)
+                plates.boundary_distance(large, g.xyz, g.radius_km, to_lake,
+                                         np.empty(n, dtype=np.int32), np.inf)
+                dist = np.minimum(dist, to_lake)
+            self._water = lake.copy(), dist
+        return self._water[1]
+
+    @property
+    def mean_insol(self):
+        if self._mean_insol is None:
+            self._mean_insol = _mean_annual_insolation(self.grid.lat, self.params)
+        return self._mean_insol
+
+    def anomalies(self, decl_deg):
+        """(sea surface anomaly, the same carried ashore on the wind) for one season."""
+        key = float(decl_deg)
+        if key not in self._anomalies:
+            g, p = self.grid, self.params
+            eq = equilibrium_temperature(g, p, decl_deg,
+                                         self.mean_insol if decl_deg != 0.0 else None)
+            sst = sst_anomaly(g, self.land_mask, eq, p, self.spacing_km, rev=self.rev,
+                              meander=self.meander)
+            wind = wind_field(g, p, decl_deg=decl_deg, meander=self.meander)
+            self._anomalies[key] = sst, maritime_anomaly(
+                g, self.land_mask, sst, wind, p, self.spacing_km, rev=self.rev)
+        return self._anomalies[key]
+
+
 def compute_climate(grid, elevation_m, land_mask, params: ClimateParams = None,
-                    decl_deg=0.0, mean_insol=None, anchor=True, discharge=None) -> Climate:
-    from terrain import plates
-
+                    decl_deg=0.0, anchor=True, discharge=None,
+                    setup: ClimateSetup = None, lake_mask=None,
+                    lake_vapour=None) -> Climate:
+    """One solve at one declination. Large lakes in `lake_mask` temper the air around them;
+    `lake_vapour` is what `precipitation` lets them give off."""
     p = params or ClimateParams()
-    n = grid.cell_count
+    if setup is None:
+        setup = ClimateSetup(grid, land_mask, p)
+    else:
+        setup.check(grid, land_mask, p)
 
-    dist = np.empty(n, dtype=np.float32)
-    src = np.empty(n, dtype=np.int32)
-    # Cap as a FRACTION OF THE RADIUS. 6000 km on Earth is 0.942 R; as a hardcoded km it
-    # would exceed the antipodal distance on the small sphere, so nothing would ever be
-    # "deep interior" and continentality would lose its ceiling.
     # Continentality is a world-scale length -- how far inland the sea stops moderating --
     # so it is a fraction of the radius, not an absolute distance. See
     # PlateParams.for_radius for the same argument at length.
     p = dataclasses.replace(p, continentality_scale_km=(
         p.continentality_scale_km * float(grid.radius_km) / R_WORLD_KM))
 
-    cap = np.float32(0.942 * grid.radius_km)
-    plates.boundary_distance(~land_mask, grid.xyz, grid.radius_km, dist, src, cap)
-    dist[dist > 1e29] = cap
-
     # Order matters and has changed twice. Wind before temperature, because the sea surface
     # anomaly has to be blown ashore before it can be added. Then temperature before the
     # MONSOON wind, because that one blows toward warm land -- so the plain three-cell wind
     # carries the ocean heat, and the thermally corrected wind carries the rain.
-    spacing = mean_spacing_km(grid)
-    wind = wind_field(grid, p, decl_deg=decl_deg)
-    if mean_insol is None and decl_deg != 0.0:
-        mean_insol = _mean_annual_insolation(grid.lat, p)
-    eq = equilibrium_temperature(grid, p, decl_deg, mean_insol)
-    anom = sst_anomaly(grid, land_mask, eq, p, spacing)
-    maritime = maritime_anomaly(grid, land_mask, anom, wind, p, spacing)
-    t, seasonality = temperature(grid, elevation_m, dist, p, maritime_anom=maritime,
-                                 decl_deg=decl_deg, mean_insol=mean_insol,
+    anom, maritime = setup.anomalies(decl_deg)
+    t, seasonality = temperature(grid, elevation_m, setup.water_distance_km(lake_mask), p,
+                                 maritime_anom=maritime, decl_deg=decl_deg,
+                                 mean_insol=setup.mean_insol if decl_deg != 0.0 else None,
                                  land_mask=land_mask)
-    wind = monsoon_wind(grid, land_mask, t, p, decl_deg=decl_deg)
-    precip, moisture = precipitation(grid, elevation_m, land_mask, t, wind, p, spacing,
-                                     decl_deg=decl_deg, anchor=anchor, discharge=discharge)
+    wind = monsoon_wind(grid, land_mask, sea_level_temperature(t, elevation_m, p), p,
+                        decl_deg=decl_deg, meander=setup.meander)
+    precip, moisture = precipitation(grid, elevation_m, land_mask, t, wind, p,
+                                     setup.spacing_km, decl_deg=decl_deg, anchor=anchor,
+                                     discharge=discharge, rev=setup.rev,
+                                     meander=setup.meander, lake_vapour=lake_vapour)
 
     return Climate(temperature_c=t, seasonality_c=seasonality,
                    wind=wind.astype(np.float32), precipitation_mm=precip,
-                   moisture=moisture, coast_distance_km=dist, sst_anomaly_c=anom)
+                   moisture=moisture, coast_distance_km=setup.coast_distance_km,
+                   sst_anomaly_c=anom)
+
+
+def _lake_vapour(grid, land_mask, lake_mask, seasons, p: ClimateParams):
+    """(N,) potential evaporation of the lakes in the solver's units, from a year's solves
+    that had none of it."""
+    from terrain import hydrology
+
+    precip = np.mean([s.precipitation_mm for s in seasons], axis=0)
+    mm_per_unit = _annual_anchor_scale(precip, grid.area, land_mask, p.target_median_precip_mm)
+    pet = hydrology.potential_evapotranspiration(
+        np.mean([s.temperature_c for s in seasons], axis=0), hydrology.HydrologyParams())
+    return np.where(lake_mask, p.river_evaporation * pet / mm_per_unit, 0.0)
 
 
 def compute_seasons(grid, elevation_m, land_mask, params: ClimateParams = None,
-                    discharge=None) -> Climate:
+                    discharge=None, setup: ClimateSetup = None, lake_mask=None) -> Climate:
     """Four solves through the year, returned as one Climate with seasonal stacks.
 
     `temperature_c` and `precipitation_mm` stay the ANNUAL mean and total, so `coupled.run`,
@@ -1832,18 +2000,30 @@ def compute_seasons(grid, elevation_m, land_mask, params: ClimateParams = None,
     year exactly -- mean, annual and semiannual -- which is what makes the twelve monthly
     values Koppen needs an interpolation rather than an assumption. Measured: the mean of
     the four reproduces the tuned annual temperature profile to 0.03 C.
+
+    LAKES are solved for twice. An ocean cell here gives off as much as the air will take,
+    thousands of mm a year, which is how the model moves rain at all. A lake given the same
+    rained 1.2 to 7.7 times its own possible evaporation back on itself, and so no dry basin
+    ever stayed closed. The first solve, without lake vapour, says how many millimetres one
+    unit of moisture is worth; the second lets each lake give off its potential evaporation
+    and no more.
     """
     p = params or ClimateParams()
     decls = [declination_deg(f * p.days_per_year, p) for f in SEASON_PHASE]
-    mean_insol = _mean_annual_insolation(grid.lat, p)
+    if setup is None:
+        setup = ClimateSetup(grid, land_mask, p)
     # anchor=False: the seasons come back in the solver's own units and keep their relative
     # amplitude. One factor is fitted below, on the year. See `_annual_anchor_scale`.
     # One discharge field for all four, not one per season. The river is the year's water:
     # it is routed from the annual precipitation the previous pass produced, and a season
     # does not get its own drainage network.
-    seasons = [compute_climate(grid, elevation_m, land_mask, p, decl_deg=d,
-                               mean_insol=mean_insol, anchor=False, discharge=discharge)
-               for d in decls]
+    def solve(vapour):
+        return [compute_climate(grid, elevation_m, land_mask, p, decl_deg=d, anchor=False,
+                                discharge=discharge, setup=setup, lake_mask=lake_mask,
+                                lake_vapour=vapour) for d in decls]
+    seasons = solve(None)
+    if lake_mask is not None and np.any(lake_mask) and p.river_evaporation > 0.0:
+        seasons = solve(_lake_vapour(grid, land_mask, lake_mask, seasons, p))
 
     t = np.mean([s.temperature_c for s in seasons], axis=0).astype(np.float32)
     precip = np.mean([s.precipitation_mm for s in seasons], axis=0)

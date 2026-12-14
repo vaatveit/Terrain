@@ -64,7 +64,8 @@ def build_world(g, seed):
     with er.FirstSolveUnchecked():
         res = coupled.run(g, crust.elevation, crust.uplift, ocean, lem=lem_p, clim=clim_p,
                           passes=er.PASSES, steps_per_pass=er.STEPS_PER_PASS, verbose=True)
-    z = glacial.erode(g, res.elevation, res.climate.temperature_c, ocean, glac_p).elevation
+    z = glacial.erode(g, res.elevation, res.climate.temperature_season,
+                      res.climate.precipitation_season, ocean, glac_p).elevation
     label = np.empty(g.cell_count, np.int32)
     stack = np.empty(g.cell_count, np.int32)
     nbr = np.ascontiguousarray(g.neighbours)

@@ -198,6 +198,52 @@ Two artifacts, not one. **Native:** the flat per-cell field arrays plus `n` and 
 
 ---
 
+## December 2026: what changed, and what it measures now
+
+The stages below gained the pieces a [project review](terrain-review.md) found missing. This
+section is the current state. **The sections after it are the record of how each stage was
+tuned, and figures in them that disagree with these are older.**
+
+| Stage | Was | Is |
+|---|---|---|
+| 1 uplift | Arc and collision both, on both sides of every closing boundary; rates relative to the world's own fastest | One plate goes down where ocean crust is near, and the arc stands on the other; absolute rates; a sinking foreland beside each belt |
+| 1 history | None | One older, invented set of plates (`fossil.py`): old belts, and cratons far from both sets |
+| 1b rocks | None; one erodibility | Eight rocks, each cut at its own rate (`lithology.py`) |
+| 2 erosion | `G` = 0, rivers only cut | `G` = 0.5, rivers also lay sediment down, and mass is conserved |
+| 3 climate | Lakes were dry land | Lakes evaporate, up to what their surface can lose, and those over 50 km² temper the air |
+| 5 ice | Temperature alone; flow paths one cell wide | Snowfall against melt by month; glaciers up to 2 km wide |
+| 6 water | Lakes passed on all their water; annual flow only | Lakes lose water to the air; month of greatest flow; wetness index and wetland; filled dry basins marked as salt flats |
+| 7 land cover | Whittaker, on annual means | Warm and dry months, plus wetland and riparian; dry-winter Köppen classes; ten soils |
+
+**Full-size worlds before and after.** n=785, `--preset continents --target-land-fraction 0.35
+--continental-fraction 0.39 --crust-frequency 1.1`, 600 steps, 3 passes. A seed does not draw
+the same coastline before and after, because a fix to the noise changed them all, so compare
+the three columns together and not seed by seed:
+
+| | target | 42 before | 42 after | 1 before | 1 after | 149 before | 149 after |
+|---|---|---|---|---|---|---|---|
+| peak, m | 1,800–2,600 | 2,651 | 2,425 | 2,823 | 1,850 | 2,767 | **3,637** |
+| mean uplift, m/Myr | | 15.8 | 7.2 | 16.6 | 8.8 | 15.9 | 8.5 |
+| per-basin θ | 0.24–0.34 | 0.376 | 0.339 | 0.342 | 0.340 | 0.408 | 0.345 |
+| Hack *h* | 0.50–0.60 | 0.562 | 0.561 | 0.578 | 0.575 | 0.550 | 0.543 |
+| lakes, % of land | 1–4 | 2.0 | **0.6** | 1.4 | **0.6** | 0.9 | **0.3** |
+| ice, % of land | 8–16 | 7.6 | 8.7 | 7.1 | 7.8 | 16.4 | 16.4 |
+| wetland, % of land | 4–8 | | 4.4 | | 4.6 | | 8.7 |
+| log₁₀ sd of rain | Earth ~0.45 | 0.74 | 0.60 | 0.80 | 0.66 | 0.81 | 0.66 |
+| interior / coast rain | Earth ~0.33 | 0.39 | 0.26 | 0.25 | 0.45 | 0.35 | 0.32 |
+| Köppen A / B / C / D / E, % | | 32/36/13/3/16 | 34/33/13/3/18 | 35/36/12/3/13 | 36/32/12/4/16 | 32/17/14/5/32 | 33/16/14/5/32 |
+
+θ came down toward real terrain's 0.290 and rain is less over-dispersed. **Two targets are
+missed.** Lakes are too few on all three worlds. Peaks differ twofold between seeds, against a
+target that spans 1.4 times, so no single `K` meets it on all of them. Ice and θ sit on the
+edge of theirs.
+
+Biome shares moved most in the tropics, because the rule changed. Savanna went from 9–20% of
+land to 2–4%, and woodland/shrubland from 5–6% to 13–14%. See the README's
+[known limitations](README.md#known-limitations).
+
+---
+
 ## Recommended pipeline
 
 ```
@@ -205,6 +251,7 @@ Two artifacts, not one. **Native:** the flat per-cell field arrays plus `n` and 
 1. Crust generation     →  crustal thickness, isostatic elevation, plates,
                            sea level, land mask, margin class, uplift field U
                            (see "Stage 1 spec" below)
+1b. Rocks               →  rock at the surface, and how fast rivers cut it
 2. Landscape evolution  →  iterate: stream power + sediment flux + hillslope
                            diffusion + uplift  (the realism engine; run to near
                            steady state. Deposition belongs HERE, not in stage 6)
@@ -215,7 +262,7 @@ Two artifacts, not one. **Native:** the flat per-cell field arrays plus `n` and 
 5b. Reflood             →  re-derive the coastline; ice cuts below its outlet and
                            the sea has to be let into what it carved
 6. Hydrology finalize   →  depression fill/breach, lakes, rivers, channel widths
-7. Biomes               →  Whittaker or Köppen from temperature × precipitation
+7. Land cover           →  biome from warm and dry months, Köppen, soil
 8. Amplification        →  slope/curvature-modulated detail; optional ML refine
 9. Export + metrics     →  native field arrays + manifest
 ```
@@ -383,6 +430,8 @@ The climate is then re-solved on the coastline that ships (**Stage 5c**). Everyt
 
 ### Stage 5 recalibrated: "inside the published band" was true and not enough
 
+*Since replaced. `K` is now 1.0e-2 under a different mass balance and wider glaciers, set at n=785 by the rate on ground above 300 m, 0.12 mm/yr. A share of the relief does not carry over from n=128: at full size most ice lies on plains near sea level.*
+
 Glacial `K` was 2.0e-2, cutting 148 m of mean lowering under ice over the 300 kyr run. That is 0.49 mm/yr, comfortably inside the published 0.1–10 mm/yr band, and the old comment said so. The band spans two orders of magnitude, and **which end of it belongs here is a question about this world's relief, not about glaciers in general.** The pre-glacial relief budget is 432 m against several kilometres on Earth's glaciated terrain, so at 0.49 mm/yr the ice was removing 34% of the world's entire relief in 300 kyr, where Quaternary glaciation took 5–10% off Earth's shields.
 
 This was invisible before Stage 5b, because the overdeepened ground stayed dry — it read as odd elevations rather than as a drowned continent.
@@ -447,6 +496,8 @@ Two hazards found while the round-trip existed are worth keeping, because anythi
 - **The sea must be declared as base level.** A raster carrying bathymetry is otherwise treated as one continuous land surface, and rivers incise happily across the abyssal plain. Real SRTM tiles never need this because they are land-only — which is exactly why the generated case exposed it.
 
 ### Stage 7: biomes
+
+*Annual-mean rules and shares, as they were. The biome now comes from warm and dry months: see [December 2026](#december-2026-what-changed-and-what-it-measures-now).*
 
 Whittaker classification from the temperature and precipitation Stage 3 already produces, so the stage is nearly free — and it is worth doing early precisely because it turns the climate fields from numbers into something you can judge at a glance. Land shares against Earth's:
 
@@ -1023,7 +1074,7 @@ Measured at n=256 seed 1, full pipeline, before and after: slope–area concavit
 
 Erode, recompute climate on the new topography, re-erode against the new discharge, repeat. The doc called this the stage most implementations skip and the one that most improves plausibility; it is also the cheapest of the four to implement, because the coupling needs no new solver.
 
-**Every absolute elevation below predates the rescale to 100 m cells, and none has been re-measured.** They were taken on a 9.77 km mesh at Earth radius, where the calibrated coupled `K` was 3.7e-6 and peaks ran 9.1 km. The shipped world is `K = 1.2e-6` coupled against ~2.5e-6 uncoupled, with a **measured 2,428 m peak** at n=785; `stage2.LemParams` carries the current calibration and is the authority on it. What survives here is the *ratios*, which is what this section is about: which normalisation inflates the world rather than redistributing erosion within it, and how the discharge floor trades peak height against wet–dry contrast. Read the metres as relative.
+**Every absolute elevation below predates the rescale to 100 m cells, and none has been re-measured.** They were taken on a 9.77 km mesh at Earth radius, where the calibrated coupled `K` was 3.7e-6 and peaks ran 9.1 km. The shipped world is `K = 1.7e-6` coupled (it was 1.2e-6 until December 2026), with peaks of 1,850 to 3,637 m at n=785; `stage2.LemParams` carries the current calibration and is the authority on it. What survives here is the *ratios*, which is what this section is about: which normalisation inflates the world rather than redistributing erosion within it, and how the discharge floor trades peak height against wet–dry contrast. Read the metres as relative.
 
 **Couple through discharge, not through a fudged erodibility.** Stream power is properly `E = K·Q^m·S^n`; drainage area is only a stand-in for discharge under uniform rainfall. Accumulating `area × P/mean(P)` instead of area restores the real variable, keeps `Q` in area units so `K` retains its calibrated meaning, and is algebraically identical to scaling `K` by `P^m`. It also degenerates *exactly* to the uncoupled run when precipitation is uniform — bit-identical, which makes a strong regression test.
 
@@ -1245,8 +1296,8 @@ Uplift is what stage 2 consumes, so getting the shape right matters more than ge
 
 | Boundary case | Signature |
 |---|---|
-| Continental–continental convergent | Broad high orogen, uplift peaked on the boundary, decay ~200 km |
-| Oceanic–continental convergent | Trench offshore, arc uplift on the continental side offset ~150 km inland |
+| Continental–continental convergent | Broad high orogen, uplift peaked on the boundary, decay ~200 km, with a sinking foreland outboard of it |
+| Oceanic–continental convergent | Trench offshore, arc uplift on the overriding plate only, offset ~150 km inland |
 | Oceanic–oceanic convergent | Island arc on the overriding plate, offset from the trench |
 | Continental divergent | Subsiding graben flanked by uplifted rift shoulders |
 | Oceanic divergent | Mid-ocean ridge; thermal subsidence with distance from axis |

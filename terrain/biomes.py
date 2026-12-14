@@ -1,18 +1,18 @@
 """Stage 7: biome classification from temperature and precipitation.
 
-The Whittaker diagram: mean annual temperature against annual precipitation, partitioned
-into biomes. It is the simple approach -- Koppen-Geiger is the rigorous one and needs
-seasonality and a monthly cycle, neither of which this pipeline produces yet.
+Given the four solved seasons, `classify` counts the dry and the warm months and reads the
+biome off a table (`from_months`). Without them it falls back on the Whittaker diagram, mean
+annual temperature against annual precipitation. `koppen.py` holds Koppen-Geiger, which names
+the climate rather than what grows in it.
 
 This stage is nearly free, because Stage 3 already computed both axes. That is the whole
 reason it is worth doing before the remaining erosion stages: it turns the climate fields
 from numbers into something you can look at and immediately judge.
 
-Two things the classification needs beyond raw Whittaker:
+Two things the classification needs beyond the climate:
 
-  * Permanent ice, which the diagram has no cell for. High-altitude ice is what makes
-    mountains read as mountains, and its elevation varies enormously with latitude -- the
-    snowline sits near 4900 m at the equator and reaches sea level at the poles.
+  * Permanent ice, which the diagram has no cell for. It comes from `glacial.ice_cover`,
+    the balance of snowfall against melt that Stage 5 erodes with.
   * A guard for the fact that Whittaker's axes are not independent in practice. Very cold
     air cannot hold much moisture, so the cold-and-wet corner of the diagram is nearly
     empty in reality and any terrain that lands there is telling you the climate model has
@@ -22,6 +22,8 @@ Two things the classification needs beyond raw Whittaker:
 from __future__ import annotations
 
 import numpy as np
+
+from terrain import hydrology, koppen
 
 OCEAN = 0
 ICE = 1
@@ -46,6 +48,14 @@ COLD_DESERT = 13
 # to be told apart by anything reading the map, and elevation cannot do it: an inland basin
 # floor sits below sea level just as the abyssal plain does.
 LAKE = 14
+# Surfaces too: ground that stays wet, and the green strip along a river in dry country.
+WETLAND = 15
+RIPARIAN = 16
+# A desert basin filled with sediment, where water comes in, dries and leaves its salt:
+# `hydrology.salt_flat`.
+SALT_FLAT = 17
+RIPARIAN_WIDTH_M = 2.0   # JUDGEMENT: narrower streams water no strip of their own
+_DRY = (SUBTROPICAL_DESERT, TEMPERATE_DESERT, COLD_DESERT, SAVANNA, TEMPERATE_GRASSLAND)
 
 NAMES = {
     OCEAN: "ocean", ICE: "ice", TUNDRA: "tundra", BOREAL_FOREST: "boreal forest",
@@ -55,7 +65,8 @@ NAMES = {
     SAVANNA: "savanna", TROPICAL_SEASONAL_FOREST: "tropical seasonal forest",
     TROPICAL_RAINFOREST: "tropical rainforest",
     TEMPERATE_DESERT: "temperate desert", COLD_DESERT: "cold desert",
-    LAKE: "lake",
+    LAKE: "lake", WETLAND: "wetland", RIPARIAN: "riparian",
+    SALT_FLAT: "salt flat",
 }
 
 # Map colours, roughly the conventional ones so the render reads without a legend.
@@ -75,6 +86,8 @@ COLOURS = {
     # Deliberately lighter and cooler than OCEAN's navy: the two are adjacent on the map and
     # the whole point of the class is that you can tell them apart at a glance.
     LAKE: (0.29, 0.53, 0.75),
+    WETLAND: (0.33, 0.50, 0.47), RIPARIAN: (0.46, 0.66, 0.27),
+    SALT_FLAT: (0.93, 0.87, 0.83),
 }
 
 
@@ -108,9 +121,68 @@ def snowline_m(lat_deg, equatorial_m=4900.0, polar_m=0.0):
     return polar_m + (equatorial_m - polar_m) * c ** 1.6
 
 
+# Columns: 0-2 dry months, 3-6, 7-9, 10-12.
+_BY_MONTHS = np.array([
+    [TROPICAL_RAINFOREST, TROPICAL_SEASONAL_FOREST, SAVANNA, SUBTROPICAL_DESERT],
+    [TEMPERATE_SEASONAL_FOREST, WOODLAND_SHRUBLAND, TEMPERATE_GRASSLAND, TEMPERATE_DESERT],
+    [BOREAL_FOREST, BOREAL_FOREST, COLD_DESERT, COLD_DESERT],
+    [TUNDRA, TUNDRA, TUNDRA, COLD_DESERT],
+], dtype=np.uint8)
+
+
+def from_months(t_month, p_month, pet_mm):
+    """Biome from twelve months of temperature and rain, (12, N), and the year's PET.
+
+    What grows is set by how long the ground is dry and how long it is warm, which annual
+    means cannot say: 1,200 mm spread over a tropical year grows forest, and the same rain
+    in five months grows grass. A dry month has less rain than half of PET/12. The limits
+    are JUDGEMENT, from how the length of the dry season separates forest from savanna.
+
+    Savanna starts at 5 dry months, where the next class elsewhere starts at 7. The seasonal
+    tropics here mostly have 4 to 6, and at 7 they left savanna on 0.3% of land.
+    """
+    t_month, p_month = np.asarray(t_month), np.asarray(p_month)
+    dry = (p_month < np.asarray(pet_mm) / 24.0).sum(axis=0)
+    warm = (t_month >= 10.0).sum(axis=0)
+    mean, rain = t_month.mean(axis=0), p_month.sum(axis=0)
+    row = np.where(t_month.min(axis=0) >= 18.0, 0,
+                   np.where(warm == 0, 3, np.where((warm >= 4) & (mean >= 5.0), 1, 2)))
+    out = _BY_MONTHS[row, np.where(row == 0, np.searchsorted([2, 4, 9], dry),
+                                   np.searchsorted([2, 6, 9], dry))]
+    out[(out == TEMPERATE_SEASONAL_FOREST) & (rain >= 1800.0)] = TEMPERATE_RAINFOREST
+    out[(out == TEMPERATE_DESERT) & (mean >= 18.0)] = SUBTROPICAL_DESERT
+    return out
+
+
+def _from_seasons(temperature_season, precipitation_season):
+    t, p = np.asarray(temperature_season), np.asarray(precipitation_season)
+    out = np.empty(t.shape[1], dtype=np.uint8)
+    hp = hydrology.HydrologyParams()
+    for a in range(0, out.size, koppen.CHUNK):
+        s = slice(a, a + koppen.CHUNK)
+        out[s] = from_months(
+            koppen.monthly_from_seasons(t[:, s]), koppen.monthly_precipitation(p[:, s]),
+            hydrology.potential_evapotranspiration(t[:, s].mean(axis=0), hp))
+    return out
+
+
 def classify(temperature_c, precipitation_mm, land_mask, elevation_m=None, lat_deg=None,
-             lake_mask=None):
-    """Whittaker classification, plus permanent ice above the snowline and open water."""
+             lake_mask=None, ice_mask=None, temperature_season=None,
+             precipitation_season=None, wetland=None, river_width_m=None,
+             neighbours=None, salt_flat=None):
+    """Whittaker classification, plus permanent ice and open water.
+
+    With the (4, N) seasons the climate class comes from `from_months`; without them, from
+    the annual means.
+
+    Surfaces then cover it, highest first: ocean, lake, ice, `wetland`, `salt_flat`,
+    riparian. Riparian is a river at least `RIPARIAN_WIDTH_M` wide, and the cells beside it,
+    in dry country.
+
+    `ice_mask` is `glacial.ice_cover`, and where it is given it is the only ice there is.
+    Without it, ice is anywhere below -12 C or above the local snowline -- a stand-in for
+    callers with no seasonal climate, which knows nothing about snowfall.
+    """
     t = np.asarray(temperature_c, dtype=np.float64)
     p = np.asarray(precipitation_mm, dtype=np.float64)
     out = np.full(t.shape, OCEAN, dtype=np.uint8)
@@ -144,10 +216,27 @@ def classify(temperature_c, precipitation_mm, land_mask, elevation_m=None, lat_d
 
     out[frigid] = TUNDRA
 
-    # Permanent ice: hard temperature floor, or anything above the local snowline.
-    ice = t < -12.0
-    if elevation_m is not None and lat_deg is not None:
-        ice |= np.asarray(elevation_m) > snowline_m(np.asarray(lat_deg))
+    if temperature_season is not None and precipitation_season is not None:
+        out = _from_seasons(temperature_season, precipitation_season)
+
+    if river_width_m is not None:
+        river = np.asarray(river_width_m) >= RIPARIAN_WIDTH_M
+        bank = river
+        if neighbours is not None:
+            nbr = np.asarray(neighbours)
+            bank = river | (river[nbr] & (nbr >= 0)).any(axis=1)
+        out[bank & np.isin(out, _DRY)] = RIPARIAN
+    if salt_flat is not None:
+        out[np.asarray(salt_flat, dtype=bool)] = SALT_FLAT
+    if wetland is not None:
+        out[np.asarray(wetland, dtype=bool)] = WETLAND
+
+    if ice_mask is not None:
+        ice = np.asarray(ice_mask, dtype=bool)
+    else:
+        ice = t < -12.0
+        if elevation_m is not None and lat_deg is not None:
+            ice |= np.asarray(elevation_m) > snowline_m(np.asarray(lat_deg))
     out[ice] = ICE
 
     out[~np.asarray(land_mask)] = OCEAN
