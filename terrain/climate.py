@@ -197,7 +197,11 @@ class ClimateParams:
     # this value is what the per-step form worked out to at n=785 and is kept so the change
     # of units alters nothing at production resolution. Worth revisiting on its merits.
     current_scale_km: float = 10.0
-    current_iterations: int = 400
+    # The sea-surface and maritime anomalies are iterated until they are within this many
+    # degrees of their fixed point. They used to take 400 and 300 sweeps whatever the grid,
+    # and each sweep removes `per_step_relax` of the remaining error, so how converged they
+    # were depended on n: exactly at n=96, about 2% short at n=785.
+    anomaly_tol_c: float = 1e-3
     # Gain on the sea surface anomaly where it comes ashore. 0.0 disables ocean heat
     # transport entirely and is the regression switch -- see `sst_anomaly` for why zeroing
     # the current speed instead does NOT give a null result.
@@ -206,7 +210,6 @@ class ClimateParams:
     # 5 km here is 491 km on Earth, which is the right order for how far Atlantic air
     # reaches into Europe.
     maritime_scale_km: float = 5.0
-    maritime_iterations: int = 300
     # Keep only the departure from the zonal mean; see `sst_anomaly` for why the mean has
     # to go. Off is available for diagnosing the transport itself, not for production.
     strip_zonal_mean: bool = True
@@ -943,7 +946,10 @@ def _advect_relax(field, nbr, rev, out_w, target, relax, pinned, new):
     construction, so temperature needs no cap and nothing to tune -- and it is the right
     physics anyway, since mixing two bodies of water averages their heat rather than
     accumulating it.
+
+    Returns the largest change any cell made.
     """
+    worst = 0.0
     n = field.shape[0]
     k = nbr.shape[1]
     for i in prange(n):
@@ -964,7 +970,25 @@ def _advect_relax(field, nbr, rev, out_w, target, relax, pinned, new):
             total += w
         upstream = acc / total if total > 0.0 else target[i]
         new[i] = (1.0 - relax) * upstream + relax * target[i]
-    return new
+        worst = max(worst, abs(new[i] - field[i]))
+    return worst
+
+
+def _relax_to_target(field, nbr, rev, out_w, target, relax, pinned, tol):
+    """Sweep `_advect_relax` until no cell is further than `tol` from the fixed point.
+
+    Every sweep contracts the error by at least (1 - relax), so a sweep that moved nothing
+    by more than `change` leaves at most change*(1 - relax)/relax still to go. That bound is
+    the stopping test; the change alone would stop a long-reach field far too early.
+    """
+    new = np.empty_like(field)
+    cap = int(np.ceil(20.0 / relax))
+    for _ in range(cap):
+        change = _advect_relax(field, nbr, rev, out_w, target, relax, pinned, new)
+        field, new = new, field
+        if change * (1.0 - relax) <= tol * relax:
+            return field
+    raise RuntimeError(f"anomaly not within {tol} C after {cap} sweeps; last moved {change:.2g}")
 
 
 def sst_anomaly(grid, land_mask, equilibrium_c, p: ClimateParams, spacing_km=None,
@@ -992,13 +1016,9 @@ def sst_anomaly(grid, land_mask, equilibrium_c, p: ClimateParams, spacing_km=Non
         rev = _reverse_slots(nbr, np.empty(nbr.shape, dtype=np.int32))
 
     eq = np.ascontiguousarray(equilibrium_c, dtype=np.float64)
-    sst = eq.copy()
-    new = np.empty_like(sst)
     pinned = np.ascontiguousarray(~is_ocean)
     relax = per_step_relax(grid, p.current_scale_km, spacing_km)
-    for _ in range(p.current_iterations):
-        _advect_relax(sst, nbr, rev, out_w, eq, relax, pinned, new)
-        sst, new = new, sst
+    sst = _relax_to_target(eq.copy(), nbr, rev, out_w, eq, relax, pinned, p.anomaly_tol_c)
     anom = np.where(is_ocean, sst - eq, 0.0)
 
     # Strip the zonal mean, and not as a cosmetic step. What is left after advection is a
@@ -1051,12 +1071,9 @@ def maritime_anomaly(grid, land_mask, sst_anom, wind, p: ClimateParams, spacing_
     # Ocean cells hold the sea surface anomaly; land relaxes toward zero.
     is_ocean = np.ascontiguousarray(~np.asarray(land_mask))
     target = np.ascontiguousarray(np.where(is_ocean, anom, 0.0))
-    air = target.copy()
-    new = np.empty_like(air)
     relax = per_step_relax(grid, p.maritime_scale_km, spacing_km)
-    for _ in range(p.maritime_iterations):
-        _advect_relax(air, nbr, rev, out_w, target, relax, is_ocean, new)
-        air, new = new, air
+    air = _relax_to_target(target.copy(), nbr, rev, out_w, target, relax, is_ocean,
+                           p.anomaly_tol_c)
     return air.astype(np.float32)
 
 

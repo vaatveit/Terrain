@@ -873,3 +873,24 @@ def test_a_setup_for_another_coastline_is_refused(world):
         climate.compute_seasons(g, z, ~land, p, setup=setup)
     with pytest.raises(ValueError, match="parameters"):
         climate.compute_seasons(g, z, land, climate.ClimateParams(meander_deg=1.0), setup=setup)
+
+
+# --------------------------------------------------------------------------------------
+# Review fixes: convergence, seeding, the monsoon's temperature
+# --------------------------------------------------------------------------------------
+
+
+def test_the_anomalies_are_converged_whatever_their_reach(world):
+    """A fixed sweep count is converged only while the reach is short against it. At n=785
+    the sea-surface anomaly stopped about 2% short; these lengths put this small world in
+    the same place (an e-folding of over 100 cells)."""
+    g, z, land, _ = world
+
+    def anomalies(tol):
+        p = climate.ClimateParams(current_scale_km=100.0, maritime_scale_km=80.0,
+                                  anomaly_tol_c=tol)
+        return climate.ClimateSetup(g, land, p).anomalies(0.0)
+
+    for got, exact in zip(anomalies(1e-3), anomalies(1e-7)):
+        assert np.abs(exact).max() > 0.5
+        assert np.abs(got - exact).max() < 2e-3

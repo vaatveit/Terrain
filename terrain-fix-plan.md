@@ -260,8 +260,8 @@ Outputs change from here on. Each task ends by running `world_stats.py` on a fre
 
 Replace `current_iterations` and `maritime_iterations` with `anomaly_tol_c: float = 1e-3`. `_advect_relax` returns the largest change. Stop when `change / relax <= anomaly_tol_c`, which bounds the remaining error because the sweep contracts by `1 - relax`. Cap at `ceil(20 / relax)` and raise if the cap is reached.
 
-- [ ] **Step 1: Failing test** `test_the_sea_surface_anomaly_is_converged`: run once at `1e-3` and once at `1e-6`; assert `np.abs(a - b).max() < 2e-3`. With the fixed 400 sweeps on the module's fixture first confirm the old residual is larger than that, by monkeypatching the tolerance loop to 400; if it is not, use a grid with `current_scale_km` doubled.
-- [ ] **Step 2:** Implement, run `tests/test_climate.py`, commit. Expected effect: anomalies about 2% stronger.
+- [x] **Step 1: Failing test** `test_the_sea_surface_anomaly_is_converged`: run once at `1e-3` and once at `1e-6`; assert `np.abs(a - b).max() < 2e-3`. With the fixed 400 sweeps on the module's fixture first confirm the old residual is larger than that, by monkeypatching the tolerance loop to 400; if it is not, use a grid with `current_scale_km` doubled.
+- [x] **Step 2:** Implement, run `tests/test_climate.py`, commit. Expected effect: anomalies about 2% stronger.
 
 ### Task 8: Seed the wind meander (error 7)
 
