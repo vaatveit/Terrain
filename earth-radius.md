@@ -1,0 +1,416 @@
+# Earth radius: what happens if the sphere is full size
+
+**Status: an experiment, not a change.** No generator code or parameter was altered. Four
+n=785 worlds were run on 2026-12-13 from the code at commit `b443bb6`, all with seed 42.
+
+**Question:** the world fixes its cell size at 100 m, which gives a radius of 64.9 km at
+n=785. What if the radius is Earth's instead? What has to be retuned, and what happens to
+relief and rivers?
+
+**Short answer:**
+
+- Cells become **9.81 km** apart, and about 20 parameters need new values.
+- Retuned, the world has **more** relief, not less: peaks near 10 km against 2.3 km. It is
+  also much flatter to stand on, because that height is spread over cells 98 times wider.
+- Rivers break without retuning and recover with it, but none is wider than a single cell.
+- What lies **inside** a 10 km cell (valley floor, slope, high ground, climate zones) is best
+  found by simulating the land again at 1 km. A pilot on one landmass worked, but its lowlands
+  are nearly featureless. See [Inside a 10 km cell](#inside-a-10-km-cell).
+- **Recommendation: don't move the main world to Earth radius at n=785.** It suits a
+  whole-planet map of climate zones, continents and major basins, and would be better as a
+  separate preset. See [Recommendation](#recommendation).
+
+[terrain-algorithms.md](terrain-algorithms.md) ("Cell size: why the sphere shrank to 64.9 km")
+records why the repo left Earth radius in commit `b51bf30`. This document measures the way
+back with today's code, and the result supports that decision.
+
+---
+
+## Cell size
+
+Mean neighbour spacing is `radius × 1.209055 / n` (`grid.MEAN_SPACING_N`).
+
+| | today | Earth radius |
+|---|---|---|
+| radius | 64.927 km | 6,371 km |
+| cells at n=785 | 6,162,252 | 6,162,252 |
+| mean spacing | 100 m | 9.81 km |
+| mean cell area | 0.0086 km² | 82.8 km² |
+
+Lengths grow by 98.125 and areas by 9,629. Real channels start at 0.01–1 km² of drainage, so
+at 82.8 km² every cell is already past that point and no hillslope is resolved.
+
+Keeping finer cells at Earth radius means adding more of them. Run times here are estimates
+that assume cost grows in step with cell count, from about 30 minutes at n=785.
+
+| cell size | n | cells | against n=785 | estimated run |
+|---|---|---|---|---|
+| 9.81 km | 785 | 6.16 million | 1× | 30 minutes |
+| 1 km | ~7,700 | ~593 million | 96× | ~2 days, and far more memory |
+| 100 m | ~77,000 | ~59 billion | 9,600× | not practical |
+
+The message of commit `b51bf30` gives the last row as ~5.9e13 cells, which is 1,000 times too
+high: 510.1×10⁶ km² ÷ 0.0086 km² is 5.9×10¹⁰. `terrain-algorithms.md` repeated that figure
+until it was corrected alongside this document.
+
+## Parameters that need retuning
+
+World-scale parameters (`orogen_decay_km`, `arc_*`, `rift_shoulder_km`,
+`continentality_scale_km` and the rest) already follow the radius and need nothing. These
+twenty do not. Unless marked, the Earth value is the one the repo used before `b51bf30`.
+
+| parameter | file | today | Earth radius |
+|---|---|---|---|
+| `t_continental_km` | stage1 | 12 | 35 |
+| `t_oceanic_km` | stage1 | 2.4 | 7 |
+| `relief_km` | stage1 | 1 | 3 |
+| `min_island_area_km2` | stage1 | 0.104 | 1,000 |
+| `convergent_thickening_km` | plates | 5 | 15 |
+| `divergent_thinning_km` | plates | 2.7 | 8 |
+| `u_max_m_per_myr` | plates | 100 | 1,200 |
+| `craton_floor_m_per_myr` | plates | 2 | 20 |
+| `K` (stream power) | stage2 | 1.2e-6 | 3.7e-6 |
+| `D` | stage2 | 0.02 | 0.05 |
+| `max_subsidence_m` | stage2 | 500 | 1,500 (a) |
+| `river_full_area_km2` | climate | 40,000 | 3.85e8 (b) |
+| `K` (abrasion) | glacial | 3e-3 | 2e-2 |
+| `min_flux_km3_per_yr` | glacial | 1.04e-6 | 1e-2 |
+| `slope_baseline_km` | glacial | 1.22 | 120 |
+| `max_incision_per_step_m` | glacial | 8 | 25 |
+| `endorheic_margin_m` | hydrology | 2 | 5 |
+| `channel_threshold_km3_per_yr` | hydrology | 5.2e-5 | 0.5 |
+| `min_lake_area_km2` | hydrology | 0.0415 | 400 |
+| `max_amplitude_m` | amplify | 3 | 260 (c) |
+
+- (a) A guess. The parameter did not exist before `b51bf30`.
+- (b) Derived here as 40,000 × 98.125², to keep it the same share of the sphere.
+- (c) Not tested. The experiment did not run amplification.
+
+These were tested together, not one at a time, so the table says the set works, not that
+each value is right.
+
+Two traps:
+
+- **Set the radius, not the cell size.** Use `build_goldberg(radius_km=R_EARTH_KM)`. Raising
+  `TARGET_CELL_KM` also grows `R_WORLD_KM`, the reference that world-scale parameters are
+  scaled against, so their rescaling cancels out.
+- **`K` depends on `n` again.** With the radius fixed, a higher `n` means finer cells. The
+  old notes in `stage2.py` record 5.8 km peaks at n=128 and 17.6 km at n=785 for the same `K`.
+
+## The experiment
+
+Four worlds, all n=785, seed 42, three climate–erosion passes of 200 steps, then glaciation,
+reflood, a final climate solve and hydrology:
+
+| world | radius | parameters |
+|---|---|---|
+| **Today** | 64.9 km | shipped defaults |
+| **Untouched** | 6,371 km | shipped defaults |
+| **Today's crust** | 6,371 km | retuned, except the five crust values |
+| **Fully retuned** | 6,371 km | all retuned, with the rainfall check waived for one pass |
+
+The five crust values are `t_continental_km`, `t_oceanic_km`, `relief_km`,
+`convergent_thickening_km` and `divergent_thinning_km`.
+
+**The rainfall check.** The first fully retuned run failed. `climate.MIN_ANCHOR_RATIO` needs
+the median land cell to get at least 3% of mean land rainfall, and the first climate solve
+gave 1.5%. The cause is the thicker crust, not the river setting:
+
+| stage, at Earth radius | today's crust | retuned crust |
+|---|---|---|
+| first climate solve, before erosion | 13% | **1.5%, fails** |
+| after 60 erosion steps, `river_full_area_km2` = 40,000 | 49% | 43% |
+| after 60 erosion steps, `river_full_area_km2` = 3.85e8 | 30% | 25% |
+
+Retuned crust starts with land averaging 572 m instead of 195 m. The likely reason is that
+this high start wrings the rain out near the coasts until erosion lowers it; that was not
+tested separately. The run reported here waived the check for the first solve only, and every
+later solve passed it. A real switch would need a proper fix.
+
+## Relief
+
+| | Today | Untouched | Today's crust | Fully retuned |
+|---|---|---|---|---|
+| highest peak | 2,264 m | 2,183 m | 9,926 m | 10,306 m |
+| mean land height | 37 m | 30 m | 191 m | 198 m |
+| median land height | 19 m | 17 m | 48 m | 48 m |
+| land height, standard deviation | 144 m | 128 m | 652 m | 671 m |
+| land below 100 m | 93% | 94% | 77% | 77% |
+| median slope | 0.73° | 0.02° | 0.06° | 0.06° |
+| peak ÷ radius | 3.5% | 0.034% | 0.16% | 0.16% |
+| mean ocean depth | 1,068 m | 1,076 m | 1,077 m | 3,123 m |
+
+- **Changing only the radius barely changes heights.** It spreads the same relief over a
+  sphere 98 times wider, so slopes nearly vanish.
+- **Retuned mountains are somewhat too tall**, against 8.8 km for Everest.
+- **Retuned lowlands are far too low.** Mean land height is 198 m against roughly 800 m on
+  Earth. Raising `K` would probably lower peaks and lowlands together, so `K` alone cannot
+  fix both; `K` and `u_max_m_per_myr` need fresh tuning.
+- **The spread of land heights gets close to Earth's**, 671 m against about 800 m. This is
+  the best argument for a full-size sphere: the README blames the small world's lack of
+  vertical range for its weak temperature variation. Whether climate actually improves was
+  not measured.
+- **The five crust values mostly set ocean depth.** They hardly move the land, but oceans
+  stay near 1 km deep without them.
+
+## Rivers and lakes
+
+| | Today | Untouched | Today's crust | Fully retuned |
+|---|---|---|---|---|
+| land cells with a river | 17% | **97%** | 18% | 17% |
+| median river width | 1.0 m | 14 m | 123 m | 123 m |
+| widest river | 128 m | 9.4 km | 8.0 km | 8.0 km |
+| widest river, in cells | 1.28 | 0.96 | 0.82 | 0.81 |
+| largest discharge, km³/yr | 2.0 | 10,924 | 7,938 | 7,844 |
+| largest basin | 887 km² | 14.4M km² | 8.2M km² | 8.2M km² |
+| lakes | 56 | 41 | 20 | 19 |
+| lake share of land | 2.2% | 2.2% | 0.4% | 0.4% |
+
+- **Untouched, the river map is useless.** The channel threshold is so low for 82.8 km² cells
+  that nearly every land cell counts as a river.
+- **Retuned, the share returns to normal.** The largest river carries about 7,800 km³ a year,
+  somewhat more than the Amazon's roughly 6,600.
+- **No river fills a cell.** Rivers would be lines on a map, not areas of water.
+
+## Detail lost
+
+Real terrain is the nine-tile SRTM sample in the README.
+
+| | Today | Untouched | Today's crust | Fully retuned | real terrain |
+|---|---|---|---|---|---|
+| land cells that are local maxima | 0.18% | 3.69% | 4.04% | 4.04% | 0.287% |
+| median drainage area, cells | 6 | 1 | 1 | 1 | 3 |
+| θ per basin | 0.291 | 0.486 | 0.491 | 0.470 | 0.290 |
+
+Retuning fixes none of these, because the cause is the cell size. They match what the repo
+recorded at 9.77 km cells before `b51bf30` (4.40% local maxima, median drainage 1.0 cells).
+
+## Inside a 10 km cell
+
+**Question:** can each cell carry shares instead of one value, such as 40% valley floor, 35%
+sloped, 25% high ground, or 70% savanna and 30% steppe?
+
+**Answer:** yes, in two ways. The simulation never makes the valleys inside an 82.8 km² cell,
+so the shares have to come from somewhere else:
+
+- **Estimate them** from what the cell and its neighbours know. The climate method works in
+  testing. The landform method works only at the cell size it was fitted for, so 10 km cells
+  need a fit to real elevation data.
+- **Simulate the land again at 1 km** and count. This is the better route, and
+  [a pilot](#a-pilot-at-1-km) shows it is practical.
+
+Nothing here is built into the generator. The next four sections are about estimating.
+
+### How it was tested
+
+Today's world has 100 m cells. Grouping them into blocks gives blocks whose true contents are
+known. Each method saw only block averages and the six neighbouring blocks, and was scored on
+how much of the block's area it put in the right class. Except in the table that applies one block
+size to another, anything fitted was fitted on one half of the world and scored on the other.
+
+The cutoffs were picked for this trial and are easy to change:
+
+- **Sloped:** 2° or steeper.
+- **Valley floor:** under 2°, and less than 5 m above the channel it drains to. This also
+  counts flat coastal plain.
+- **High ground:** everything else.
+
+### Landforms
+
+The method measures how much average height varies between a cell and its neighbours, then
+looks up typical shares for that much variation. Lower is better:
+
+| area put in the wrong landform | 1 km blocks | 3 km blocks |
+|---|---|---|
+| guess the world average everywhere | 50% | 43% |
+| look up from neighbours' heights | 26% | 32% |
+| look up from the true height spread inside | 23% | 21% |
+
+**The table does not carry over to another cell size.** Area put in the wrong
+landform when a table fitted on all the 1 km blocks is applied to larger ones:
+
+| block size | 1 km table | guess the average |
+|---|---|---|
+| 2 km | 30% | 45% |
+| 3 km | 38% | 42% |
+| 4.9 km | **45%** | 39% |
+
+By 4.9 km it is worse than guessing, so it cannot be stretched to 10 km. Nor can a 10 km table
+be fitted on today's world, which has only about 170 blocks of that size that are mostly land,
+on a sphere with far less relief.
+
+A 10 km table should come from real elevation data. The nine SRTM tiles in the README would be
+a start: each 63 km window holds about 48 cells. They were chosen as rough ground, so flatter
+tiles are needed too. The cutoffs need setting again at the same time.
+
+### Climate zones
+
+The method takes the cell's average climate, spreads height and rainfall around it, and runs
+the existing Köppen rules on each combination. Temperature falls 6.5 °C per km of height, as in
+`climate.py`. Both spreads come from the neighbours: inside a block, height varied about 0.59
+times as much as between neighbours at 1 km (0.76 at 3 km), and the logarithm of rainfall 0.68
+times as much (0.90 at 3 km).
+
+Scored on blocks that really hold two or more zones of at least 5% each:
+
+| area put in the right zone | 1 km blocks | 3 km blocks |
+|---|---|---|
+| one zone per cell, as now | 65% | 59% |
+| spread height only | 66% | 61% |
+| spread rainfall only | 79% | 76% |
+| **spread both** | **80%** | **78%** |
+
+- **Rainfall matters far more than height on today's world.** The obvious method, height
+  bands with a temperature correction, gains almost nothing alone.
+- **It rarely invents a mix.** It reported one in 7% of the 1 km blocks that have none, and
+  10% at 3 km.
+- **Height does not predict rainfall inside a block** (correlation −0.04 at 1 km and 0.06
+  at 3 km, over blocks with at least 20 m of height spread), so the two are spread independently.
+
+### On the Earth-size world
+
+Running the climate method on the fully retuned world gives a plausible-looking answer that
+should not be trusted yet:
+
+| land cells with two or more zones | 1 km factors | 3 km factors |
+|---|---|---|
+| spread height only | 2.5% | not run |
+| spread both | 28% | 34% |
+
+- **Rainfall is too rough from cell to cell.** Its typical spread between neighbours is 0.63
+  in log units, or nearly a factor of two, against 0.04 on today's world. Even with one zone per
+  cell, 38% of land cells touch a different zone, against 13% today. The likely cause is that
+  each cell's height steps are much larger, so rain reacts to every one; that was not tested.
+  The method copies this roughness into the cell, so 28–34% is probably too high.
+- **Height is probably too smooth.** Only 4–5% of land has an estimated height spread of 200 m
+  or more inside a cell. Lowlands are too low here and valleys are missing, so the true effect of
+  height should be larger. Setting the spread inside a cell to three times the spread between
+  neighbours, instead of 0.76 times, raises the mixed share from 34% to 39%.
+
+### A pilot at 1 km
+
+[spikes/region_1km.py](spikes/region_1km.py) cuts one landmass out of the fully retuned world,
+erodes it again on 1 km hexagons, and counts what falls in each 10 km cell. A whole landmass,
+so the sea is the only edge and no river is cut. Uplift, starting crust and climate are
+interpolated from the 10 km world, with temperature moved to each small cell's own height.
+
+The pilot used landmass 76: 180,000 km², tropical, 75% of it below 100 m, with one range above
+4 km.
+
+**The method holds up.** Run at 10 km cells, the cut-out region matches the saved world's
+heights with a correlation of 0.97.
+
+**Erosion strength needs retuning for the cell size.** Mean land height, against 366 m in the
+10 km world:
+
+| `K` | 4 km cells | 2 km cells | 1 km cells |
+|---|---|---|---|
+| 3.7e-6 (the 10 km value) | 389 m | 454 m | 560 m |
+| 5.5e-6 | 261 m | 306 m | **369 m** |
+| 7e-6 | not run | 240 m | 291 m |
+
+5.5e-6 is not a final value. On a second landmass, number 6, it gave 72 m against 56 m.
+
+**It is fast enough.** Landmass 76 has 207,000 cells at 1 km and eroded in under a minute.
+Landmass 6, with 692,000, took under three. At that rate all of Earth's land, about 178 million
+cells, is about 12 hours of erosion, plus climate. The largest landmass is 76 million km², and
+whether it fits in memory was not tried.
+
+What the 10 km cells hold:
+
+| | valley floor | sloped | high ground |
+|---|---|---|---|
+| all land, by slope | 74% | 20% | 6% |
+| all land, by position | 78% | 11% | 11% |
+| cells above 1,000 m, by slope | 1% | 99% | 0% |
+| cells above 1,000 m, by position | 12% | 60% | 28% |
+
+- **By slope** uses the 2° cutoff above, with valley floor reaching 30 m above the channel
+  instead of 5 m. It calls nearly all mountain land sloped, which says little.
+- **By position** counts the lowest 15% of a cell's local relief as valley floor unless it is
+  steeper than 10°, and the top 40% as high ground. The mix in mountains is more useful, but
+  partly follows from those two numbers.
+- **Climate:** 18% of cells hold two or more zones, rising to 50% where height inside the cell
+  spreads by 200 m or more.
+
+What is not good enough yet:
+
+- **Lowlands are nearly featureless.** By position, 64% of cells are at least 95% one landform,
+  nearly all "valley floor", which here means flat plain.
+- **Some shapes look artificial.** The range ends at a straight edge because uplift does, and
+  one side is a comb of parallel valleys.
+- **Rivers build no flat valley floors.** Sediment deposition is off (`G = 0`). Setting
+  `G` to 0.2 or 1.0 made heights overflow.
+- **Rain still comes from 10 km cells,** so some of the climate mixing follows their jumps.
+- **Whether 1 km is fine enough is open.** Grouping today's 100 m world to 1 km averages first
+  kept about 85% of landform area and 94% of climate area right per 10 km cell, but missed a
+  third of the land over 2°. A 500 m run of landmass 76 differed from the 1 km run by about
+  10% in both, but it had not settled (66 m/Myr) and stood too high (571 m), so that is not a
+  clean comparison.
+
+### What building it would take
+
+By simulating at 1 km:
+
+1. Get deposition working, soften the uplift edges, and give lowlands some relief. Without
+   that, a full run would mostly produce cells that are 100% valley floor.
+2. Tune `K` at 1 km on several landmasses.
+3. Fix the 10 km world's rainfall roughness, described above.
+4. Run every landmass, and check that the largest fits in memory.
+
+By estimating:
+
+1. Smooth or fix rainfall at Earth radius, so neighbouring cells differ believably.
+2. Fit the landform table, and the height spread, on real elevation data cut into 10 km cells.
+
+Either way, compute the shares after the final climate solve, as a step that changes nothing
+else, and export one array per class. Leave them out of erosion, rivers and glaciers at first.
+Feeding them back, such as ice only on a cell's high ground, would change the worlds and is
+separate work.
+
+The shares say how much of a cell is valley floor, not where it is. Rain shadows, and sunny
+against shaded slopes, are not modelled either.
+
+## Recommendation
+
+**Stay at 100 m cells for any world meant to be explored up close.** Earth radius at n=785
+gives up valleys, hillsides and rivers as places, needs about 20 parameters retuned and a fix
+to the rainfall check, and still has lowlands far below Earth's.
+
+**Use Earth radius only for whole-planet maps**, where 10 km cells are enough. Make it a
+separate preset so the current world is untouched. Before relying on it:
+
+1. Fix the first-pass rainfall check, rather than waiving it.
+2. Retune `K` and `u_max_m_per_myr` for lower peaks and higher lowlands.
+3. Check `max_subsidence_m` and `max_amplitude_m`, which are a guess and untested.
+4. Run more seeds.
+5. Fix cell-to-cell rainfall and the featureless lowlands before using within-cell shares. See
+   [What building it would take](#what-building-it-would-take).
+
+**If the world only feels too small, try a middle size.** At n=785, 1 km cells give a radius
+of about 650 km, ten times today's. A cell would be 0.86 km², near the top of the 0.01–1 km²
+channel-head range, so expect most hillslope detail to go there too. This is untested.
+
+## Limits of this evidence
+
+- **One seed**, with the default `earth` preset. How much these numbers vary between seeds at
+  Earth radius is unknown.
+- **Not fully settled.** The retuned worlds still moved by about 32 m on average in the last
+  pass, so heights are approximate.
+- **Small grids mislead here.** At n=96, changing only the radius appeared to raise peaks from
+  354 m to 1,196 m. At n=785 they fell slightly. Judge at n=785.
+- **The within-cell estimates were tested on one small world.** They show the methods can
+  recover shares the generator itself produced, not that the shares match real land. The trial
+  scripts are not in the repo.
+- **The 1 km pilot is two landmasses from one world,** with the percentages above from one of
+  them. Climate was fixed rather than updated as the land eroded, and ice was not run.
+- **No real elevation data was used** for either, and both used the same generator code as the
+  four worlds. That predates `7a02fb0`, which changed how lakes erode and the Köppen
+  dry-summer test.
+- **Earth and Amazon figures** are round reference values, not measured for this document.
+- **To repeat it,** run [spikes/earth_radius.py](spikes/earth_radius.py): about half an hour per
+  world, or `--rain-check` for the rainfall table. It is a tidied copy of the script that made
+  these numbers, and gives identical results to the original at n=96.
+  [spikes/region_1km.py](spikes/region_1km.py) repeats the pilot. Its first run also takes half
+  an hour, to generate the 10 km world. Code after `7a02fb0` will give slightly different
+  numbers.
