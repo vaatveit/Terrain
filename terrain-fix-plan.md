@@ -131,7 +131,7 @@ class ClimateSetup:
 ```
 `compute_climate(..., setup=None)` and `compute_seasons(..., setup=None)` build one when not given, and raise `ValueError` if `setup` was built for another land mask or other params. `coupled.run` builds one before its loop and passes it to every solve.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 def test_a_shared_setup_gives_the_same_climate(world):
@@ -157,10 +157,10 @@ def test_a_setup_for_another_coastline_is_refused(world):
         climate.compute_seasons(g, z, ~land, setup=climate.ClimateSetup(g, land, climate.ClimateParams()))
 ```
 
-- [ ] **Step 2:** Run them; expect `AttributeError: ClimateSetup`.
-- [ ] **Step 3:** Implement. Keep only per-season arrays of shape (N,) in the memo, plus `wind` as float64 (N, 3); do not cache `out_w`, which is 296 MB a season at n=785.
-- [ ] **Step 4:** Run `tests/test_climate.py tests/test_coupled.py`; expect all pass. Do the unchanged-output check.
-- [ ] **Step 5:** Commit.
+- [x] **Step 2:** Run them; expect `AttributeError: ClimateSetup`.
+- [x] **Step 3:** Implement. Keep only per-season arrays of shape (N,) in the memo, plus `wind` as float64 (N, 3); do not cache `out_w`, which is 296 MB a season at n=785.
+- [x] **Step 4:** Run `tests/test_climate.py tests/test_coupled.py`; expect all pass. Do the unchanged-output check.
+- [x] **Step 5:** Commit.
 
 ### Task 3: Reuse routing buffers (P3)
 

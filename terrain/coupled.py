@@ -189,6 +189,8 @@ def run(grid, z0, uplift_m_per_myr, is_ocean, lem: stage2.LemParams = None,
     solve = (climate_mod.compute_seasons if seasonal else climate_mod.compute_climate)
 
     t0 = time.perf_counter()
+    # The coastline is fixed for the whole loop, so what rests on it is computed once.
+    setup = climate_mod.ClimateSetup(grid, land_mask, clim)
     convergence = []
     cl = None
     weight = None
@@ -202,7 +204,7 @@ def run(grid, z0, uplift_m_per_myr, is_ocean, lem: stage2.LemParams = None,
     for p_i in range(passes):
         # Climate on the CURRENT topography -- this is the half of the loop that makes it
         # a loop rather than a one-off post-process.
-        cl = solve(grid, z, land_mask, clim, discharge=discharge)
+        cl = solve(grid, z, land_mask, clim, discharge=discharge, setup=setup)
         weight = discharge_weight(grid.area, cl.precipitation_mm, land_mask,
                                   floor=discharge_floor, exponent=lem.m / lem.n)
 
@@ -223,7 +225,7 @@ def run(grid, z0, uplift_m_per_myr, is_ocean, lem: stage2.LemParams = None,
     # `solve`, not `compute_climate` -- calling the plain one here left the loop eroding on
     # a seasonal year while the world was exported carrying an equinox one, and the two
     # differ by 22% at the median cell.
-    cl = solve(grid, z, land_mask, clim, discharge=discharge)
+    cl = solve(grid, z, land_mask, clim, discharge=discharge, setup=setup)
     return CoupledResult(elevation=z, climate=cl, discharge_weight=weight,
                          discharge=discharge, passes=passes,
                          seconds=time.perf_counter() - t0, convergence=convergence)

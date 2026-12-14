@@ -823,3 +823,53 @@ def test_moisture_tiles_never_touch_their_own_colour(n):
     assert bptr[-1] == g.cell_count
     assert np.array_equal(np.sort(by_colour), np.arange(bptr.shape[0] - 1))
     assert cptr[-1] == bptr.shape[0] - 1
+
+
+# --------------------------------------------------------------------------------------
+# Work that depends only on the coastline
+# --------------------------------------------------------------------------------------
+
+
+def test_a_shared_setup_gives_the_same_climate(world):
+    g, z, land, _ = world
+    p = climate.ClimateParams()
+    setup = climate.ClimateSetup(g, land, p)
+    a = climate.compute_seasons(g, z, land, p)
+    b = climate.compute_seasons(g, z, land, p, setup=setup)
+    again = climate.compute_seasons(g, z, land, p, setup=setup)
+    for f in ("temperature_c", "precipitation_mm", "wind", "sst_anomaly_c",
+              "coast_distance_km", "temperature_season", "precipitation_season"):
+        assert np.array_equal(getattr(a, f), getattr(b, f)), f
+        assert np.array_equal(getattr(a, f), getattr(again, f)), f
+
+
+def test_the_coastline_work_runs_once_per_setup(world, monkeypatch):
+    """Topography changes every coupling pass and the coastline does not."""
+    g, z, land, _ = world
+    calls = {"_reverse_slots": 0, "sst_anomaly": 0, "maritime_anomaly": 0}
+
+    def counted(name):
+        real = getattr(climate, name)
+
+        def wrapper(*a, **k):
+            calls[name] += 1
+            return real(*a, **k)
+        return wrapper
+
+    for name in calls:
+        monkeypatch.setattr(climate, name, counted(name))
+    p = climate.ClimateParams()
+    setup = climate.ClimateSetup(g, land, p)
+    climate.compute_seasons(g, z, land, p, setup=setup)
+    climate.compute_seasons(g, z * 0.5, land, p, setup=setup)
+    assert calls == {"_reverse_slots": 1, "sst_anomaly": 4, "maritime_anomaly": 4}
+
+
+def test_a_setup_for_another_coastline_is_refused(world):
+    g, z, land, _ = world
+    p = climate.ClimateParams()
+    setup = climate.ClimateSetup(g, land, p)
+    with pytest.raises(ValueError, match="coastline"):
+        climate.compute_seasons(g, z, ~land, p, setup=setup)
+    with pytest.raises(ValueError, match="parameters"):
+        climate.compute_seasons(g, z, land, climate.ClimateParams(meander_deg=1.0), setup=setup)
