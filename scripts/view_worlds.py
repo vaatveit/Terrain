@@ -164,7 +164,7 @@ def export_geometry(grid, path):
 # World export
 # --------------------------------------------------------------------------------------
 
-# Only the fields drawn here: an n=785 world.npz also carries ~0.6 GB of monthly climate.
+# Only the fields drawn here: an n=785 world.npz also carries the seasonal climate.
 FIELDS = ("_n", "_radius_km", "_seed", "field_elevation", "field_land_mask",
           "field_lake_mask", "field_river_width_m", "field_temperature_c",
           "field_precipitation_mm", "field_discharge_km3_per_yr", "field_uplift",

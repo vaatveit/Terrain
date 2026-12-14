@@ -230,7 +230,7 @@ def test_the_diffusion_kernel_matches_the_python_loop(n_sub):
 
 **Interfaces — Produces:** fields `temperature_season_c` and `precipitation_season_mm`, (4, N) f32; `_format = 2` in the archive. `export_world(..., temperature_season_c=None, precipitation_season_mm=None, export_monthly=False)`. `load_native(path, grid=None, monthly=True)` rebuilds `temperature_monthly_c` and `precipitation_monthly_mm` with `koppen.monthly_from_seasons` and `koppen.monthly_precipitation` when they are absent.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 def test_months_rebuilt_on_load_are_the_months_that_used_to_ship(world, tmp_path):
@@ -243,10 +243,10 @@ def test_a_version_1_archive_still_loads(tmp_path, grid):     # months stored, n
     assert f["temperature_monthly_c"].shape == (12, grid.cell_count) and meta["format"] == 1
 ```
 
-- [ ] **Step 2:** Run; expect failure. Implement; update the existing seasonal-cycle test to the new arguments.
-- [ ] **Step 3:** Confirm by hand on one saved world, read-only: `PY scripts/world_stats.py C:/Projects/Data/world_42_v`.
-- [ ] **Step 4:** Run `tests/test_export.py`. The `ref96` hash changes here by design: compare every field except the seasonal and monthly ones, then record the new hash: `ref96 v2 = ________`. Commit.
-- [ ] **Phase gate:** run the whole suite. Expected: all pass.
+- [x] **Step 2:** Run; expect failure. Implement; update the existing seasonal-cycle test to the new arguments.
+- [x] **Step 3:** Confirm by hand on one saved world, read-only: `PY scripts/world_stats.py C:/Projects/Data/world_42_v`.
+- [x] **Step 4:** Run `tests/test_export.py`. The `ref96` hash changes here by design: compare every field except the seasonal and monthly ones, then record the new hash: `ref96 v2 = ________`. Commit.
+- [x] **Phase gate:** run the whole suite. Expected: all pass.
 
 ---
 

@@ -108,7 +108,8 @@ def main():
                 print(field_hash({k: d[k] for k in d.files if k.startswith("field_")}), w)
                 continue
             n = int(d["_n"])
-        table[pathlib.Path(w).name] = stats(*export.load_native(path, grid=load_or_build(n)))
+        table[pathlib.Path(w).name] = stats(*export.load_native(path, grid=load_or_build(n),
+                                                                     monthly=False))
     if not table:
         return
     print(f"{'':32s}" + "".join(f"{w[:14]:>16s}" for w in table))

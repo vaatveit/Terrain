@@ -186,6 +186,10 @@ def main():
                          "eroded peaks come out higher (default 1.0)")
     ap.add_argument("--out", default=None)
     ap.add_argument("--no-glacial", action="store_true")
+    ap.add_argument("--export-monthly", action="store_true",
+                    help="also store twelve monthly rows of temperature and rainfall, which "
+                         "export.load_native otherwise rebuilds from the four seasons; for "
+                         "readers that open world.npz directly (adds ~0.6 GB at n=785)")
     args = ap.parse_args()
 
     preset = PRESETS[args.preset]
@@ -284,11 +288,8 @@ def main():
     shares = biomes.summary(biome, grid.area, land)
     print("    " + ", ".join(f"{n} {s:.0%}" for n, s in shares[:4]))
 
-    kop = t_month = p_month = months = None
+    kop = months = None
     if clim.temperature_season is not None:
-        t_month = koppen.monthly_from_seasons(clim.temperature_season)
-        p_month = koppen.monthly_precipitation(clim.precipitation_season,
-                                               clim.precipitation_mm)
         # Month k sits at k/12 of the year, on the same clock as SEASON_PHASE. The
         # declination is the lagged one the climate was solved with, so its sign is which
         # hemisphere is having summer in that row.
@@ -405,7 +406,9 @@ def main():
         lake_mask=hyd.lake_mask,
         lake_level_m=hyd.lake_level_m, lake_depth_m=hyd.lake_depth_m,
         lake_id=hyd.lake_id, endorheic=hyd.endorheic, lakes=hyd.lakes,
-        temperature_monthly_c=t_month, precipitation_monthly_mm=p_month, months=months,
+        temperature_season_c=clim.temperature_season,
+        precipitation_season_mm=clim.precipitation_season, months=months,
+        export_monthly=args.export_monthly,
         # Stage 1's plates, as generated. Unlike `margin` these are not re-derived after the
         # reflood: boundary type, motion and distance are geometry, not coastline. `uplift`
         # is the one field here that was masked by the Stage 1 coast, and it is exported as

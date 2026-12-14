@@ -185,10 +185,10 @@ value is at `PRESETS` in `scripts/generate_world.py`.
 ### `world.npz` — the native archive
 
 Field arrays over the mesh, plus the little needed to rebuild it. **The grid is not stored**
-— it regenerates from `n`, which is why the archive is 79 MB rather than 730 MB at n=785. The twelve months of
-temperature and rainfall do not share that economy: 24 float32 rows that barely compress,
-about 85% of the archive. **Measured at n=785, seed 42: 646 MB.** That figure read "near
-600 MB (estimated, not yet measured)" until a production world was run with everything in it.
+— it regenerates from `n`, which is why the archive is 79 MB rather than 730 MB at n=785. The year is
+stored as the four seasons the climate was solved for, 8 float32 rows that barely compress;
+the twelve months are rebuilt from them on load. Version 1 archives stored 24 monthly rows
+instead and measured 646 MB at n=785, seed 42. They still load.
 The ten tectonic fields are 31.0 MB of that and the three resource fields 0.37 MB.
 
 ```python
@@ -205,8 +205,10 @@ grid, fields, meta = load_native("data/world01/world.npz")
 | `field_land_mask` | uint8 | — | 1 = land, 0 = ocean. Ocean is the largest **connected** body of water, so an inland basin is land even where its floor is below sea level |
 | `field_temperature_c` | float32 | °C | mean annual surface temperature |
 | `field_precipitation_mm` | float32 | mm/yr | mean annual precipitation |
-| `field_temperature_monthly_c` | float32 | °C | **(12, N)**, one row per month; averages to `field_temperature_c` |
-| `field_precipitation_monthly_mm` | float32 | mm | **(12, N)**, rainfall *in* each month; sums to `field_precipitation_mm`. The same months Köppen classifies on |
+| `field_temperature_season_c` | float32 | °C | **(4, N)**, one row per solved season; averages to `field_temperature_c` |
+| `field_precipitation_season_mm` | float32 | mm/yr | **(4, N)**, the *rate* in each season; averages to `field_precipitation_mm` |
+| `field_temperature_monthly_c` | float32 | °C | **(12, N)**, one row per month. **Rebuilt by `load_native`**, and stored only with `--export-monthly` |
+| `field_precipitation_monthly_mm` | float32 | mm | **(12, N)**, rainfall *in* each month; sums to `field_precipitation_mm`. The same months Köppen classifies on. Rebuilt or stored as above |
 | `field_biome` | uint8 | code | Whittaker; see the biome table below |
 | `field_koppen` | int8 | code | Köppen–Geiger; −1 at sea. Alongside `field_biome`, not instead of it |
 | `field_slope` | float32 | m/m | gradient toward the flow receiver |
@@ -233,13 +235,15 @@ grid, fields, meta = load_native("data/world01/world.npz")
 | `field_lake_depth_m` | float32 | m | surface minus bed; 0 off-lake |
 | `field_lake_id` | int32 | — | index into `manifest.json` → `lakes`; −1 off-lake |
 | `field_endorheic` | uint8 | — | 1 where the lake is terminal (no outlet to the sea) |
+| `_format` | int64 | — | 2; absent in version 1 archives, which stored months and no seasons |
 | `_n` | int64 | — | grid frequency; rebuilds the geometry |
 | `_radius_km` | float64 | km | planet radius (64.927) |
 | `_seed` | int64 | — | world seed |
 | `_params_json` | str | — | every parameter dataclass, as JSON |
 
-All field arrays are length `10n²+2` and share cell indexing with `grid`; the two monthly
-fields are `(12, 10n²+2)`, month-major, so `field[k]` is month `k` everywhere.
+All field arrays are length `10n²+2` and share cell indexing with `grid`; the
+seasonal fields are `(4, 10n²+2)` and the rebuilt monthly ones `(12, 10n²+2)`, so `field[k]`
+is season or month `k` everywhere. Pass `monthly=False` to `load_native` to skip the rebuild.
 
 The months are rebuilt from Stage 3's four solves through the year by a two-harmonic fit
 (`koppen.monthly_from_seasons`), which four evenly spaced samples determine exactly — they

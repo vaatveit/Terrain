@@ -26,12 +26,17 @@ import pathlib
 
 import numpy as np
 
+# 1: twelve monthly rows of temperature and rainfall, and no `_format` key.
+# 2: the four seasons they were interpolated from. `load_native` rebuilds the months.
+FORMAT = 2
+
 
 def save_native(path, grid, fields: dict, seed: int, params: dict = None):
     """Field arrays plus the little that is needed to rebuild the grid."""
     path = pathlib.Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {f"field_{k}": np.asarray(v) for k, v in fields.items()}
+    payload["_format"] = np.int64(FORMAT)
     payload["_n"] = np.int64(grid.n)
     payload["_radius_km"] = np.float64(grid.radius_km)
     payload["_seed"] = np.int64(seed)
@@ -40,11 +45,25 @@ def save_native(path, grid, fields: dict, seed: int, params: dict = None):
     return path
 
 
-def load_native(path, grid=None):
+def _rebuild_months(fields):
+    """The monthly rows from the seasonal ones: the months Koppen classified on."""
+    from terrain import koppen
+
+    if "temperature_monthly_c" not in fields and "temperature_season_c" in fields:
+        fields["temperature_monthly_c"] = koppen.monthly_from_seasons(
+            fields["temperature_season_c"]).astype(np.float32)
+    if "precipitation_monthly_mm" not in fields and "precipitation_season_mm" in fields:
+        fields["precipitation_monthly_mm"] = koppen.monthly_precipitation(
+            fields["precipitation_season_mm"],
+            fields.get("precipitation_mm")).astype(np.float32)
+
+
+def load_native(path, grid=None, monthly=True):
     """Reload field arrays and rebuild the grid from n. Returns (grid, fields, meta).
 
     Pass `grid` to supply one already in hand -- rebuilding at n=785 is minutes of work,
-    and a caller with the cached grid on disk should not pay it twice.
+    and a caller with the cached grid on disk should not pay it twice. `monthly=False` skips
+    rebuilding the twelve monthly rows, 600 MB at n=785, for a caller that reads neither.
     """
     from terrain.grid import build_goldberg
 
@@ -52,7 +71,10 @@ def load_native(path, grid=None):
     if grid is None:
         grid = build_goldberg(int(d["_n"]), radius_km=float(d["_radius_km"]))
     fields = {k[len("field_"):]: d[k] for k in d.files if k.startswith("field_")}
-    meta = {"n": int(d["_n"]), "seed": int(d["_seed"]),
+    if monthly:
+        _rebuild_months(fields)
+    meta = {"format": int(d["_format"]) if "_format" in d.files else 1, "n": int(d["_n"]),
+            "seed": int(d["_seed"]),
             "params": json.loads(str(d["_params_json"]))}
     return grid, fields, meta
 
@@ -70,7 +92,8 @@ def export_world(out_dir, grid, elevation, land_mask, seed, *, slope=None,
                  river_width_m=None, margin_class=None,
                  lake_mask=None, lake_level_m=None, lake_depth_m=None, lake_id=None,
                  endorheic=None, lakes=None,
-                 temperature_monthly_c=None, precipitation_monthly_mm=None, months=None,
+                 temperature_season_c=None, precipitation_season_mm=None, months=None,
+                 export_monthly=False,
                  plate_id=None, boundary_type=None, boundary_stress=None,
                  boundary_speed=None, boundary_slip=None,
                  boundary_dist_km=None, nearest_boundary=None,
@@ -138,15 +161,18 @@ def export_world(out_dir, grid, elevation, land_mask, seed, *, slope=None,
                       ("lake_depth_m", lake_depth_m),
                       ("lake_id", lake_id),
                       ("endorheic", as_flag(endorheic)),
-                      # The year, not just its mean: (12, N), month-major. float32 on
-                      # purpose -- these do not compress, and at n=785 they are the bulk
-                      # of the archive. Which month is which is in the manifest.
-                      ("temperature_monthly_c", None if temperature_monthly_c is None
-                       else np.asarray(temperature_monthly_c, dtype=np.float32)),
-                      ("precipitation_monthly_mm", None if precipitation_monthly_mm is None
-                       else np.asarray(precipitation_monthly_mm, dtype=np.float32))):
+                      # The year, not just its mean: (4, N), one row per solved season.
+                      # float32 on purpose -- these do not compress, and at n=785 they are
+                      # the bulk of the archive. The months are interpolated from them with
+                      # no free parameter, so they are rebuilt on load rather than stored.
+                      ("temperature_season_c", None if temperature_season_c is None
+                       else np.asarray(temperature_season_c, dtype=np.float32)),
+                      ("precipitation_season_mm", None if precipitation_season_mm is None
+                       else np.asarray(precipitation_season_mm, dtype=np.float32))):
         if arr is not None:
             fields[name] = arr
+    if export_monthly:
+        _rebuild_months(fields)
     files["native"] = str(save_native(out_dir / "world.npz", grid, fields, seed, params))
 
     manifest = {
@@ -166,7 +192,7 @@ def export_world(out_dir, grid, elevation, land_mask, seed, *, slope=None,
         # per-lake quantities -- spill point, inflow, whether it is terminal -- are lost.
         manifest["lakes"] = list(lakes)
     if months is not None:
-        # Row k of the monthly fields. Without the dates they are twelve unlabelled numbers,
+        # Row k of the monthly fields `load_native` rebuilds. Without the dates they are twelve unlabelled numbers,
         # and nothing in them says which hemisphere's summer is which.
         manifest["months"] = months
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, default=str))
