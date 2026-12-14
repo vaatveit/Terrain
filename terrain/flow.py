@@ -349,53 +349,72 @@ class FlowResult:
     raised: np.ndarray   # (N,) bool, cell sits inside a filled depression
 
 
+class RouteBuffers:
+    """Every array `route` fills, allocated once.
+
+    The erosion loop routes hundreds of times, and fourteen fresh arrays a call is page
+    faults and nothing else. The FlowResult of a buffered call IS these arrays: the next
+    call overwrites it, so a caller that keeps anything across steps has to copy it.
+    """
+
+    def __init__(self, n):
+        self.n = n
+        self.filled = np.empty(n, np.float32)
+        self.closed = np.empty(n, np.bool_)
+        self.keys = np.empty(n, np.float32)
+        self.idxs = np.empty(n, np.int32)
+        self.rec = np.empty(n, np.int32)
+        self.ndon = np.empty(n, np.int32)
+        self.don_ptr = np.empty(n + 1, np.int64)
+        self.don = np.empty(n, np.int32)
+        self.order = np.empty(n, np.int32)
+        self.acc = np.empty(n, np.float32)
+        self.step = np.empty(n, np.float32)
+        self.slope = np.empty(n, np.float32)
+        self.ch_slope = np.empty(n, np.float32)
+        self.up_len = np.empty(n, np.float32)
+        self.raised = np.empty(n, np.bool_)
+
+
 def route(z, nbr, arc_dist, area, is_sink, slope_baseline_km=0.5,
-          metrics=True) -> FlowResult:
+          metrics=True, slope=True, buffers: RouteBuffers = None) -> FlowResult:
     """Full flow-routing stack. ~1.1 s at 6.2M cells.
 
     `metrics=False` skips the longest-upstream-path and flow-path-slope fields, which only
     Hack's law and the slope-area regression need. The erosion loop calls this every
-    timestep and uses neither, so skipping them is worth it there.
+    timestep and uses neither, so skipping them is worth it there. `slope=False` skips the
+    cell-to-receiver gradient as well and leaves it None. `buffers` reuses arrays between
+    calls; see `RouteBuffers` for what that does to the previous result.
     """
     z = np.ascontiguousarray(z, dtype=np.float32)
     n = z.shape[0]
     if nbr.shape[0] != n or area.shape[0] != n:
         raise ValueError("graph arrays disagree on cell count")
 
-    filled = np.empty(n, np.float32)
-    closed = np.empty(n, np.bool_)
-    keys = np.empty(n, np.float32)
-    idxs = np.empty(n, np.int32)
-    rec = np.empty(n, np.int32)
-    ndon = np.empty(n, np.int32)
-    don_ptr = np.empty(n + 1, np.int64)
-    don = np.empty(n, np.int32)
-    order = np.empty(n, np.int32)
-    acc = np.empty(n, np.float32)
-    step = np.empty(n, np.float32)
-    slope = np.empty(n, np.float32)
-    ch_slope = np.empty(n, np.float32)
-    up_len = np.empty(n, np.float32)
+    b = buffers or RouteBuffers(n)
+    if b.n != n:
+        raise ValueError(f"buffers hold {b.n} cells, the terrain has {n}")
 
-    priority_flood(z, nbr, is_sink, filled, closed, keys, idxs)
-    compute_receivers(filled, nbr, arc_dist, is_sink, rec)
-    ns = build_order(rec, ndon, don_ptr, don, order)
+    priority_flood(z, nbr, is_sink, b.filled, b.closed, b.keys, b.idxs)
+    compute_receivers(b.filled, nbr, arc_dist, is_sink, b.rec)
+    ns = build_order(b.rec, b.ndon, b.don_ptr, b.don, b.order)
     if ns != n:
         raise AssertionError(f"topological order covered {ns:,} of {n:,} cells")
-    flow_accumulate(order, rec, area, acc)
-    receiver_step(rec, nbr, arc_dist, step)
-    receiver_slope(filled, rec, step, slope)
+    flow_accumulate(b.order, b.rec, area, b.acc)
+    receiver_step(b.rec, nbr, arc_dist, b.step)
+    if slope:
+        receiver_slope(b.filled, b.rec, b.step, b.slope)
     if metrics:
-        flow_path_slope(filled, rec, step, np.float32(slope_baseline_km), ch_slope)
-        longest_upstream_path(order, rec, don_ptr, don, arc_dist, nbr, up_len)
+        flow_path_slope(b.filled, b.rec, b.step, np.float32(slope_baseline_km), b.ch_slope)
+        longest_upstream_path(b.order, b.rec, b.don_ptr, b.don, arc_dist, nbr, b.up_len)
     else:
-        ch_slope[:] = 0.0
-        up_len[:] = 0.0
+        b.ch_slope[:] = 0.0
+        b.up_len[:] = 0.0
 
     # Cells the fill lifted sit on an artificial +eps ramp, so their gradient is a fiction.
     # They cluster in valley bottoms -- i.e. at high drainage area -- so leaving them in
     # the slope-area regression drags the concavity wildly steep. Flag them for exclusion.
-    raised = filled > z + np.float32(1e-3)
+    np.greater(b.filled, z + np.float32(1e-3), out=b.raised)
 
-    return FlowResult(filled, rec, order, don_ptr, don, acc, step, slope, ch_slope,
-                      up_len, raised)
+    return FlowResult(b.filled, b.rec, b.order, b.don_ptr, b.don, b.acc, b.step,
+                      b.slope if slope else None, b.ch_slope, b.up_len, b.raised)

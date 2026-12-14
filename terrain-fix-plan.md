@@ -168,7 +168,7 @@ def test_a_setup_for_another_coastline_is_refused(world):
 
 **Interfaces — Produces:** `flow.RouteBuffers(n)`; `flow.route(..., metrics=True, slope=True, buffers=None)`. With `buffers`, the result's arrays are the buffers and are overwritten by the next call. With `slope=False`, `FlowResult.slope` is `None`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 def test_reused_buffers_give_the_same_routing():   # use the module's existing random-terrain helper
@@ -182,9 +182,9 @@ def test_reused_buffers_give_the_same_routing():   # use the module's existing r
     assert b.filled is buf.filled
 ```
 
-- [ ] **Step 2:** Run; expect failure on `RouteBuffers`. Implement; `evolve` and `erode` make one `RouteBuffers` each and pass `slope=False, metrics=False`.
-- [ ] **Step 3:** Check that `evolve` keeps nothing from the previous `fr` across a call other than `in_lake`, which is its own copy.
-- [ ] **Step 4:** Run `tests/test_flow_metrics.py tests/test_stage2.py tests/test_glacial.py`; expect all pass. Unchanged-output check. Commit.
+- [x] **Step 2:** Run; expect failure on `RouteBuffers`. Implement; `evolve` and `erode` make one `RouteBuffers` each and pass `slope=False, metrics=False`.
+- [x] **Step 3:** Check that `evolve` keeps nothing from the previous `fr` across a call other than `in_lake`, which is its own copy.
+- [x] **Step 4:** Run `tests/test_flow_metrics.py tests/test_stage2.py tests/test_glacial.py`; expect all pass. Unchanged-output check. Commit.
 
 ### Task 4: One compiled kernel for diffusion, one for step statistics (P4, P5)
 

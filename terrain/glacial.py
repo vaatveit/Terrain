@@ -226,10 +226,12 @@ def erode(grid, z0, temperature_c, is_ocean, params: GlacialParams = None,
     out = np.empty(n, dtype=np.float64)
     driving = np.empty(n, dtype=np.float32)
     start = z.copy()
+    buffers = flow.RouteBuffers(n)
 
     for s in range(p.steps):
         zf = z.astype(np.float32)
-        fr = flow.route(zf, nbr, arc, area, is_fixed, metrics=False)
+        fr = flow.route(zf, nbr, arc, area, is_fixed, metrics=False, slope=False,
+                        buffers=buffers)
         accumulate_ice(fr.order, fr.rec, balance, area, flux)
         flow.flow_path_slope(fr.filled, fr.rec, fr.step,
                              np.float32(p.slope_baseline_km), driving)
@@ -244,7 +246,8 @@ def erode(grid, z0, temperature_c, is_ocean, params: GlacialParams = None,
                   f"eroded {float(np.abs(z - start).mean()):6.2f} m mean", flush=True)
 
     glaciated = flux >= p.min_flux_km3_per_yr
-    fr = flow.route(z.astype(np.float32), nbr, arc, area, is_fixed, metrics=False)
+    fr = flow.route(z.astype(np.float32), nbr, arc, area, is_fixed, metrics=False,
+                    slope=False, buffers=buffers)
     # A cell sitting below the neighbour it drains into: only ice can make one of these.
     below = np.zeros(n, dtype=bool)
     moving = fr.rec != np.arange(n)

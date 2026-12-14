@@ -519,13 +519,14 @@ def evolve(grid, z0, uplift_m_per_myr, is_ocean, params: LemParams = None,
     qs = np.empty(n_cells, dtype=np.float64)
     in_lake = np.zeros(n_cells, dtype=np.bool_)
     history = []
+    buffers = flow.RouteBuffers(n_cells)   # `fr` is overwritten by every re-route
 
     t_start = time.perf_counter()
     fr = None
     for step in range(n_steps):
         if fr is None or step % p.fill_every == 0:
             fr = flow.route(z.astype(np.float32), nbr, arc, accum, is_fixed,
-                            metrics=False)
+                            metrics=False, slope=False, buffers=buffers)
             # Cells the fill had to raise are under water for this step. Both the fluvial
             # solve and the hillslope term destroy closed basins if allowed to touch them.
             in_lake = np.ascontiguousarray(

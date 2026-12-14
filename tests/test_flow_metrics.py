@@ -250,3 +250,24 @@ def test_metrics_run_on_the_spherical_grid():
     assert np.isfinite(r["hack_h"])
     # Drainage area must never exceed the sphere.
     assert r["_flow"].acc.max() <= 4 * np.pi * g.radius_km**2 * 1.001
+
+
+def test_reused_buffers_give_the_same_routing():
+    """The erosion loop routes every step into one set of arrays; stale ones must not leak."""
+    import dataclasses
+
+    g = build_goldberg(24)
+    nbr, arc = np.ascontiguousarray(g.neighbours), np.ascontiguousarray(g.arc_dist)
+    rng = np.random.default_rng(4)
+    sink = g.xyz[:, 2] < -0.3
+    first, second = (np.where(sink, 0.0, 10 + 90 * rng.random(g.cell_count)).astype(np.float32)
+                     for _ in range(2))
+    buf = flow.RouteBuffers(g.cell_count)
+    flow.route(first, nbr, arc, g.area, sink, buffers=buf)     # leaves them dirty
+    for options in ({}, {"metrics": False}, {"metrics": False, "slope": False}):
+        a = flow.route(second, nbr, arc, g.area, sink, **options)
+        b = flow.route(second, nbr, arc, g.area, sink, buffers=buf, **options)
+        for f in dataclasses.fields(flow.FlowResult):
+            assert np.array_equal(getattr(a, f.name), getattr(b, f.name)), (f.name, options)
+        assert b.filled is buf.filled and b.order is buf.order
+    assert b.slope is None
