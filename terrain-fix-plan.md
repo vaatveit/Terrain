@@ -217,12 +217,12 @@ def test_the_diffusion_kernel_matches_the_python_loop(n_sub):
 
 **Files:** Modify `terrain/stage1.py` (lines 130, 169, 245, 388), `terrain/plates.py` (`build_plates`, `boundary_slip`, `boundary_types`), `terrain/grid.py:_build_neighbour_table`, `terrain/koppen.py:classify`.
 
-- [ ] **Step 1:** Replace each `np.add.at(sizes, labels[m], area[m])` with `np.bincount(labels[m], weights=area[m].astype(np.float64), minlength=n_lab)`.
-- [ ] **Step 2:** `boundary_slip` and `boundary_types` gain `motion=None`, the tuple from `_boundary_motion`; `build_plates` computes it once and passes it to both.
-- [ ] **Step 3:** In `_build_neighbour_table`, replace the per-cell list with `start = np.concatenate([[0], np.cumsum(degree)[:-1]]); slot = np.arange(u.size) - start[u]`.
-- [ ] **Step 4:** In `koppen.classify`, work in slices of 500,000 cells, so the (12, N) arrays never cover the whole grid.
-- [ ] **Step 5:** Add `test_koppen_is_the_same_in_slices` (classify 1,200 cells with the slice set to 500 by a module constant `CHUNK`, assert equal to one slice).
-- [ ] **Step 6:** Run `tests/test_grid.py tests/test_plates.py tests/test_noise_stage1.py tests/test_koppen.py`; unchanged-output check; commit.
+- [x] **Step 1:** Replace each `np.add.at(sizes, labels[m], area[m])` with `np.bincount(labels[m], weights=area[m].astype(np.float64), minlength=n_lab)`.
+- [x] **Step 2:** `boundary_slip` and `boundary_types` gain `motion=None`, the tuple from `_boundary_motion`; `build_plates` computes it once and passes it to both.
+- [x] **Step 3:** In `_build_neighbour_table`, replace the per-cell list with `start = np.concatenate([[0], np.cumsum(degree)[:-1]]); slot = np.arange(u.size) - start[u]`.
+- [x] **Step 4:** In `koppen.classify`, work in slices of 500,000 cells, so the (12, N) arrays never cover the whole grid.
+- [x] **Step 5:** Add `test_koppen_is_the_same_in_slices` (classify 1,200 cells with the slice set to 500 by a module constant `CHUNK`, assert equal to one slice).
+- [x] **Step 6:** Run `tests/test_grid.py tests/test_plates.py tests/test_noise_stage1.py tests/test_koppen.py`; unchanged-output check; commit.
 
 ### Task 6: Store four seasons, not twelve months (P6)
 

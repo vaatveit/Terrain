@@ -338,7 +338,8 @@ def _build_neighbour_table(n_cells, lo, hi):
         raise AssertionError(f"expected exactly 12 pentagons, got {(degree == 5).sum()}")
 
     nbr = np.full((n_cells, 6), -1, dtype=np.int32)
-    slot = np.concatenate([np.arange(d) for d in degree]) if n_cells else np.empty(0, int)
+    first = np.cumsum(degree) - degree           # where each cell's run starts in `u`
+    slot = np.arange(u.size) - first[u]
     nbr[u, slot] = v
     return nbr
 

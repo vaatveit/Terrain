@@ -128,3 +128,23 @@ def test_dry_summer_is_judged_against_the_wettest_winter_month():
     assert p_m[warm, 0].min() >= p_m[cold, 0].min() / 3.0
     k = koppen.classify(t, p, land, np.array([38.0]), annual_precip_mm=annual)
     assert k[0] == koppen.CSA, f"got {koppen.NAMES[int(k[0])]}"
+
+
+def test_koppen_is_the_same_in_slices(monkeypatch):
+    """`classify` works through the grid in slices; where they fall must not show."""
+    rng = np.random.default_rng(3)
+    n = 1200
+    t = rng.uniform(-20, 30, n) + rng.uniform(0, 18, (4, n))
+    p = rng.uniform(0, 3000, (4, n))
+    land = rng.random(n) < 0.8
+    annual = p.mean(axis=0)
+    lat = np.zeros(n)
+    whole = koppen.classify(t, p, land, lat, annual_precip_mm=annual)
+    monkeypatch.setattr(koppen, "CHUNK", 500)
+    widest = []
+    real = koppen.monthly_from_seasons
+    monkeypatch.setattr(koppen, "monthly_from_seasons",
+                        lambda s, months=12: widest.append(s.shape[1]) or real(s, months))
+    assert np.array_equal(koppen.classify(t, p, land, lat, annual_precip_mm=annual), whole)
+    assert np.array_equal(koppen.classify(t, p, land, lat), whole)
+    assert max(widest) == 500

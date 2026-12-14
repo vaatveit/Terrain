@@ -66,6 +66,11 @@ COLOURS = {
 }
 
 
+# Cells classified at a time. Twelve float64 months for two fields is 1.2 GB over the whole
+# n=785 grid, and nothing here looks at a neighbour.
+CHUNK = 500_000
+
+
 def monthly_from_seasons(season_stack, months=12):
     """Reconstruct a monthly cycle from four evenly spaced samples through the year.
 
@@ -106,6 +111,18 @@ def monthly_precipitation(precipitation_season, annual_precip_mm=None):
 def classify(temperature_season, precipitation_season, land_mask, lat_deg,
              annual_precip_mm=None):
     """Koppen-Geiger from Stage 3's seasonal stacks. Ocean is left as -1."""
+    t, p = np.asarray(temperature_season), np.asarray(precipitation_season)
+    land, lat = np.asarray(land_mask, dtype=bool), np.asarray(lat_deg)
+    out = np.empty(land.shape[0], dtype=np.int8)
+    for a in range(0, land.shape[0], CHUNK):
+        s = slice(a, a + CHUNK)
+        out[s] = _classify(t[:, s], p[:, s], land[s], lat[s],
+                           None if annual_precip_mm is None else annual_precip_mm[s])
+    return out
+
+
+def _classify(temperature_season, precipitation_season, land_mask, lat_deg,
+              annual_precip_mm):
     t_m = monthly_from_seasons(temperature_season)
     p_m = monthly_precipitation(precipitation_season, annual_precip_mm)
     annual = (np.asarray(annual_precip_mm, dtype=np.float64) if annual_precip_mm is not None

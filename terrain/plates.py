@@ -408,7 +408,7 @@ def _boundary_motion(xyz, nbr, plate_id, vel, passes):
     return b, closing, np.linalg.norm(dv - closing[:, None] * normal, axis=1)
 
 
-def boundary_slip(xyz, nbr, plate_id, vel, passes):
+def boundary_slip(xyz, nbr, plate_id, vel, passes, motion=None):
     """Along-boundary component of relative plate motion, mm/yr; zero off-boundary.
 
     This is the part of `boundary_speed` that neither closes nor opens the boundary,
@@ -420,15 +420,16 @@ def boundary_slip(xyz, nbr, plate_id, vel, passes):
 
     `boundary_stress` is deliberately left as it is. Uplift is calibrated on it, and a
     better normal there would move every orogen in the world. `boundary_types` does use
-    this normal, and records what that moved.
+    this normal, and records what that moved. `motion` is `_boundary_motion`'s result, for a
+    caller that wants the type as well and should not pay for it twice.
     """
     slip = np.zeros(plate_id.shape[0], dtype=np.float32)
-    b, _, along = _boundary_motion(xyz, nbr, plate_id, vel, passes)
+    b, _, along = motion or _boundary_motion(xyz, nbr, plate_id, vel, passes)
     slip[b] = along
     return slip
 
 
-def boundary_types(xyz, nbr, plate_id, vel, transform_ratio, passes):
+def boundary_types(xyz, nbr, plate_id, vel, transform_ratio, passes, motion=None):
     """Convergent, divergent or transform per boundary cell; NONE off-boundary.
 
     The same rule `_classify_boundaries` applies -- transform where slip exceeds
@@ -462,7 +463,7 @@ def boundary_types(xyz, nbr, plate_id, vel, transform_ratio, passes):
     magnitude only.
     """
     b_type = np.zeros(plate_id.shape[0], dtype=np.uint8)
-    b, closing, slip = _boundary_motion(xyz, nbr, plate_id, vel, passes)
+    b, closing, slip = motion or _boundary_motion(xyz, nbr, plate_id, vel, passes)
     b_type[b] = np.where(slip > transform_ratio * np.abs(closing), TRANSFORM,
                          np.where(closing > 0.0, CONVERGENT, DIVERGENT))
     return b_type
@@ -552,8 +553,10 @@ def build_plates(grid, params: PlateParams = None, seed=0) -> Plates:
                          np.ascontiguousarray(plate_id), vel, p.transform_ratio,
                          b_type, b_stress)
 
+    motion = _boundary_motion(grid.xyz, grid.neighbours, plate_id, vel,
+                              p.stress_smoothing_passes)
     b_type = boundary_types(grid.xyz, grid.neighbours, plate_id, vel, p.transform_ratio,
-                            p.stress_smoothing_passes)
+                            p.stress_smoothing_passes, motion)
 
     is_b = b_type != NONE
     b_stress = smooth_along_boundary(np.ascontiguousarray(is_b), b_stress,
@@ -574,7 +577,7 @@ def build_plates(grid, params: PlateParams = None, seed=0) -> Plates:
                   boundary_type=b_type, boundary_stress=b_stress,
                   boundary_speed=boundary_speed(grid.neighbours, plate_id, vel),
                   boundary_slip=boundary_slip(grid.xyz, grid.neighbours, plate_id, vel,
-                                              p.stress_smoothing_passes),
+                                              p.stress_smoothing_passes, motion),
                   boundary_dist_km=dist, nearest_boundary=source,
                   radius_km=float(grid.radius_km))
 

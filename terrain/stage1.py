@@ -126,8 +126,8 @@ def separate_inland_basins(land, neighbours, area, labels, stack):
     n_lab = label_components(water, neighbours, labels, stack)
     if n_lab <= 1:
         return 0, 0.0
-    sizes = np.zeros(n_lab, dtype=np.float64)
-    np.add.at(sizes, labels[water], area[water].astype(np.float64))
+    sizes = np.bincount(labels[water], weights=area[water].astype(np.float64),
+                        minlength=n_lab)
     inland = water & (labels != int(np.argmax(sizes)))
     land[inland] = True
     return n_lab - 1, float(area[inland].sum())
@@ -165,8 +165,8 @@ def landmass_areas(land, neighbours, area, labels, stack):
     not describe the same set of components -- and they no longer sum to the land area.
     """
     n_lab = label_components(np.ascontiguousarray(land), neighbours, labels, stack)
-    sizes = np.zeros(n_lab, dtype=np.float64)
-    np.add.at(sizes, labels[land], area[land].astype(np.float64))
+    sizes = np.bincount(labels[land], weights=area[land].astype(np.float64),
+                        minlength=n_lab)
     return np.sort(sizes)[::-1]
 
 
@@ -241,8 +241,8 @@ def generate_crust(grid, params: CrustParams = None, seed: int = 0,
     labels = np.empty(n, dtype=np.int32)
     stack = np.empty(n, dtype=np.int32)
     n_lab = label_components(land, np.ascontiguousarray(grid.neighbours), labels, stack)
-    sizes = np.zeros(n_lab, dtype=np.float64)
-    np.add.at(sizes, labels[land], grid.area[land].astype(np.float64))
+    sizes = np.bincount(labels[land], weights=grid.area[land].astype(np.float64),
+                        minlength=n_lab)
     too_small = sizes < p.min_island_area_km2
     pruned = land & too_small[np.clip(labels, 0, None)]
     land[pruned] = False
@@ -384,8 +384,8 @@ def generate_crust_tectonic(grid, params: CrustParams = None,
     labels = np.empty(n, dtype=np.int32)
     stack = np.empty(n, dtype=np.int32)
     n_lab = label_components(land, np.ascontiguousarray(grid.neighbours), labels, stack)
-    sizes = np.zeros(n_lab, dtype=np.float64)
-    np.add.at(sizes, labels[land], grid.area[land].astype(np.float64))
+    sizes = np.bincount(labels[land], weights=grid.area[land].astype(np.float64),
+                        minlength=n_lab)
     too_small = sizes < p.min_island_area_km2
     pruned = land & too_small[np.clip(labels, 0, None)]
     land[pruned] = False
