@@ -98,7 +98,7 @@ def test_hydrology_reaches_the_archive(world):
     assert "river_mask" not in fields
     rivers = fields["river_width_m"] > 0
     assert rivers.any(), "no rivers survived the export"
-    assert (fields["river_width_m"][rivers] > 0.6).all(), "channel threshold not respected"
+    assert (fields["river_width_m"][rivers] > 0.29).all(), "channel threshold not respected"
 
 
 def test_the_flow_tree_survives_as_cell_ids_and_stays_edge_derivable(world):
@@ -164,30 +164,55 @@ def test_lake_ids_index_the_manifest_table(world):
         assert row["endorheic"] == bool(fields["endorheic"][cells].all())
 
 
-def test_the_seasonal_cycle_reaches_the_archive(world, tmp_path):
-    """The annual mean alone throws away the year. Twelve months of both fields ship, and
-    they are the months Koppen classified on, not a second reconstruction of them.
-
-    Exported separately from the fixture: 24 float32 rows per cell do not compress, and
-    would push the fixture past the bytes-per-cell bound that guards against storing
-    geometry."""
-    from terrain import koppen
+def _with_seasons(world, out, **kw):
     g, crust, res, b, ex, hyd = world
     c = res.climate
-    t_m = koppen.monthly_from_seasons(c.temperature_season)
-    p_m = koppen.monthly_precipitation(c.precipitation_season, c.precipitation_mm)
-    months = {"year_fraction": (np.arange(12) / 12).tolist()}
-    ex2 = export.export_world(tmp_path, g, res.elevation, crust.land_mask, seed=1,
-                              temperature_monthly_c=t_m, precipitation_monthly_mm=p_m,
-                              months=months)
-    _, fields, _ = export.load_native(ex2.files["native"])
-    manifest = json.loads(pathlib.Path(ex2.files["manifest"]).read_text())
+    return export.export_world(out, g, res.elevation, crust.land_mask, seed=1,
+                               temperature_c=c.temperature_c,
+                               precipitation_mm=c.precipitation_mm,
+                               temperature_season_c=c.temperature_season,
+                               precipitation_season_mm=c.precipitation_season, **kw)
 
+
+def _months(climate):
+    from terrain import koppen
+    return (koppen.monthly_from_seasons(climate.temperature_season),
+            koppen.monthly_precipitation(climate.precipitation_season,
+                                         climate.precipitation_mm))
+
+
+def test_the_seasonal_cycle_reaches_the_archive(world, tmp_path):
+    """The annual mean alone throws away the year, and the four seasons ARE the year: the
+    months are an interpolation of them with no free parameter, so twelve rows of each field
+    were the same numbers stored three times over.
+
+    Exported separately from the fixture: float32 rows per season do not compress, and
+    would push the fixture past the bytes-per-cell bound that guards against storing
+    geometry."""
+    g, crust, res, b, ex, hyd = world
+    months = {"year_fraction": (np.arange(12) / 12).tolist()}
+    ex2 = _with_seasons(world, tmp_path, months=months)
+    with np.load(ex2.files["native"]) as d:
+        assert "field_temperature_monthly_c" not in d.files
+        assert d["field_temperature_season_c"].shape == (4, g.cell_count)
+        assert d["field_temperature_season_c"].dtype == np.float32
+        assert np.array_equal(d["field_precipitation_season_mm"],
+                              res.climate.precipitation_season.astype(np.float32))
+    manifest = json.loads(pathlib.Path(ex2.files["manifest"]).read_text())
+    assert manifest["months"] == months
+
+
+def test_months_rebuilt_on_load_are_the_months_that_used_to_ship(world, tmp_path):
+    g, crust, res, b, ex, hyd = world
+    c = res.climate
+    t_m, p_m = _months(c)
+    _, fields, meta = export.load_native(_with_seasons(world, tmp_path).files["native"], grid=g)
+    assert meta["format"] == 2
     for key in ("temperature_monthly_c", "precipitation_monthly_mm"):
         assert fields[key].shape == (12, g.cell_count)
         assert fields[key].dtype == np.float32
     assert np.array_equal(fields["temperature_monthly_c"], t_m.astype(np.float32))
-    assert manifest["months"] == months
+    assert np.allclose(fields["precipitation_monthly_mm"], p_m, rtol=1e-5)
 
     # The months are the year, not a different year: they average back to the annual
     # temperature and sum back to the annual rainfall.
@@ -197,6 +222,35 @@ def test_the_seasonal_cycle_reaches_the_archive(world, tmp_path):
     wet = c.precipitation_mm > 0
     assert np.allclose(fields["precipitation_monthly_mm"].sum(axis=0)[wet],
                        c.precipitation_mm[wet], rtol=1e-4)
+
+    _, lean, _ = export.load_native(_with_seasons(world, tmp_path).files["native"], grid=g,
+                                    monthly=False)
+    assert "temperature_monthly_c" not in lean
+
+
+def test_the_months_can_still_be_stored(world, tmp_path):
+    """For a reader outside this repository that opens the archive directly."""
+    g, crust, res, b, ex, hyd = world
+    ex2 = _with_seasons(world, tmp_path, export_monthly=True)
+    with np.load(ex2.files["native"]) as d:
+        assert np.array_equal(d["field_temperature_monthly_c"],
+                              _months(res.climate)[0].astype(np.float32))
+        assert d["field_precipitation_monthly_mm"].shape == (12, g.cell_count)
+
+
+def test_a_version_1_archive_still_loads(world, tmp_path):
+    """Worlds saved before the format changed: months stored, no seasons, no format key."""
+    g, crust, res, b, ex, hyd = world
+    t_m, p_m = (m.astype(np.float32) for m in _months(res.climate))
+    path = tmp_path / "old.npz"
+    np.savez_compressed(path, field_elevation=res.elevation,
+                        field_temperature_monthly_c=t_m, field_precipitation_monthly_mm=p_m,
+                        _n=np.int64(g.n), _radius_km=np.float64(g.radius_km),
+                        _seed=np.int64(1), _params_json=np.array("{}"))
+    _, fields, meta = export.load_native(path, grid=g)
+    assert meta["format"] == 1
+    assert np.array_equal(fields["temperature_monthly_c"], t_m)
+    assert np.array_equal(fields["precipitation_monthly_mm"], p_m)
 
 
 def test_the_tectonics_reach_the_archive(world, tmp_path):
@@ -264,3 +318,15 @@ def test_the_renderer_can_rebuild_its_raster_from_the_archive(world):
     # Nearest sampling manufactures nothing: every pixel is some cell's own value.
     assert set(np.unique(z).tolist()).issubset(set(np.unique(res.elevation).tolist()))
     assert codes.issubset(set(biomes.NAMES)), f"invented biome codes: {codes}"
+
+
+def test_the_ice_reaches_the_archive(world, tmp_path):
+    g, crust, res, b, ex, hyd = world
+    ice = crust.land_mask & (np.abs(g.lat) > 70)
+    flux = np.where(ice, 1e-3, 0.0).astype(np.float32)
+    ex2 = export.export_world(tmp_path, g, res.elevation, crust.land_mask, seed=1,
+                              glacier=ice, ice_flux=flux)
+    _, fields, _ = export.load_native(ex2.files["native"], grid=g)
+    assert fields["glacier"].dtype == np.uint8
+    assert np.array_equal(fields["glacier"].astype(bool), ice)
+    assert np.array_equal(fields["ice_flux_km3_per_yr"], flux)

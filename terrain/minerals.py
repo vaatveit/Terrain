@@ -38,16 +38,13 @@ The arc band then sorts into six deposit types with no further parameters:
 Orogenic gold takes the belt axis, deep erosion, and motion that both closes and slips.
 Sediment-hosted copper takes continental rifts.
 
-CRATONS ARE INVENTED. Most of the world's iron, and a quarter of its copper, follow the
-edges and interiors of cratons: old continental crust with a thick, cold root. A craton is
-defined by its age and by the lithosphere under it, and this model has one snapshot of
-plates and no mantle, so it has neither. `invent_cratons` draws them from noise instead:
-a share of continental crust, and inside it a smaller share that holds iron formation. They
-are laid down independently of the plates on purpose -- real craton margins are OLD
-boundaries, unrelated to the present ones, and a margin derived from today's boundaries
-would just be a contour parallel to them. Nothing else in this file is made up this way,
-and two things rest on it: `bif_iron`, and the share of `sediment_copper` that a rift only
-earns near a craton margin.
+CRATONS ARE INFERRED AND IRON FORMATION IS INVENTED. Most of the world's iron, and a
+quarter of its copper, follow the edges and interiors of cratons: old continental crust with
+a thick, cold root. A craton is defined by its age and by the lithosphere under it, and this
+model has neither. `fossil.fossil_epoch` takes the continental ground that no boundary,
+present or fossil, came near. The share of it that holds iron formation is drawn from noise
+by `invent_cratons`, because nothing here says where the old seas stood. Two things rest on
+this: `bif_iron`, and the share of `sediment_copper` that a rift only earns near a margin.
 
 A third was built and removed. The giant iron oxide copper-gold bodies sit within ~100 km
 of craton margins, so a ring was scored along every margin. A sim samples in proportion to
@@ -102,31 +99,31 @@ class MineralParams:
     # Tuned on three production worlds, n=785, seeds 42 / 1 / 149. Share each type then
     # carries, against its target:
     #
-    #     copper   porphyry      40%   37 / 51 / 34      gold   orogenic      40%   39 / 38 / 44
-    #              supergene     20%   18 / 20 / 22             placer        15%   15 / 17 / 13
-    #              sediment      23%   29 / 12 / 27             epithermal_hs 15%   15 / 16 / 14
-    #              iocg          17%   17 / 18 / 17             epithermal_ls 15%   17 / 14 / 14
-    #     iron     enriched      50%   46 / 49 / 54             porphyry      10%   10 / 10 / 10
-    #              formation     35%   40 / 34 / 32             iocg           5%    5 /  4 /  6
-    #              kiruna        10%   10 / 10 / 10
-    #              channel        5%    4 /  6 /  4
+    #     copper   porphyry      40%   40 / 34 / 45      gold   orogenic      40%   39 / 47 / 33
+    #              supergene     20%   21 / 15 / 24             placer        15%   15 / 19 / 11
+    #              sediment      23%   20 / 35 / 15             epithermal_hs 15%   15 / 10 / 21
+    #              iocg          17%   18 / 17 / 16             epithermal_ls 15%   16 / 13 / 17
+    #     iron     enriched      50%   48 / 50 / 52             porphyry      10%   10 /  8 / 13
+    #              formation     35%   40 / 33 / 33             iocg           5%    5 /  5 /  6
+    #              kiruna        10%    8 / 13 /  9
+    #              channel        5%    4 /  5 /  6
     #
     # Before tuning the weights WERE the shares, and the worlds did not agree: porphyry
     # carried 67-78% of the copper, placers 1.0-1.4% of the gold and iron formation 72-79%
-    # of the iron. What moved most is what covers least ground. Placer gold needs 0.60 to
+    # of the iron. What moved most is what covers least ground. Placer gold needs 0.57 to
     # be picked 15% of the time, so a placer reach now outscores the lode beside it.
     #
     # Do not re-tune on a small world. The routed and the climatic types do not transfer:
     # see the script.
     copper: dict = dataclasses.field(default_factory=lambda: {
-        "porphyry": 0.1272, "supergene_copper": 0.2435, "sediment_copper": 0.5011,
-        "iocg": 0.1279})
+        "porphyry": 0.1212, "supergene_copper": 0.1922, "sediment_copper": 0.5706,
+        "iocg": 0.1158})
     gold: dict = dataclasses.field(default_factory=lambda: {
-        "orogenic_gold": 0.1545, "placer_gold": 0.6039, "epithermal_hs": 0.0689,
-        "epithermal_ls": 0.0750, "porphyry": 0.0446, "iocg": 0.0528})
+        "orogenic_gold": 0.2085, "placer_gold": 0.5694, "epithermal_hs": 0.0533,
+        "epithermal_ls": 0.0989, "porphyry": 0.0328, "iocg": 0.0368})
     iron: dict = dataclasses.field(default_factory=lambda: {
-        "enriched_iron": 0.3224, "bif_iron": 0.0819, "kiruna_iron": 0.1871,
-        "channel_iron": 0.4084})
+        "enriched_iron": 0.3054, "bif_iron": 0.0777, "kiruna_iron": 0.2320,
+        "channel_iron": 0.3847})
 
     # How far a river carries what it picks up, as a fraction of the sphere's radius:
     # 100 km on Earth, the distance fine gold is known to travel. The load a cell passes
@@ -169,8 +166,11 @@ class MineralParams:
     rift_share_off_craton: float = 0.15
 
 
-def invent_cratons(grid, seed, is_continental, params: MineralParams = None):
-    """Draw cratons and iron-formation provinces from noise. See the module docstring.
+def invent_cratons(grid, seed, is_continental, params: MineralParams = None, craton=None):
+    """Draw iron-formation provinces inside cratons. See the module docstring.
+
+    `craton` is `fossil.FossilEpoch`'s mask. Without one the cratons are drawn from noise
+    too, which is all a world saved before there was a fossil epoch can have.
 
     Returns `craton` and `iron_formation`, both (N,) bool, and `craton_margin_km`, (N,)
     float32: great-circle distance to the nearest craton margin from either side, with the
@@ -182,14 +182,18 @@ def invent_cratons(grid, seed, is_continental, params: MineralParams = None):
     xyz = np.ascontiguousarray(grid.xyz)
 
     def province(name, frequency, within, fraction):
+        if not within.any():
+            return np.zeros(n, dtype=bool)
         field = np.empty(n, dtype=np.float64)
         noise.fbm(xyz, noise.permutation(noise.sub_seed(name, seed)), noise.GRAD3, 3,
                   frequency, 2.0, 0.5, field)
         return within & (field > area_quantile(field[within], grid.area[within],
                                                1.0 - fraction))
 
-    craton = province("craton", p.craton_frequency, np.asarray(is_continental, dtype=bool),
-                      p.craton_fraction)
+    if craton is None:
+        craton = province("craton", p.craton_frequency,
+                          np.asarray(is_continental, dtype=bool), p.craton_fraction)
+    craton = np.asarray(craton, dtype=bool)
     iron = province("iron_formation", p.iron_formation_frequency, craton,
                     p.iron_formation_fraction)
 
@@ -231,15 +235,18 @@ def deposit_scores(*, land_mask, is_continental, boundary_stress, boundary_speed
                    boundary_slip, boundary_dist_km, nearest_boundary, uplift,
                    precipitation_mm, temperature_c, flow_receiver, slope, river_width_m,
                    craton_margin_km, iron_formation, cell_km, radius_km,
-                   params: MineralParams = None, plate_params: plates.PlateParams = None):
+                   plate_params: plates.PlateParams, subduction=None, overriding=None,
+                   params: MineralParams = None):
     """Score per deposit type, each (N,) float32 in 0..1. See the module docstring.
 
     The array arguments are the archive's fields under the same names, so a loaded world
     can be passed straight in, with `craton_margin_km` and `iron_formation` from
-    `invent_cratons`.
+    `invent_cratons`. `plate_params` are the ones the world was built with: they set how
+    wide its belts are. `subduction` and `overriding` are `plates.convergence`'s; without
+    them every closing boundary carries both an arc and a collision belt, on both sides.
     """
     p = params or MineralParams()
-    pp = (plate_params or plates.PlateParams()).for_radius(radius_km)
+    pp = plate_params.for_radius(radius_km)
 
     near = np.asarray(nearest_boundary)
     ground = np.asarray(land_mask, dtype=bool) & np.asarray(is_continental, dtype=bool)
@@ -259,8 +266,10 @@ def deposit_scores(*, land_mask, is_continental, boundary_stress, boundary_speed
     closing = np.where(stress > 0.0, rate, 0.0)
     opening = np.where(stress < 0.0, rate, 0.0)
 
-    arc = closing * np.exp(-((d - pp.arc_offset_km) / pp.arc_width_km) ** 2)
-    axis = closing * np.exp(-d / pp.orogen_decay_km)
+    collision_weight, arc_weight = ((1.0, 1.0) if subduction is None else plates.Convergence(
+        np.asarray(subduction), np.asarray(overriding, dtype=bool)).weights())
+    arc = closing * arc_weight * np.exp(-((d - pp.arc_offset_km) / pp.arc_width_km) ** 2)
+    axis = closing * collision_weight * np.exp(-d / pp.orogen_decay_km)
     rift = opening * np.exp(-(d / pp.rift_shoulder_km) ** 2)
 
     e = np.clip(np.asarray(uplift, dtype=np.float64) / pp.u_max_m_per_myr, 0.0, 1.0)

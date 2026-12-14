@@ -19,8 +19,8 @@ import numpy as np
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from terrain import (  # noqa: E402
-    biomes, climate, coupled, export, flow, glacial, hydrology, koppen, metrics, minerals,
-    plates, stage1, stage2,
+    biomes, climate, coupled, export, flow, glacial, hydrology, koppen, lithology, metrics,
+    minerals, plates, soil, stage1, stage2,
 )
 from terrain.grid import Grid, build_goldberg, radius_for_cell_km  # noqa: E402
 
@@ -186,6 +186,10 @@ def main():
                          "eroded peaks come out higher (default 1.0)")
     ap.add_argument("--out", default=None)
     ap.add_argument("--no-glacial", action="store_true")
+    ap.add_argument("--export-monthly", action="store_true",
+                    help="also store twelve monthly rows of temperature and rainfall, which "
+                         "export.load_native otherwise rebuilds from the four seasons; for "
+                         "readers that open world.npz directly (adds ~0.6 GB at n=785)")
     args = ap.parse_args()
 
     preset = PRESETS[args.preset]
@@ -200,6 +204,10 @@ def main():
         if (v := pick(k)) is not None})
     plate_params = plate_params_for(pick("plate_count"), pick("plate_separation_deg"),
                                     pick("belt_width"))
+
+    # One set of climate parameters for the coupled loop, the re-solve on the final coastline,
+    # the month labels and the provenance record.
+    clim_params = climate.ClimateParams(wind_seed=args.seed)
 
     out_dir = pathlib.Path(args.out or (ROOT / "data" / f"world_n{args.n}_s{args.seed}"))
     t_start = time.perf_counter()
@@ -221,20 +229,33 @@ def main():
           f"{grid.area[land & (crust.uplift > 20.0)].sum() / grid.area[land].sum():.1%} "
           f"of land uplifting > 20 m/Myr")
 
+    rock = lithology.build(grid, crust, crust.fossil, seed=args.seed,
+                           plate_params=plate_params)
+    print("[1b] rocks: " + ", ".join(
+        f"{lithology.NAMES[k]} {grid.area[rock == k].sum() / grid.area[land].sum():.0%}"
+        for k in sorted(lithology.NAMES) if k != lithology.WATER))
+
     print(f"[2-4] landscape evolution, {args.passes} passes coupled with climate")
     per_pass = max(1, args.steps // args.passes)
     cres = coupled.run(grid, crust.elevation, crust.uplift, is_ocean,
-                       passes=args.passes, steps_per_pass=per_pass, verbose=True)
+                       passes=args.passes, steps_per_pass=per_pass, clim=clim_params,
+                       erodibility=lithology.erodibility(rock, grid.area, land),
+                       verbose=True)
     z, clim = cres.elevation, cres.climate
+    sediment = cres.sediment_m
     print(f"    {cres.seconds:.0f} s, peaks {z[land].max():,.0f} m")
 
     if not args.no_glacial:
         print("[5] glacial erosion")
-        gres = glacial.erode(grid, z, clim.temperature_c, is_ocean)
+        gres = glacial.erode(grid, z, clim.temperature_season, clim.precipitation_season,
+                             is_ocean)
         moved = np.abs(gres.elevation - z)
         print(f"    glaciated {gres.glaciated[land].mean():.1%} of land, "
               f"{moved[land & gres.glaciated].mean():.0f} m mean lowering under ice")
+        # Ice takes the loose ground first.
+        sediment = np.maximum(sediment - np.maximum(z - gres.elevation, 0.0), 0.0)
         z = gres.elevation
+    rock = lithology.relabel_sediment(rock, sediment)
 
     # The coastline is not a constant of the pipeline. Erosion -- glacial erosion above
     # all, which cuts below its own outlet -- leaves ground below the datum that is joined
@@ -266,36 +287,69 @@ def main():
     # rivers, which is the drier world the whole of item 2c was about.
     print("[5c] climate on the new coastline")
     q = coupled.routed_discharge(grid, z, cres.discharge_weight, is_ocean)
-    clim = climate.compute_seasons(grid, z, land, discharge=q)
+    # And the lakes as they now lie, sized by the climate the erosion ended on.
+    lakes = hydrology.analyse(grid, z, is_ocean, clim.precipitation_mm,
+                              clim.temperature_c).lake_mask
+    clim = climate.compute_seasons(grid, z, land, clim_params, discharge=q, lake_mask=lakes)
     print(f"    land mean {clim.temperature_c[land].mean():.1f} C, "
           f"precip median "
           f"{climate._area_median(clim.precipitation_mm, grid.area, land):,.0f} mm")
 
+    # The ice that ships, on the coastline and climate that ship. Stage 5's own mask is of
+    # the ice that did the carving, before the reflood.
+    ice, ice_flux = glacial.ice_cover(grid, z, clim.temperature_season,
+                                      clim.precipitation_season, is_ocean)
+    print(f"    ice on {grid.area[ice].sum() / grid.area[land].sum():.1%} of land")
+
     print("[6] hydrology")
-    hyd = hydrology.analyse(grid, z, is_ocean, clim.precipitation_mm, clim.temperature_c)
+    hyd = hydrology.analyse(grid, z, is_ocean, clim.precipitation_mm, clim.temperature_c,
+                            temperature_season=clim.temperature_season,
+                            precipitation_season=clim.precipitation_season)
     endo = sum(1 for L in hyd.lakes if L["endorheic"])
     print(f"    {len(hyd.lakes)} lakes ({endo} endorheic), "
           f"{(hyd.river_width_m > 0).sum():,} river cells, "
           f"max discharge {hyd.discharge.max():,.3g} km^3/yr")
 
+    fr = flow.route(z, grid.neighbours, grid.arc_dist, grid.area, is_ocean)
+    slope = flow.ground_slope(fr, is_ocean)
+    cell_km = float(np.mean(grid.arc_dist[grid.neighbours >= 0]))
+    hyd_params = hydrology.HydrologyParams()
+    wetness = np.where(land, hydrology.wetness_index(
+        fr.acc, slope, cell_km, clim.precipitation_mm,
+        hydrology.potential_evapotranspiration(clim.temperature_c, hyd_params)),
+        0.0).astype(np.float32)
+    wetland = hydrology.wetland(wetness, land, hyd.lake_mask, ice, hyd_params.wetland_wetness)
+    print(f"    wetland on {grid.area[wetland].sum() / grid.area[land].sum():.1%} of land")
+    salt = hydrology.salt_flat(
+        grid, fr.rec, hyd.discharge, land, hyd.lake_mask, ice, sediment, slope,
+        clim.precipitation_mm, clim.temperature_c, hyd_params)
+    print(f"    salt flat on {grid.area[salt].sum() / grid.area[land].sum():.2%} of land")
+
     print("[7] biomes")
     biome = biomes.classify(clim.temperature_c, clim.precipitation_mm, land, z, grid.lat,
-                            lake_mask=hyd.lake_mask)
+                            lake_mask=hyd.lake_mask, ice_mask=ice,
+                            temperature_season=clim.temperature_season,
+                            precipitation_season=clim.precipitation_season, wetland=wetland,
+                            salt_flat=salt,
+                            river_width_m=hyd.river_width_m, neighbours=grid.neighbours)
     shares = biomes.summary(biome, grid.area, land)
     print("    " + ", ".join(f"{n} {s:.0%}" for n, s in shares[:4]))
 
-    kop = t_month = p_month = months = None
+    ground = soil.classify(land, hyd.lake_mask, ice, wetland, rock, sediment, slope,
+                           clim.temperature_c, clim.precipitation_mm)
+    print("    soil: " + ", ".join(
+        f"{soil.NAMES[k]} {grid.area[land & (ground == k)].sum() / grid.area[land].sum():.0%}"
+        for k in soil.NAMES if (land & (ground == k)).any()))
+
+    kop = months = None
     if clim.temperature_season is not None:
-        t_month = koppen.monthly_from_seasons(clim.temperature_season)
-        p_month = koppen.monthly_precipitation(clim.precipitation_season,
-                                               clim.precipitation_mm)
         # Month k sits at k/12 of the year, on the same clock as SEASON_PHASE. The
         # declination is the lagged one the climate was solved with, so its sign is which
         # hemisphere is having summer in that row.
-        cp = climate.ClimateParams()
         frac = np.arange(12) / 12.0
         months = {"year_fraction": frac.tolist(),
-                  "declination_deg": [float(climate.declination_deg(f * cp.days_per_year, cp))
+                  "declination_deg": [float(climate.declination_deg(
+                                         f * clim_params.days_per_year, clim_params))
                                       for f in frac]}
         kop = koppen.classify(clim.temperature_season, clim.precipitation_season, land,
                               grid.lat, annual_precip_mm=clim.precipitation_mm)
@@ -303,7 +357,6 @@ def main():
             f"{n.split()[0]} {s:.0%}" for n, s in koppen.summary(kop, grid.area, land)[:5]))
 
     print("[9] metrics on the mesh")
-    fr = flow.route(z, grid.neighbours, grid.arc_dist, grid.area, is_ocean)
     # 40 cells of drainage, not 6. The threshold has to sit ABOVE the channel head or the
     # slope-area regression is fitted across the hillslope limb as well as the fluvial one,
     # and theta comes out meaningless. At 9.77 km cells this could not happen -- 6 cells was
@@ -359,9 +412,10 @@ def main():
     # A post-process on what Stage 1 knew and the coastline that ships. Nothing reads it
     # back: it is here so the archive says where a sim should look for each resource.
     print("[7b] mineral prospectivity")
-    # The cratons are invented, from noise on sub-seeds of the world seed: the model has
-    # no crustal age and no mantle to derive them from. See terrain/minerals.py.
-    cratons = minerals.invent_cratons(grid, args.seed, crust.is_continental)
+    # Where iron formation lies inside the cratons is invented, from noise on a sub-seed of
+    # the world seed. See terrain/minerals.py.
+    cratons = minerals.invent_cratons(grid, args.seed, crust.is_continental,
+                                      craton=crust.fossil.craton)
     ore = minerals.resources(
         craton_margin_km=cratons["craton_margin_km"],
         iron_formation=cratons["iron_formation"],
@@ -373,9 +427,10 @@ def main():
         # The climate that ships, solved on the reflooded coastline.
         precipitation_mm=clim.precipitation_mm, temperature_c=clim.temperature_c,
         # The rivers that ship, for what they carry off a lode and drop downstream.
-        flow_receiver=fr.rec, slope=fr.slope, river_width_m=hyd.river_width_m,
-        cell_km=float(np.mean(grid.arc_dist[grid.neighbours >= 0])),
-        radius_km=grid.radius_km)
+        flow_receiver=fr.rec, slope=slope, river_width_m=hyd.river_width_m,
+        cell_km=cell_km,
+        radius_km=grid.radius_km, plate_params=plate_params,
+        subduction=crust.convergence.subduction, overriding=crust.convergence.overriding)
     print("    " + ", ".join(
         f"{name} on {grid.area[land & (score > 0.1)].sum() / grid.area[land].sum():.1%} "
         f"of land (peak {score.max():.2f})" for name, score in ore.items()))
@@ -387,25 +442,31 @@ def main():
         # Plates likewise: they were a fresh default here until the plate flags existed.
         "preset": args.preset,
         "crust": crust_params.__dict__, "plates": plate_params.__dict__,
-        "lem": stage2.LemParams().__dict__, "climate": climate.ClimateParams().__dict__,
+        "lem": stage2.LemParams().__dict__, "climate": clim_params.__dict__,
         "glacial": None if args.no_glacial else glacial.GlacialParams().__dict__,
         "hydrology": hydrology.HydrologyParams().__dict__,
+        "lithology": lithology.LithologyParams().__dict__,
         "minerals": minerals.MineralParams().__dict__,
         "minerals_invented": (
-            "field_resource_iron, and the craton-margin term of field_resource_copper, rest "
-            "on cratons drawn from noise by minerals.invent_cratons. The model has none of "
-            "its own."),
+            "field_resource_iron rests on iron-formation provinces drawn from noise inside "
+            "field_craton by minerals.invent_cratons. The model has none of its own."),
         "steps": args.steps, "passes": args.passes,
     }
     res = export.export_world(
-        out_dir, grid, z, land, args.seed, slope=fr.slope, drainage_km2=fr.acc,
+        out_dir, grid, z, land, args.seed, slope=slope, drainage_km2=fr.acc,
         temperature_c=clim.temperature_c, precipitation_mm=clim.precipitation_mm,
         biome=biome, koppen=kop, flow_receiver=fr.rec, discharge=hyd.discharge,
         river_width_m=hyd.river_width_m, margin_class=margin,
+        flow_peak_month=hyd.flow_peak_month, flow_peak_ratio=hyd.flow_peak_ratio,
+        flow_low_ratio=hyd.flow_low_ratio, wetness_index=wetness, wetland=wetland,
+        salt_flat=salt,
         lake_mask=hyd.lake_mask,
         lake_level_m=hyd.lake_level_m, lake_depth_m=hyd.lake_depth_m,
         lake_id=hyd.lake_id, endorheic=hyd.endorheic, lakes=hyd.lakes,
-        temperature_monthly_c=t_month, precipitation_monthly_mm=p_month, months=months,
+        glacier=ice, ice_flux=ice_flux,
+        temperature_season_c=clim.temperature_season,
+        precipitation_season_mm=clim.precipitation_season, months=months,
+        export_monthly=args.export_monthly,
         # Stage 1's plates, as generated. Unlike `margin` these are not re-derived after the
         # reflood: boundary type, motion and distance are geometry, not coastline. `uplift`
         # is the one field here that was masked by the Stage 1 coast, and it is exported as
@@ -416,6 +477,15 @@ def main():
         boundary_slip=crust.plates.boundary_slip,
         boundary_dist_km=crust.plates.boundary_dist_km,
         nearest_boundary=crust.plates.nearest_boundary,
+        subduction=crust.convergence.subduction,
+        overriding_plate=crust.convergence.overriding, foreland=crust.foreland,
+        fossil_belt_dist_km=crust.fossil.belt_dist_km,
+        fossil_subduction=crust.fossil.subduction, craton=crust.fossil.craton,
+        rock=np.where(land, rock, lithology.WATER).astype(np.uint8),
+        soil=ground,
+        sediment_m=np.where(land, sediment, 0.0).astype(np.float32),
+        paleolatitude_100myr_deg=plates.paleolatitude(
+            grid.xyz, crust.plates, 100.0).astype(np.float32),
         crust_thickness=crust.crust_thickness, uplift=crust.uplift,
         is_continental=crust.is_continental,
         resource_copper=ore["copper"], resource_iron=ore["iron"],

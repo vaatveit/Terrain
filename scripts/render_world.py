@@ -64,7 +64,7 @@ def main():
     h = args.width // 2
 
     grid = load_grid(int(manifest["grid"]["n"]), float(manifest["grid"]["radius_km"]))
-    _, fields, _ = export.load_native(d / "world.npz", grid=grid)
+    _, fields, _ = export.load_native(d / "world.npz", grid=grid, monthly=False)
 
     # One KD-tree, two fields. Biome is categorical and is always nearest -- the average of
     # 'tundra' and 'savanna' is not a biome -- so it never takes the --resample path.

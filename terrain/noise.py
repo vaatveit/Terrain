@@ -93,24 +93,26 @@ def simplex3(x, y, z, perm, grad):
     g2 = perm[ii + i2 + perm[jj + j2 + perm[kk + k2]]] % 12
     g3 = perm[ii + 1 + perm[jj + 1 + perm[kk + 1]]] % 12
 
+    # 0.5, not the commonly copied 0.6, which leaves a step at every cell face.
     n = 0.0
-    t0 = 0.6 - x0 * x0 - y0 * y0 - z0 * z0
+    t0 = 0.5 - x0 * x0 - y0 * y0 - z0 * z0
     if t0 > 0.0:
         t0 *= t0
         n += t0 * t0 * (grad[g0, 0] * x0 + grad[g0, 1] * y0 + grad[g0, 2] * z0)
-    t1 = 0.6 - x1 * x1 - y1 * y1 - z1 * z1
+    t1 = 0.5 - x1 * x1 - y1 * y1 - z1 * z1
     if t1 > 0.0:
         t1 *= t1
         n += t1 * t1 * (grad[g1, 0] * x1 + grad[g1, 1] * y1 + grad[g1, 2] * z1)
-    t2 = 0.6 - x2 * x2 - y2 * y2 - z2 * z2
+    t2 = 0.5 - x2 * x2 - y2 * y2 - z2 * z2
     if t2 > 0.0:
         t2 *= t2
         n += t2 * t2 * (grad[g2, 0] * x2 + grad[g2, 1] * y2 + grad[g2, 2] * z2)
-    t3 = 0.6 - x3 * x3 - y3 * y3 - z3 * z3
+    t3 = 0.5 - x3 * x3 - y3 * y3 - z3 * z3
     if t3 > 0.0:
         t3 *= t3
         n += t3 * t3 * (grad[g3, 0] * x3 + grad[g3, 1] * y3 + grad[g3, 2] * z3)
-    return 32.0 * n
+    # Keeps the standard deviation the 0.6 kernel had at a factor of 32: 0.426.
+    return 83.38 * n
 
 
 @njit(cache=True)

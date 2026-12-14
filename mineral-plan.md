@@ -1,6 +1,23 @@
 # A unified plan for ten minerals
 
-**Status: proposed. Nothing here is built.** Written 2026-12-13 against commit `b443bb6`,
+**Status: proposed, and on hold. Step 0 is done; nothing else here is built.** The terrain
+changed under this plan in December 2026, and several stand-ins below are no longer needed:
+
+| Planned here | Now in the model |
+|---|---|
+| Step 0, belt widths in the scoring | Done: `plate_params` is a required argument, and the weights were re-tuned at n=785 |
+| Old belts, belt-bounded cratons, past latitude (additions 1, 2) | `fossil.py`; fields `fossil_belt_dist_km`, `fossil_subduction`, `craton`, `paleolatitude_100myr_deg` |
+| Ocean-side or collision belts (addition 3) | `subduction`, `overriding_plate` |
+| Sediment fill as a rank (addition 5) | `sediment_m`, in metres |
+| Inferred rock map (addition 6), limestone | `rock`; limestone is class 5, at 15% of land |
+| Foreland band by distance | `foreland`, which also sinks the ground |
+| Closed basins for nitrates | `salt_flat`: filled dry basins, 0.05 to 0.19% of land. Use it with the dry-climate rule |
+| Bog iron from monthly rain | `wetland`, `wetness_index`, `soil` |
+
+Still missing: back-arc stretching (addition 4) and `seafloor_copper` (addition 7). **Every
+"measured" figure below comes from the old worlds. Re-run the prototype before building.**
+
+Written 2026-12-13 against commit `b443bb6`,
 and revised the same day after reading seven papers
 ([what changed](#what-the-seven-papers-changed)).
 It covers copper, tin, iron, gold, silver, lead, mercury, flint, nitrates and coal. Copper,
@@ -460,7 +477,7 @@ If you ever regenerate the worlds, **drawing plate edges to coasts is the one I 
 
 ## Build order
 
-### Step 0: fix the belt width
+### Step 0: fix the belt width — done
 
 `generate_world.py` and `tune_mineral_weights.py` never pass the world's plate settings to the
 scoring, so `deposit_scores` falls back on default widths. The `continents` preset widens

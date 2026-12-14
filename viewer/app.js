@@ -20,6 +20,7 @@ const MODES = [
   { key: 'uplift', label: 'uplift' },
   { key: 'plates', label: 'plates' },
   { key: 'landmasses', label: 'landmasses' },
+  { key: 'rock', label: 'rock' },
 ];
 const VERTS_PER_CELL = 7;
 const INDICES_PER_CELL = 18;
@@ -45,7 +46,7 @@ in float aElev;
 in float aElevFlat;
 uniform sampler2D uSA;      // elevation, temperature, precipitation, discharge
 uniform sampler2D uSB;      // uplift, river width, lake level, landmass rank
-uniform sampler2D uCodes;   // biome, flags (land|lake<<1|river<<2), koppen+1, plate
+uniform sampler2D uCodes;   // biome, flags (land|lake<<1|river<<2|rock<<3), koppen+1, plate
 uniform int uTexW;
 uniform int uCellOffset;    // first cell of this chunk
 uniform float uExag;
@@ -117,6 +118,7 @@ uniform vec2 uRiverRange;
 uniform vec3 uLightDir;
 uniform sampler2D uBiomePal;
 uniform sampler2D uKoppenPal;
+uniform sampler2D uRockPal;
 uniform sampler2D uLandPal;
 uniform float uLandPalSize;
 uniform vec3 uRingDir;
@@ -207,6 +209,7 @@ vec3 cellColour() {
     return ramp(vec3(0.85), vec3(0.93, 0.62, 0.25), vec3(0.62, 0.08, 0.10),
                 u / max(uRange.y, 1e-3));
   }
+  if (uMode == 9) return texelFetch(uRockPal, ivec2(flags >> 3, 0), 0).rgb;
   // landmasses: the ten largest in fixed colours, smaller ones grey
   float r = vB.w;
   if (r >= 1.0 && r <= uLandPalSize) return texelFetch(uLandPal, ivec2(int(r) - 1, 0), 0).rgb;
@@ -248,6 +251,7 @@ vec3 diffColour() {
   if (landA != landB) return mix(landA ? ONLY_A : ONLY_B, DEEP, 0.45);
   if (uMode == 1) return vOC.z == vC.z ? SAME : CHANGED;
   if (uMode == 2) return vOC.x == vC.x ? SAME : CHANGED;
+  if (uMode == 9) return (int(vOC.y) >> 3) == (int(vC.y) >> 3) ? SAME : CHANGED;
   if (uMode == 3) return diverge((vOA.y - vA.y) / R);
   if (uMode == 4) return diverge(logRatio(vOA.z, vA.z, 1.0) / R);
   if (uMode == 5) return diverge(logRatio(vOA.w, vA.w, 1e-9) / R);
@@ -435,14 +439,14 @@ async function loadWorld(name, onStatus) {
     return { mesh, material, pickMaterial, axis: ch.axis, cap: ch.cap };
   });
 
-  const present = (channel, offset) => {
+  const present = (channel, offset, shift = 0) => {
     const seen = new Set();
-    for (let i = 0; i < cells; i++) if (codes[i * 4 + 1] & 1) seen.add(codes[i * 4 + channel] - offset);
+    for (let i = 0; i < cells; i++) if (codes[i * 4 + 1] & 1) seen.add((codes[i * 4 + channel] >> shift) - offset);
     return seen;
   };
   return {
     name, meta, geom, own, mesh: group, parts, sA, sB, codes,
-    biomesPresent: present(0, 0), koppenPresent: present(2, 1),
+    biomesPresent: present(0, 0), koppenPresent: present(2, 1), rockPresent: present(1, 0, 3),
     usePick(on) {
       for (const p of parts) p.mesh.material = on ? p.pickMaterial : p.material;
     },
@@ -491,6 +495,7 @@ const shared = {
   uLightDir: { value: new THREE.Vector3(1, 0.4, 0.6).normalize() },
   uBiomePal: { value: paletteTexture([[0, 0, 0]]) },
   uKoppenPal: { value: paletteTexture([[0, 0, 0]]) },
+  uRockPal: { value: paletteTexture([[0, 0, 0]]) },
   uLandPal: { value: paletteTexture(LANDMASS_COLOURS) },
   uLandPalSize: { value: LANDMASS_COLOURS.length },
   uRingDir: { value: new THREE.Vector3(1, 0, 0) },
@@ -681,8 +686,10 @@ function afterWorldsChanged() {
   if (ws.length) {
     shared.uBiomePal.value.dispose();
     shared.uKoppenPal.value.dispose();
+    shared.uRockPal.value.dispose();
     shared.uBiomePal.value = paletteTexture(classPalette(ws[0].meta.biomes));
     shared.uKoppenPal.value = paletteTexture(classPalette(ws[0].meta.koppen));
+    shared.uRockPal.value = paletteTexture(classPalette(ws[0].meta.rocks));
     if (!exagTouched) {
       // About 3% of the radius for the higher peak, so relief reads on any planet size.
       const r = Math.min(...ws.map((w) => w.meta.stats.radiusKm * 1000));
@@ -880,11 +887,16 @@ function renderLegend() {
   const key = MODES[modeIndex].key;
   const r = shared.uRange.value;
   const e = shared.uElevRange.value;
-  if (key === 'koppen' || key === 'biome') {
-    const rows = ws[0].meta[key === 'koppen' ? 'koppen' : 'biomes'];
-    const seen = new Set(ws.flatMap((w) => [...(key === 'koppen' ? w.koppenPresent : w.biomesPresent)]));
-    swatches(key === 'koppen' ? 'Köppen-Geiger (land classes on either globe)' : 'Whittaker biome',
-      rows.filter((row) => seen.has(row.code)).map((row) => [row.color, row.name]));
+  const classed = {
+    koppen: ['Köppen-Geiger (land classes on either globe)', 'koppen', 'koppenPresent'],
+    biome: ['Biome', 'biomes', 'biomesPresent'],
+    rock: ['rock at the surface', 'rocks', 'rockPresent'],
+  }[key];
+  if (classed) {
+    const [title, palette, present] = classed;
+    const seen = new Set(ws.flatMap((w) => [...w[present]]));
+    swatches(title,
+      ws[0].meta[palette].filter((row) => seen.has(row.code)).map((row) => [row.color, row.name]));
   } else if (key === 'elevation') {
     gradient('land elevation, shared scale (sea: shallow → deep)',
       [[0.247, 0.420, 0.243], [0.580, 0.635, 0.373], [0.741, 0.639, 0.420], [0.545, 0.408, 0.322], [0.96, 0.96, 0.97]],
@@ -988,6 +1000,7 @@ function describe(w, cell) {
     elevation: `${fmt(a(0))} m`,
     biome: land ? name(w.meta.biomes, c(0)) : '—',
     koppen: land && c(2) > 0 ? name(w.meta.koppen, c(2) - 1) : '—',
+    rock: land && flags >> 3 ? name(w.meta.rocks, flags >> 3) : '—',
     temperature: `${fmt(a(1), 1)} °C`,
     precipitation: land ? `${fmt(a(2))} mm` : '—',
     discharge: land && a(3) > 0 ? `${a(3).toExponential(2)} km³/yr` : '—',

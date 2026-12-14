@@ -25,7 +25,7 @@ import time
 import numpy as np
 
 from terrain import climate as climate_mod
-from terrain import stage2
+from terrain import hydrology, stage2
 
 
 @dataclasses.dataclass
@@ -41,6 +41,8 @@ class CoupledResult:
     seconds: float
     # Per pass: (pass index, mean |dz| between passes, max elevation, mean precip on land)
     convergence: list
+    sediment_m: np.ndarray = None  # stage2.EvolveResult's, after every pass
+    lake_mask: np.ndarray = None   # standing water `climate` was solved with
 
 
 def _relief_neutral_scale(p, area, land_mask, floor, exponent, lo=1e-6, hi=1e6):
@@ -167,7 +169,8 @@ def routed_discharge(grid, z, weight, is_ocean):
 
 def run(grid, z0, uplift_m_per_myr, is_ocean, lem: stage2.LemParams = None,
         clim: climate_mod.ClimateParams = None, passes=3, steps_per_pass=200,
-        discharge_floor=DISCHARGE_FLOOR, verbose=False, seasonal=True) -> CoupledResult:
+        discharge_floor=DISCHARGE_FLOOR, verbose=False, seasonal=True,
+        erodibility=None) -> CoupledResult:
     """Alternate erosion and climate until the pair stops moving.
 
     The loop now runs in both directions. Climate drives erosion through discharge, as it
@@ -189,6 +192,8 @@ def run(grid, z0, uplift_m_per_myr, is_ocean, lem: stage2.LemParams = None,
     solve = (climate_mod.compute_seasons if seasonal else climate_mod.compute_climate)
 
     t0 = time.perf_counter()
+    # The coastline is fixed for the whole loop, so what rests on it is computed once.
+    setup = climate_mod.ClimateSetup(grid, land_mask, clim)
     convergence = []
     cl = None
     weight = None
@@ -198,19 +203,26 @@ def run(grid, z0, uplift_m_per_myr, is_ocean, lem: stage2.LemParams = None,
     # construction: there is no drainage network until something has been eroded. See
     # `climate.river_evaporation`.
     discharge = None
+    sediment = subsided = None
+    # Likewise the lakes: hydrology's water balance on the last pass's climate sizes them.
+    lakes = None
 
     for p_i in range(passes):
         # Climate on the CURRENT topography -- this is the half of the loop that makes it
         # a loop rather than a one-off post-process.
-        cl = solve(grid, z, land_mask, clim, discharge=discharge)
+        cl = solve(grid, z, land_mask, clim, discharge=discharge, setup=setup, lake_mask=lakes)
         weight = discharge_weight(grid.area, cl.precipitation_mm, land_mask,
                                   floor=discharge_floor, exponent=lem.m / lem.n)
 
         before = z.copy()
         res = stage2.evolve(grid, z, uplift_m_per_myr, is_ocean, lem,
-                            n_steps=steps_per_pass, discharge_weight=weight)
-        z = res.elevation
+                            n_steps=steps_per_pass, discharge_weight=weight,
+                            sediment_m=sediment, erodibility=erodibility,
+                            subsided_m=subsided)
+        z, sediment, subsided = res.elevation, res.sediment_m, res.subsided_m
         discharge = routed_discharge(grid, z, weight, is_ocean)
+        lakes = hydrology.analyse(grid, z, is_ocean, cl.precipitation_mm,
+                                  cl.temperature_c).lake_mask
 
         moved = float(np.abs(z[land_mask] - before[land_mask]).mean())
         convergence.append((p_i, moved, float(z[land_mask].max()),
@@ -223,7 +235,8 @@ def run(grid, z0, uplift_m_per_myr, is_ocean, lem: stage2.LemParams = None,
     # `solve`, not `compute_climate` -- calling the plain one here left the loop eroding on
     # a seasonal year while the world was exported carrying an equinox one, and the two
     # differ by 22% at the median cell.
-    cl = solve(grid, z, land_mask, clim, discharge=discharge)
+    cl = solve(grid, z, land_mask, clim, discharge=discharge, setup=setup, lake_mask=lakes)
     return CoupledResult(elevation=z, climate=cl, discharge_weight=weight,
                          discharge=discharge, passes=passes,
-                         seconds=time.perf_counter() - t0, convergence=convergence)
+                         seconds=time.perf_counter() - t0, convergence=convergence,
+                         sediment_m=sediment, lake_mask=lakes)

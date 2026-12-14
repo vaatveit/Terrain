@@ -38,13 +38,13 @@ import numpy as np
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from terrain import biomes, koppen, plates, stage1  # noqa: E402
+from terrain import biomes, koppen, lithology, plates, stage1  # noqa: E402
 from terrain.grid import Grid, build_goldberg  # noqa: E402
 
 VIEWER_DIR = ROOT / "viewer"
 DATA_DIR = ROOT / "data"
 CACHE_DIR = DATA_DIR / "viewer_cache"
-EXPORT_VERSION = 2
+EXPORT_VERSION = 3
 POS_SCALE = 32767.0
 # Cells per pass. A whole n=785 grid at once would hold several (6.2M, 6, 3) float64
 # temporaries, ~0.9 GB each.
@@ -164,11 +164,12 @@ def export_geometry(grid, path):
 # World export
 # --------------------------------------------------------------------------------------
 
-# Only the fields drawn here: an n=785 world.npz also carries ~0.6 GB of monthly climate.
+# Only the fields drawn here: an n=785 world.npz also carries the seasonal climate.
 FIELDS = ("_n", "_radius_km", "_seed", "field_elevation", "field_land_mask",
           "field_lake_mask", "field_river_width_m", "field_temperature_c",
           "field_precipitation_mm", "field_discharge_km3_per_yr", "field_uplift",
-          "field_lake_level_m", "field_koppen", "field_biome", "field_plate_id")
+          "field_lake_level_m", "field_koppen", "field_biome", "field_plate_id",
+          "field_rock")
 
 
 def _palette(module):
@@ -269,7 +270,9 @@ def export_world(world_dir, out_dir, name):
                           np.where(lake, f.get("field_lake_level_m", zero), 0.0),
                           rank], axis=1)
     flags = (land.astype(np.uint8) | (lake.astype(np.uint8) << 1)
-             | ((np.nan_to_num(river_w) > 0).astype(np.uint8) << 2))
+             | ((np.nan_to_num(river_w) > 0).astype(np.uint8) << 2)
+             # The four codes are full, so the rock rides in the flags' spare bits: 0..8.
+             | (f.get("field_rock", np.zeros(cells, np.uint8)) << 3))
     k = f.get("field_koppen", np.full(cells, -1, np.int8)).astype(np.int16) + 1
     codes = np.stack([f.get("field_biome", np.zeros(cells, np.uint8)), flags,
                       k.astype(np.uint8),
@@ -331,6 +334,7 @@ def export_world(world_dir, out_dir, name):
         "plates": int(f["field_plate_id"].max()) + 1 if "field_plate_id" in f else 0,
         "biomes": _palette(biomes),
         "koppen": _palette(koppen),
+        "rocks": _palette(lithology),
     }
     (out_dir / "meta.json").write_text(json.dumps(meta))
     return meta

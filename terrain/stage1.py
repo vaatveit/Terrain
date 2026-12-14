@@ -126,8 +126,8 @@ def separate_inland_basins(land, neighbours, area, labels, stack):
     n_lab = label_components(water, neighbours, labels, stack)
     if n_lab <= 1:
         return 0, 0.0
-    sizes = np.zeros(n_lab, dtype=np.float64)
-    np.add.at(sizes, labels[water], area[water].astype(np.float64))
+    sizes = np.bincount(labels[water], weights=area[water].astype(np.float64),
+                        minlength=n_lab)
     inland = water & (labels != int(np.argmax(sizes)))
     land[inland] = True
     return n_lab - 1, float(area[inland].sum())
@@ -165,8 +165,8 @@ def landmass_areas(land, neighbours, area, labels, stack):
     not describe the same set of components -- and they no longer sum to the land area.
     """
     n_lab = label_components(np.ascontiguousarray(land), neighbours, labels, stack)
-    sizes = np.zeros(n_lab, dtype=np.float64)
-    np.add.at(sizes, labels[land], area[land].astype(np.float64))
+    sizes = np.bincount(labels[land], weights=area[land].astype(np.float64),
+                        minlength=n_lab)
     return np.sort(sizes)[::-1]
 
 
@@ -241,8 +241,8 @@ def generate_crust(grid, params: CrustParams = None, seed: int = 0,
     labels = np.empty(n, dtype=np.int32)
     stack = np.empty(n, dtype=np.int32)
     n_lab = label_components(land, np.ascontiguousarray(grid.neighbours), labels, stack)
-    sizes = np.zeros(n_lab, dtype=np.float64)
-    np.add.at(sizes, labels[land], grid.area[land].astype(np.float64))
+    sizes = np.bincount(labels[land], weights=grid.area[land].astype(np.float64),
+                        minlength=n_lab)
     too_small = sizes < p.min_island_area_km2
     pruned = land & too_small[np.clip(labels, 0, None)]
     land[pruned] = False
@@ -286,11 +286,15 @@ class TectonicCrust(Crust):
     margin_class: np.ndarray = None
     uplift: np.ndarray = None
     is_continental: np.ndarray = None
+    convergence: object = None      # plates.Convergence
+    foreland: np.ndarray = None     # plates.foreland
+    fossil: object = None           # fossil.FossilEpoch
 
 
 def generate_crust_tectonic(grid, params: CrustParams = None,
                             plate_params=None, seed: int = 0,
-                            uplift_contrast_cap=None, verbose: bool = False):
+                            uplift_contrast_cap=None, verbose: bool = False,
+                            with_fossil: bool = True):
     """Full Stage 1: crust from noise, tectonics from plates, elevation from isostasy.
 
     The ordering is the load-bearing decision. Crust type comes first and independently,
@@ -314,7 +318,11 @@ def generate_crust_tectonic(grid, params: CrustParams = None,
      11 classify_margins   passive vs active coast
     and derive_uplift as a separate operator, so uplift models can be swapped without
     regenerating plates.
+
+    `with_fossil` also draws the older plates of `terrain/fossil.py`. They change nothing
+    here; the rock map and the minerals read them.
     """
+    from terrain import fossil as fossil_mod
     from terrain import plates as plates_mod
 
     p = params or CrustParams()
@@ -351,15 +359,9 @@ def generate_crust_tectonic(grid, params: CrustParams = None,
     log(f"{pl.sites.shape[0]} plates, {n_bound:,} boundary cells")
 
     # 7. Crustal root under orogens; thinning at rifts.
-    conv = pl.boundary_type != plates_mod.NONE
-    scale = np.percentile(np.abs(pl.boundary_stress[conv]), 90) if conv.any() else 1.0
-    near = pl.nearest_boundary
-    near_type = np.zeros(n, dtype=np.uint8)
-    near_stress = np.zeros(n, dtype=np.float32)
-    ok = near >= 0
-    near_type[ok] = pl.boundary_type[near[ok]]
-    near_stress[ok] = pl.boundary_stress[near[ok]]
-    strength = np.clip(np.abs(near_stress) / max(scale, 1e-6), 0.0, 1.5)
+    near_type, strength = plates_mod.boundary_strength(pl, pp)
+    conv = plates_mod.convergence(grid, pl, is_continental, pp)
+    collision, _ = conv.weights()
     # Same world-scale rescale derive_uplift does; see PlateParams.for_radius.
     decay_km = pp.for_radius(pl.radius_km).orogen_decay_km if pl.radius_km \
         else pp.orogen_decay_km
@@ -367,7 +369,7 @@ def generate_crust_tectonic(grid, params: CrustParams = None,
 
     thickness = thickness + np.where(
         near_type == plates_mod.CONVERGENT,
-        pp.convergent_thickening_km * decay * strength * c, 0.0)
+        pp.convergent_thickening_km * decay * strength * c * collision, 0.0)
     thickness = thickness - np.where(
         near_type == plates_mod.DIVERGENT,
         pp.divergent_thinning_km * decay * strength * c, 0.0)
@@ -384,8 +386,8 @@ def generate_crust_tectonic(grid, params: CrustParams = None,
     labels = np.empty(n, dtype=np.int32)
     stack = np.empty(n, dtype=np.int32)
     n_lab = label_components(land, np.ascontiguousarray(grid.neighbours), labels, stack)
-    sizes = np.zeros(n_lab, dtype=np.float64)
-    np.add.at(sizes, labels[land], grid.area[land].astype(np.float64))
+    sizes = np.bincount(labels[land], weights=grid.area[land].astype(np.float64),
+                        minlength=n_lab)
     too_small = sizes < p.min_island_area_km2
     pruned = land & too_small[np.clip(labels, 0, None)]
     land[pruned] = False
@@ -402,7 +404,8 @@ def generate_crust_tectonic(grid, params: CrustParams = None,
     # 11 + uplift.
     margin = plates_mod.classify_margins(grid, land, pl)
     uplift = plates_mod.derive_uplift(pl, is_continental, land, pp,
-                                      contrast_cap=uplift_contrast_cap)
+                                      contrast_cap=uplift_contrast_cap,
+                                      convergence=conv)
     log(f"uplift {uplift[land].min():.0f}..{uplift[land].max():.0f} m/Myr")
 
     return TectonicCrust(
@@ -420,6 +423,10 @@ def generate_crust_tectonic(grid, params: CrustParams = None,
         margin_class=margin,
         uplift=uplift,
         is_continental=is_continental,
+        convergence=conv,
+        foreland=plates_mod.foreland(pl, is_continental, pp, conv),
+        fossil=(fossil_mod.fossil_epoch(grid, is_continental, pl, pp, seed)
+                if with_fossil else None),
     )
 
 

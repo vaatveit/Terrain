@@ -15,6 +15,7 @@ Run:  .venv\\Scripts\\python.exe scripts\\tune_mineral_weights.py data/world_a d
 """
 
 import argparse
+import dataclasses
 import math
 import pathlib
 import sys
@@ -23,7 +24,7 @@ import numpy as np
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
-from terrain import export, minerals  # noqa: E402
+from terrain import export, minerals, plates  # noqa: E402
 
 from generate_world import load_or_build  # noqa: E402
 
@@ -52,9 +53,18 @@ def type_mass(world_dir):
     """Each deposit type's score summed over area, per unit of the world's land area."""
     d = np.load(pathlib.Path(world_dir) / "world.npz", allow_pickle=False)
     grid = load_or_build(int(d["_n"]))
-    _, fields, meta = export.load_native(pathlib.Path(world_dir) / "world.npz", grid=grid)
-    cratons = minerals.invent_cratons(grid, meta["seed"], fields["is_continental"])
+    _, fields, meta = export.load_native(pathlib.Path(world_dir) / "world.npz", grid=grid,
+                                         monthly=False)
+    cratons = minerals.invent_cratons(grid, meta["seed"], fields["is_continental"],
+                                      craton=fields.get("craton"))
+    # The belts this world was built with. An older world lacks the newest parameters, and
+    # one from before subduction was modelled carries neither of its fields.
+    known = {f.name for f in dataclasses.fields(plates.PlateParams)}
+    plate_params = plates.PlateParams(**{k: v for k, v in meta["params"]["plates"].items()
+                                         if k in known})
     scores = minerals.deposit_scores(
+        plate_params=plate_params, subduction=fields.get("subduction"),
+        overriding=fields.get("overriding_plate"),
         radius_km=grid.radius_km, cell_km=float(grid.arc_dist[grid.neighbours >= 0].mean()),
         craton_margin_km=cratons["craton_margin_km"],
         iron_formation=cratons["iron_formation"], **{k: fields[k] for k in FIELDS})

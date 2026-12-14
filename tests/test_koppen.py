@@ -128,3 +128,45 @@ def test_dry_summer_is_judged_against_the_wettest_winter_month():
     assert p_m[warm, 0].min() >= p_m[cold, 0].min() / 3.0
     k = koppen.classify(t, p, land, np.array([38.0]), annual_precip_mm=annual)
     assert k[0] == koppen.CSA, f"got {koppen.NAMES[int(k[0])]}"
+
+
+def test_koppen_is_the_same_in_slices(monkeypatch):
+    """`classify` works through the grid in slices; where they fall must not show."""
+    rng = np.random.default_rng(3)
+    n = 1200
+    t = rng.uniform(-20, 30, n) + rng.uniform(0, 18, (4, n))
+    p = rng.uniform(0, 3000, (4, n))
+    land = rng.random(n) < 0.8
+    annual = p.mean(axis=0)
+    lat = np.zeros(n)
+    whole = koppen.classify(t, p, land, lat, annual_precip_mm=annual)
+    monkeypatch.setattr(koppen, "CHUNK", 500)
+    widest = []
+    real = koppen.monthly_from_seasons
+    monkeypatch.setattr(koppen, "monthly_from_seasons",
+                        lambda s, months=12: widest.append(s.shape[1]) or real(s, months))
+    assert np.array_equal(koppen.classify(t, p, land, lat, annual_precip_mm=annual), whole)
+    assert np.array_equal(koppen.classify(t, p, land, lat), whole)
+    assert max(widest) == 500
+
+
+def _year(mean, swing, summer, winter):
+    """One cell: temperature and rain (mm a month) both peaking at the second sample."""
+    t = np.array([mean - swing, mean, mean + swing, mean])[:, None]
+    r = np.array([winter, (summer + winter) / 2, summer, (summer + winter) / 2])[:, None]
+    annual = koppen.monthly_from_seasons(r).sum(axis=0)
+    return int(koppen.classify(t, r, np.ones(1, bool), np.full(1, 30.0),
+                               annual_precip_mm=annual)[0])
+
+
+def test_a_monsoon_is_dry_winter():
+    assert _year(20.0, 12.0, 300.0, 5.0) == koppen.CWA
+    assert _year(20.0, 12.0, 150.0, 150.0) == koppen.CFA
+    assert _year(10.0, 20.0, 300.0, 5.0) == koppen.DWA       # coldest month -10 C
+    assert _year(12.0, 9.0, 300.0, 5.0) == koppen.CWB        # no month over 22 C
+
+
+def test_the_old_codes_have_not_moved():
+    assert (koppen.CSA, koppen.EF) == (7, 14)
+    assert (koppen.CWA, koppen.CWB, koppen.DWA, koppen.DWB, koppen.DWC) == (15, 16, 17, 18, 19)
+    assert set(koppen.COLOURS) == set(koppen.NAMES) == set(range(20))
