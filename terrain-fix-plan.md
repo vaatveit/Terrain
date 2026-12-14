@@ -622,8 +622,8 @@ def test_a_world_with_no_arcs_still_builds():  # no convergent boundary: those s
 
 **Interfaces:** `compute_seasons(..., lake_mask=None)`. A lake cell's open-water fraction is 1. Coast distance becomes the smaller of the cached distance to the sea and the distance to lakes of at least `inland_sea_km2 = 50` (*judgement*), so large lakes moderate temperature as the sea does; the KD-tree for those is built once per solve, not per season. `coupled.run` gets the mask from `hydrology.analyse` after each pass, so the water balance decides how big each lake is. The final climate in `generate_world.py` needs one extra hydrology run before step `[5c]`.
 
-- [ ] **Step 1: Failing tests** `test_an_inland_sea_waters_and_cools_its_shores` (put a 60 km² lake in the widest continent: rain within 2 km rises, and summer-to-winter range falls); `test_no_lakes_is_the_old_climate` (`None` and an all-false mask give identical arrays); `test_the_first_pass_needs_no_lakes` (a one-pass coupled run completes).
-- [ ] **Step 2:** Implement; run both test files; commit.
+- [x] **Step 1: Failing tests** `test_an_inland_sea_waters_and_cools_its_shores` (put a 60 km² lake in the widest continent: rain within 2 km rises, and summer-to-winter range falls); `test_no_lakes_is_the_old_climate` (`None` and an all-false mask give identical arrays); `test_the_first_pass_needs_no_lakes` (a one-pass coupled run completes).
+- [x] **Step 2:** Implement; run both test files; commit.
 
 ### Task 23: Monthly runoff with snow (H2)
 

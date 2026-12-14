@@ -543,6 +543,7 @@ for `n=1`.
 | `saturation_gain` | 0.06 | how fast warm air holds more water |
 | `evaporation` | 1.0 | ocean source strength |
 | `river_evaporation` | 1.0 | open water inland evaporates too, at the ocean's strength per unit area. **The only moisture source that does not depend on the rain falling where it stands** — `land_recycling` returns a fraction of local rain, so its gain is under one and a far interior converges to zero however it is tuned. Set to 0.0 to restore the ocean-only model |
+| `inland_sea_km2` | 50 | a lake this large moderates temperature as the sea does. *Judgement*; scales with the sphere. Every lake evaporates as open water whatever its size |
 | `river_runoff_mm` | 600 | mean runoff that turns routed drainage area into a discharge, whose channel width (`flow.channel_width_m`) over the cell width is the open-water share |
 | `advection_span_km` | 200 | how far the fixed-point sweep carries moisture, as a distance rather than a sweep count. **Replaces `iterations` = 400, which was a reach in cells** — 40 km, so 1.9 R at n=256 but 0.62 R at n=785, and the big worlds were left unfinished in exactly the interiors that were the complaint |
 | `target_median_precip_mm` | 600 | final scaling, on Earth's land **median**; the model gives a pattern, not absolute depths, and its wet tail makes the mean a statistic of the tail rather than of the world |

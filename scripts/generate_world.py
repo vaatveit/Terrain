@@ -287,7 +287,10 @@ def main():
     # rivers, which is the drier world the whole of item 2c was about.
     print("[5c] climate on the new coastline")
     q = coupled.routed_discharge(grid, z, cres.discharge_weight, is_ocean)
-    clim = climate.compute_seasons(grid, z, land, clim_params, discharge=q)
+    # And the lakes as they now lie, sized by the climate the erosion ended on.
+    lakes = hydrology.analyse(grid, z, is_ocean, clim.precipitation_mm,
+                              clim.temperature_c).lake_mask
+    clim = climate.compute_seasons(grid, z, land, clim_params, discharge=q, lake_mask=lakes)
     print(f"    land mean {clim.temperature_c[land].mean():.1f} C, "
           f"precip median "
           f"{climate._area_median(clim.precipitation_mm, grid.area, land):,.0f} mm")

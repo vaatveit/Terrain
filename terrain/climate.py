@@ -302,6 +302,9 @@ class ClimateParams:
     # exactly. Note the term is only available where a discharge field exists -- the first
     # pass of `coupled.run` has none and runs without it, by construction.
     river_evaporation: float = 1.0
+    # A lake this large moderates temperature as the sea does. JUDGEMENT, and world-scale
+    # like the continentality length it feeds: about the Caspian's share of Earth.
+    inland_sea_km2: float = 50.0
     # Runoff that turns the routed drainage area into a discharge, mm/yr: this world's mean
     # over land. The routed field is precipitation-weighted already, so a mean is what is
     # left to supply.
@@ -1599,7 +1602,7 @@ def open_water_fraction(discharge_km2, p: ClimateParams, spacing_km):
 
 def precipitation(grid, elevation_m, land_mask, temperature_c, wind, p: ClimateParams,
                   spacing_km=None, decl_deg=0.0, anchor=True, discharge=None, rev=None,
-                  meander=None):
+                  meander=None, lake_mask=None):
     """Steady-state moisture transport with orographic and background rainout.
 
     `anchor=False` returns the pattern in the solver's own arbitrary units instead of
@@ -1609,7 +1612,8 @@ def precipitation(grid, elevation_m, land_mask, temperature_c, wind, p: ClimateP
     `discharge` is the routed accumulation over land, in km^2 of contributing area, and it
     is what lets an interior be watered by rain that fell somewhere else. None -- the first
     pass of `coupled.run`, and every caller that has no topography solved yet -- gives the
-    ocean-only model exactly. See `river_evaporation`.
+    ocean-only model exactly. See `river_evaporation`. `lake_mask` cells are open water from
+    edge to edge.
     """
     n = grid.cell_count
     nbr = np.ascontiguousarray(grid.neighbours)
@@ -1630,10 +1634,12 @@ def precipitation(grid, elevation_m, land_mask, temperature_c, wind, p: ClimateP
     # The land source rides on the same deficit-filling mechanism the ocean uses in
     # `_advect_step`, which is what keeps it bounded: it can fill air up to saturation and
     # never past it, so no amount of river can make a cell diverge.
-    if discharge is not None and p.river_evaporation > 0.0:
-        river = (p.river_evaporation * capacity
-                 * open_water_fraction(discharge, p, spacing_km))
-        source = np.where(land_mask, river, source)
+    if p.river_evaporation > 0.0 and not (discharge is None and lake_mask is None):
+        water = (np.zeros(n) if discharge is None
+                 else open_water_fraction(discharge, p, spacing_km))
+        if lake_mask is not None:
+            water = np.where(lake_mask, 1.0, water)
+        source = np.where(land_mask, p.river_evaporation * capacity * water, source)
 
     # Orographic loss: how much of an incoming parcel survives the forced ascent into
     # this cell. Averaged over the upwind neighbours, weighted by how much comes from each.
@@ -1870,12 +1876,41 @@ class ClimateSetup:
         self.coast_distance_km = dist
         self._mean_insol = None
         self._anomalies = {}
+        self._water = None
 
     def check(self, grid, land_mask, params):
         if grid is not self.grid or not np.array_equal(land_mask, self.land_mask):
             raise ValueError("this ClimateSetup was built for another coastline")
         if params != self.params:
             raise ValueError("this ClimateSetup was built with other parameters")
+
+    def water_distance_km(self, lake_mask):
+        """Distance to the sea or to an inland sea, whichever is nearer.
+
+        A lake of `inland_sea_km2` or more moderates the air around it as the sea does. The
+        last answer is kept, since the four seasons of a year ask for the same one.
+        """
+        from terrain import plates, stage1
+
+        if lake_mask is None:
+            return self.coast_distance_km
+        lake = np.ascontiguousarray(lake_mask, dtype=bool)
+        if self._water is None or not np.array_equal(self._water[0], lake):
+            g, n = self.grid, self.grid.cell_count
+            labels = np.empty(n, dtype=np.int32)
+            count = stage1.label_components(lake, np.ascontiguousarray(g.neighbours), labels,
+                                            np.empty(n, dtype=np.int32))
+            dist = self.coast_distance_km
+            if count:
+                km2 = np.bincount(labels[lake], weights=g.area[lake], minlength=count)
+                least = self.params.inland_sea_km2 * (g.radius_km / R_WORLD_KM) ** 2
+                large = lake & (km2 >= least)[np.maximum(labels, 0)]
+                to_lake = np.empty(n, dtype=np.float32)
+                plates.boundary_distance(large, g.xyz, g.radius_km, to_lake,
+                                         np.empty(n, dtype=np.int32), np.inf)
+                dist = np.minimum(dist, to_lake)
+            self._water = lake.copy(), dist
+        return self._water[1]
 
     @property
     def mean_insol(self):
@@ -1900,7 +1935,8 @@ class ClimateSetup:
 
 def compute_climate(grid, elevation_m, land_mask, params: ClimateParams = None,
                     decl_deg=0.0, anchor=True, discharge=None,
-                    setup: ClimateSetup = None) -> Climate:
+                    setup: ClimateSetup = None, lake_mask=None) -> Climate:
+    """One solve at one declination. `lake_mask` marks cells that are wholly open water."""
     p = params or ClimateParams()
     if setup is None:
         setup = ClimateSetup(grid, land_mask, p)
@@ -1918,7 +1954,7 @@ def compute_climate(grid, elevation_m, land_mask, params: ClimateParams = None,
     # MONSOON wind, because that one blows toward warm land -- so the plain three-cell wind
     # carries the ocean heat, and the thermally corrected wind carries the rain.
     anom, maritime = setup.anomalies(decl_deg)
-    t, seasonality = temperature(grid, elevation_m, setup.coast_distance_km, p,
+    t, seasonality = temperature(grid, elevation_m, setup.water_distance_km(lake_mask), p,
                                  maritime_anom=maritime, decl_deg=decl_deg,
                                  mean_insol=setup.mean_insol if decl_deg != 0.0 else None,
                                  land_mask=land_mask)
@@ -1927,7 +1963,7 @@ def compute_climate(grid, elevation_m, land_mask, params: ClimateParams = None,
     precip, moisture = precipitation(grid, elevation_m, land_mask, t, wind, p,
                                      setup.spacing_km, decl_deg=decl_deg, anchor=anchor,
                                      discharge=discharge, rev=setup.rev,
-                                     meander=setup.meander)
+                                     meander=setup.meander, lake_mask=lake_mask)
 
     return Climate(temperature_c=t, seasonality_c=seasonality,
                    wind=wind.astype(np.float32), precipitation_mm=precip,
@@ -1936,7 +1972,7 @@ def compute_climate(grid, elevation_m, land_mask, params: ClimateParams = None,
 
 
 def compute_seasons(grid, elevation_m, land_mask, params: ClimateParams = None,
-                    discharge=None, setup: ClimateSetup = None) -> Climate:
+                    discharge=None, setup: ClimateSetup = None, lake_mask=None) -> Climate:
     """Four solves through the year, returned as one Climate with seasonal stacks.
 
     `temperature_c` and `precipitation_mm` stay the ANNUAL mean and total, so `coupled.run`,
@@ -1958,7 +1994,8 @@ def compute_seasons(grid, elevation_m, land_mask, params: ClimateParams = None,
     # it is routed from the annual precipitation the previous pass produced, and a season
     # does not get its own drainage network.
     seasons = [compute_climate(grid, elevation_m, land_mask, p, decl_deg=d,
-                               anchor=False, discharge=discharge, setup=setup)
+                               anchor=False, discharge=discharge, setup=setup,
+                               lake_mask=lake_mask)
                for d in decls]
 
     t = np.mean([s.temperature_c for s in seasons], axis=0).astype(np.float32)
