@@ -123,7 +123,11 @@ def test_ice_flux_is_never_negative(world):
     not resume as a negative flux that would erode in reverse further down."""
     g, crust, res, gr = world
     assert (gr.ice_flux >= 0).all()
-    assert gr.ice_flux[gr.glaciated].min() >= glacial.GlacialParams().min_flux_km3_per_yr
+    # Every centreline is under ice. Ground beside one is too, and carries no flux itself.
+    flows = gr.ice_flux >= glacial.GlacialParams().min_flux_km3_per_yr
+    land = crust.land_mask
+    assert gr.glaciated[flows & land].all()
+    assert (gr.glaciated & ~flows).sum() < 0.5 * gr.glaciated.sum()
 
 
 def test_ice_flux_accumulates_along_a_synthetic_glacier():
@@ -255,3 +259,60 @@ def test_ice_cover_works_without_stage_5(world):
     warm, _ = glacial.ice_cover(g, res.elevation, c.temperature_season + 60,
                                 c.precipitation_season, ocean)
     assert not warm.any()
+
+
+# --------------------------------------------------------------------------------------
+# Glacier width
+# --------------------------------------------------------------------------------------
+
+
+def _widened(flux_km3, shuffle=False):
+    """A glacier along the equator cutting 10 m, carrying `flux_km3`; returns the grid,
+    distance from the centreline in metres, the cells on it, and the widened cut."""
+    g = build_goldberg(48)
+    off_m = np.abs(np.arcsin(np.clip(g.xyz[:, 2], -1, 1))) * g.radius_km * 1000.0
+    line = (off_m < 55.0) & (np.abs(g.xyz[:, 1]) < 0.8) & (g.xyz[:, 0] > 0)
+    cut = np.where(line, 10.0, 0.0)
+    width = np.where(line, glacial.ice_width_km(np.full(g.cell_count, flux_km3)), 0.0)
+    nbr = np.ascontiguousarray(g.neighbours)
+    if shuffle:
+        nbr = np.ascontiguousarray(nbr[:, np.random.default_rng(0).permutation(nbr.shape[1])])
+    out = glacial.widen(nbr, np.ascontiguousarray(g.xyz), g.radius_km, cut, width,
+                        np.zeros(g.cell_count, dtype=bool))
+    middle = (g.xyz[:, 0] > 0) & (np.abs(g.xyz[:, 1]) < 0.5)
+    return g, off_m, line, middle, cut, out
+
+
+def test_a_big_glacier_cuts_a_wide_flat_floor():
+    """0.01 km^3 a year is a kilometre of ice: half that depth 300 m out, none past 500."""
+    g, off_m, line, middle, cut, out = _widened(0.01)
+    beside = middle & (np.abs(off_m - 300.0) < 40.0)
+    assert beside.any() and (out[beside] > 5.0).all() and (out[beside] < 9.0).all()
+    assert (out[middle & (off_m > 600.0)] == 0).all()
+    assert np.allclose(out[line], 10.0)
+
+
+def test_a_small_glacier_stays_one_cell_wide():
+    g, off_m, line, middle, cut, out = _widened(1e-5)
+    assert np.array_equal(out, cut)
+
+
+def test_the_result_does_not_depend_on_cell_order():
+    plain, shuffled = _widened(0.01)[-1], _widened(0.01, shuffle=True)[-1]
+    assert np.array_equal(plain, shuffled)
+
+
+def test_ice_width_follows_the_flux():
+    w = glacial.ice_width_km(np.array([0.0, 0.01, 0.1, 1e3]))
+    assert w[0] == 0.0 and w[1] == pytest.approx(1.0) and w[2] == 2.0 and w[3] == 2.0
+
+
+def test_the_ice_map_covers_the_width_of_the_glaciers(world):
+    """One definition of where ice stands, for the ground it cut and for the map."""
+    g, crust, res, gr = world
+    cl = res.climate
+    ice, flux = glacial.ice_cover(g, res.elevation, cl.temperature_season,
+                                  cl.precipitation_season, ~crust.land_mask)
+    flows = flux >= glacial.GlacialParams().min_flux_km3_per_yr
+    assert ice[flows].all() and (ice & ~flows).any()
+    assert not ice[~crust.land_mask].any()

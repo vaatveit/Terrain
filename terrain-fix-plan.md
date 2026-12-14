@@ -649,8 +649,8 @@ def test_a_world_with_no_arcs_still_builds():  # no convergent boundary: those s
 
 **Interfaces — Produces:** `ice_width_km(flux_km3_per_yr) = clip(1.0 · (Q / 0.01)^0.4, 0, 2.0)`. Basis, *my arithmetic*: 1,000 m wide × 200 m thick × 50 m/yr is 0.01 km³/yr. `widen(nbr, xyz, radius_km, erosion_m, width_km, is_fixed, out)`: each cell takes the largest `e_c · (1 − (d / (w_c/2))²)` over ice centrelines `c` within half a width, spread outward cell by cell for at most 10 rings. The parabola is the U shape. `erode` applies it to the abrasion of every step.
 
-- [ ] **Step 1: Failing tests** `test_a_big_glacier_cuts_a_wide_flat_floor` (a straight trough with 0.01 km³/yr: erosion at 300 m from the centreline is above 0.5 of the centre, and zero at 600 m); `test_a_small_glacier_stays_one_cell_wide`; `test_the_result_does_not_depend_on_cell_order` (shuffle the neighbour slots).
-- [ ] **Step 2:** Implement. More ground is lowered, so re-sweep `K` as in Task 12 with the same two criteria. Update the module docstring. Run `tests/test_glacial.py`; commit. Phase gate: whole suite.
+- [x] **Step 1: Failing tests** `test_a_big_glacier_cuts_a_wide_flat_floor` (a straight trough with 0.01 km³/yr: erosion at 300 m from the centreline is above 0.5 of the centre, and zero at 600 m); `test_a_small_glacier_stays_one_cell_wide`; `test_the_result_does_not_depend_on_cell_order` (shuffle the neighbour slots).
+- [x] **Step 2:** Implement. More ground is lowered, so re-sweep `K` as in Task 12 with the same two criteria. Update the module docstring. Run `tests/test_glacial.py`; commit. Phase gate: whole suite.
 
 ---
 

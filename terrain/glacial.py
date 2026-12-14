@@ -30,6 +30,10 @@ graph, and erode as a power law on ice flux. This is not a shallow-ice-approxima
 solver; it is the abrasion law with a plausible flux, which is what the resolved scales can
 actually support.
 
+A GLACIER HAS A WIDTH, up to 2 km here, where a cell is 100 m. The abrasion law runs on the
+flow graph, which is one cell wide, and `widen` spreads each step's cut across the width its
+flux implies, as a parabola. Without it every trough was a slot a single cell across.
+
 WHAT THIS DOES AND DOES NOT DELIVER, measured. It reliably confines erosion to cold ground:
 mean lowering under ice against 0.00 m off it, with a handful of exceptions where routing
 shifted mid-run. It does NOT reliably flatten channel long profiles. That is the
@@ -47,7 +51,7 @@ from __future__ import annotations
 import dataclasses
 
 import numpy as np
-from numba import njit
+from numba import njit, prange
 
 from terrain import flow, koppen
 
@@ -83,20 +87,21 @@ class GlacialParams:
     # ground stayed dry: it read as odd elevations rather than as a drowned continent.
     #
     # K is a pure incision-depth knob: across a fourfold change the glaciated share and the
-    # overdeepening count stay flat. Swept again when the mass balance became snowfall less
-    # melt, n=128, 3 passes x 200 steps, seeds 1 / 2 / 3 (peaks 372 / 446 / 770 m):
+    # overdeepening count stay flat. Swept again when glaciers got a width, which lowers
+    # more ground at the same K. n=128, 3 passes x 200 steps, seeds 1 / 2 / 3 (peaks 348 /
+    # 354 / 777 m):
     #
-    #     K        lowering, m    rate, mm/yr          % of relief        land drowned, %
-    #     3.0e-3   24 / 15 / 24   0.08 / 0.05 / 0.08    6.5 / 3.4 / 3.1   5.3 / 2.3 / 5.9
-    #     4.0e-3   31 / 20 / 31   0.10 / 0.07 / 0.11    8.4 / 4.5 / 4.1   5.7 / 2.5 / 6.4
-    #     6.0e-3   45 / 29 / 45   0.15 / 0.10 / 0.15   12.0 / 6.6 / 5.9   6.3 / 2.7 / 7.1
-    #     9.0e-3   62 / 42 / 63   0.21 / 0.14 / 0.21   16.6 / 9.4 / 8.1   7.0 / 2.9 / 7.7
+    #     K        lowering, m    rate, mm/yr          % of relief         land drowned, %
+    #     3.0e-3   30 / 21 / 27   0.10 / 0.07 / 0.09    8.7 / 5.8 / 3.5    8.3 / 3.3 / 8.3
+    #     4.0e-3   40 / 27 / 36   0.13 / 0.09 / 0.12   11.4 / 7.7 / 4.6    8.9 / 3.5 / 8.8
+    #     4.5e-3   44 / 30 / 40   0.15 / 0.10 / 0.13   12.6 / 8.5 / 5.1    9.1 / 3.5 / 9.0
+    #     6.0e-3   55 / 39 / 51   0.18 / 0.13 / 0.17   15.9 / 11.1 / 6.5   9.6 / 3.7 / 9.5
+    #     9.0e-3   76 / 55 / 70   0.25 / 0.18 / 0.23   21.7 / 15.6 / 9.0   10.2 / 3.9 / 10.1
     #
-    # 6.0e-3 is the lowest value that keeps the rate inside the published band on all three,
-    # and it takes 8% of the relief on average, inside Earth's 5-10%. Ice covers 11 / 6 / 12%
-    # of land (Earth 10%), where the temperature-only balance covered about half as much
-    # again and needed a lower K to avoid scouring it all: 14% of land drowned under that one.
-    K: float = 6.0e-3
+    # 4.5e-3 is the lowest value that keeps the rate inside the published band on all three,
+    # and it takes 9% of the relief on average, inside Earth's 5-10%. Ice covers 11 / 6 / 12%
+    # of land (Earth 10%).
+    K: float = 4.5e-3
     m: float = 0.30
     n: float = 1.0
     # Ice flux is volume/time, so it scales as the radius squared: 1e-2 / 98.125^2.
@@ -184,7 +189,16 @@ def ice_cover(grid, z, temperature_season, precipitation_season, is_ocean,
                    mass_balance(temperature_season, precipitation_season, p),
                    np.ascontiguousarray(grid.area), flux)
     flux[is_ocean] = 0.0
-    return flux >= p.min_flux_km3_per_yr, flux.astype(np.float32)
+    return _under_ice(grid, flux, is_ocean, p), flux.astype(np.float32)
+
+
+def _under_ice(grid, flux, is_fixed, p):
+    """(N,) bool: the glaciers' centrelines, and the ground their width covers beside them."""
+    flows = flux >= p.min_flux_km3_per_yr
+    beside = widen(np.ascontiguousarray(grid.neighbours),
+                   np.ascontiguousarray(grid.xyz, dtype=np.float64), grid.radius_km,
+                   np.where(flows & ~is_fixed, 1.0, 0.0), ice_width_km(flux), is_fixed)
+    return flows | (beside > 0.0)
 
 
 @njit(cache=True)
@@ -226,6 +240,76 @@ def abrade(z, order, rec, driving_slope, flux, is_fixed, K, m, n, dt_yr, min_flu
     return out
 
 
+WIDTH_KM, WIDTH_FLUX_KM3, WIDTH_EXPONENT, MAX_WIDTH_KM = 1.0, 0.01, 0.4, 2.0
+"""A valley glacier 1,000 m wide, 200 m thick and moving 50 m a year carries 0.01 km^3 a
+year. The exponent and the ceiling are judgement; the ceiling also bounds `widen`."""
+WIDEN_RINGS = 10
+
+
+def ice_width_km(flux_km3_per_yr):
+    """Width of the glacier that carries this much ice."""
+    q = np.maximum(np.asarray(flux_km3_per_yr, dtype=np.float64), 0.0)
+    return np.clip(WIDTH_KM * (q / WIDTH_FLUX_KM3) ** WIDTH_EXPONENT, 0.0, MAX_WIDTH_KM)
+
+
+@njit(cache=True)
+def _cut_at(xyz, radius_km, cut, width_km, c, i):
+    """What the glacier centred on cell c cuts at cell i: a parabola across its width."""
+    half = 0.5 * width_km[c]
+    if c == i:
+        return cut[c]
+    if half <= 0.0:
+        return 0.0
+    d2 = 0.0
+    for a in range(3):
+        d2 += (xyz[i, a] - xyz[c, a]) ** 2
+    share = 1.0 - d2 * radius_km * radius_km / (half * half)
+    return cut[c] * share if share > 0.0 else 0.0
+
+
+@njit(cache=True, parallel=True)
+def _widen_ring(nbr, xyz, radius_km, cut, width_km, src, dst, best):
+    """One ring: every cell keeps the deepest of its own cut and its neighbours' glaciers'."""
+    n = nbr.shape[0]
+    grew = 0
+    for i in prange(n):
+        c, deepest = src[i], best[i]
+        for s in range(nbr.shape[1]):
+            j = nbr[i, s]
+            if j < 0 or src[j] < 0 or src[j] == c:
+                continue
+            e = _cut_at(xyz, radius_km, cut, width_km, src[j], i)
+            # Ties go to the lower cell id, so the order of the neighbours cannot matter.
+            if e > deepest or (e == deepest and e > 0.0 and src[j] < c):
+                c, deepest = src[j], e
+        dst[i] = c
+        if c != src[i]:
+            grew += 1
+    for i in prange(n):
+        best[i] = _cut_at(xyz, radius_km, cut, width_km, dst[i], i) if dst[i] >= 0 else 0.0
+    return grew
+
+
+def widen(nbr, xyz, radius_km, erosion_m, width_km, is_fixed):
+    """(N,) m: a centreline cut spread across the width of the glacier that made it.
+
+    Each cell takes the largest `cut * (1 - (d / half width)^2)` over the glaciers within
+    half a width of it. That parabola is the U of a glacial trough. It spreads outward cell
+    by cell, each cell passing on only the glacier that cuts it deepest.
+    """
+    cut = np.ascontiguousarray(erosion_m, dtype=np.float64)
+    width = np.ascontiguousarray(width_km, dtype=np.float64)
+    src = np.where(cut > 0.0, np.arange(cut.size), -1).astype(np.int64)
+    dst = np.empty_like(src)
+    best = np.maximum(cut, 0.0)
+    for _ in range(WIDEN_RINGS):
+        grew = _widen_ring(nbr, xyz, float(radius_km), cut, width, src, dst, best)
+        src, dst = dst, src
+        if not grew:
+            break
+    return np.where(is_fixed, 0.0, best)
+
+
 @dataclasses.dataclass
 class GlacialResult:
     elevation: np.ndarray
@@ -250,6 +334,7 @@ def erode(grid, z0, temperature_season, precipitation_season, is_ocean,
     out = np.empty(n, dtype=np.float64)
     driving = np.empty(n, dtype=np.float32)
     start = z.copy()
+    xyz = np.ascontiguousarray(grid.xyz, dtype=np.float64)
     buffers = flow.RouteBuffers(n)
 
     for s in range(p.steps):
@@ -262,14 +347,14 @@ def erode(grid, z0, temperature_season, precipitation_season, is_ocean,
         abrade(z, fr.order, fr.rec, driving.astype(np.float64), flux, is_fixed,
                p.K, p.m, p.n, p.dt_yr, p.min_flux_km3_per_yr,
                p.max_incision_per_step_m, out)
-        z, out = out, z
+        z -= widen(nbr, xyz, grid.radius_km, z - out, ice_width_km(flux), is_fixed)
         if verbose and (s % max(1, p.steps // 6) == 0 or s == p.steps - 1):
             g = flux >= p.min_flux_km3_per_yr
             print(f"    step {s:3d}: glaciated {g.mean():6.2%}  "
                   f"max ice flux {flux.max():8.2f} km^3/yr  "
                   f"eroded {float(np.abs(z - start).mean()):6.2f} m mean", flush=True)
 
-    glaciated = flux >= p.min_flux_km3_per_yr
+    glaciated = _under_ice(grid, flux, is_fixed, p)
     fr = flow.route(z.astype(np.float32), nbr, arc, area, is_fixed, metrics=False,
                     slope=False, buffers=buffers)
     # A cell sitting below the neighbour it drains into: only ice can make one of these.
