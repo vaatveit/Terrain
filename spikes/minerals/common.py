@@ -1,16 +1,16 @@
-"""Shared by the throwaway mineral spikes: command line, grid, flooding and distance helpers.
+"""Shared by the throwaway mineral spikes: command line, grid and distance helpers.
 
-These three scripts produced the measurements quoted in mineral-plan.md. They are prototypes,
-not the implementation: dense, untested, and kept only so the numbers can be re-measured when
-the terrain, plates or climate change. Delete them once the plan is built.
+These scripts produced the measurements quoted in mineral-plan.md. They are prototypes, not the
+implementation: dense, untested, and kept only so the numbers can be re-measured when the
+terrain, plates or climate change. Delete them once the plan is built.
 
     python spikes/minerals/rain_by_latitude.py     is there a dry subtropical belt?
-    python spikes/minerals/deposit_rules.py        first rules: land covered, share balance
-    python spikes/minerals/gap_additions.py        additions 1-7; reads deposit_rules.json
+    python spikes/minerals/deposit_rules.py        every rule: land covered, share balance
 
 Each runs on the plan's own worlds unless some are named. Results go to a JSON file beside the
 script, which is committed: re-run, then `git diff` shows what moved. Production worlds only
-(n=785). The last script takes 15 minutes or so on nine worlds.
+(n=785), made since the fossil epoch and the rock map (December 2026). The version that ran on
+older worlds is at commit cccfcdf.
 """
 import argparse, json, pathlib, sys
 import numpy as np
@@ -23,8 +23,7 @@ sys.path.insert(0, str(ROOT))
 from terrain import plates                    # noqa: E402
 from terrain.grid import Grid                 # noqa: E402
 
-SIX = ["world_42_v", "world_1_v", "world_149_v", "world_999_v", "world_99_v", "world_pi_v"]
-NINE = SIX + ["world_2067063222_v", "world_5742340278_v", "world_deadbeef_v"]
+WORLDS = ["world_42_cal", "world_1_cal", "world_149_cal"]
 _ap = argparse.ArgumentParser()
 _ap.add_argument("worlds", nargs="*")
 _ap.add_argument("--data", default=r"C:\Projects\Data", help="folder holding the saved worlds")
