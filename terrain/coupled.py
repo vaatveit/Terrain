@@ -41,6 +41,7 @@ class CoupledResult:
     seconds: float
     # Per pass: (pass index, mean |dz| between passes, max elevation, mean precip on land)
     convergence: list
+    sediment_m: np.ndarray = None  # stage2.EvolveResult's, after every pass
 
 
 def _relief_neutral_scale(p, area, land_mask, floor, exponent, lo=1e-6, hi=1e6):
@@ -200,6 +201,7 @@ def run(grid, z0, uplift_m_per_myr, is_ocean, lem: stage2.LemParams = None,
     # construction: there is no drainage network until something has been eroded. See
     # `climate.river_evaporation`.
     discharge = None
+    sediment = None
 
     for p_i in range(passes):
         # Climate on the CURRENT topography -- this is the half of the loop that makes it
@@ -210,8 +212,9 @@ def run(grid, z0, uplift_m_per_myr, is_ocean, lem: stage2.LemParams = None,
 
         before = z.copy()
         res = stage2.evolve(grid, z, uplift_m_per_myr, is_ocean, lem,
-                            n_steps=steps_per_pass, discharge_weight=weight)
-        z = res.elevation
+                            n_steps=steps_per_pass, discharge_weight=weight,
+                            sediment_m=sediment)
+        z, sediment = res.elevation, res.sediment_m
         discharge = routed_discharge(grid, z, weight, is_ocean)
 
         moved = float(np.abs(z[land_mask] - before[land_mask]).mean())
@@ -228,4 +231,5 @@ def run(grid, z0, uplift_m_per_myr, is_ocean, lem: stage2.LemParams = None,
     cl = solve(grid, z, land_mask, clim, discharge=discharge, setup=setup)
     return CoupledResult(elevation=z, climate=cl, discharge_weight=weight,
                          discharge=discharge, passes=passes,
-                         seconds=time.perf_counter() - t0, convergence=convergence)
+                         seconds=time.perf_counter() - t0, convergence=convergence,
+                         sediment_m=sediment)

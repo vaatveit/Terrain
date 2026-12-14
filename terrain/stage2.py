@@ -108,8 +108,11 @@ class LemParams:
     # hillslope regime at all: slope falls monotonically from the very first bin, which
     # is what the whole 9.8 km world looked like.
     D: float = 0.02        # m^2/yr
-    # Deposition (Davy & Lague 2009 style). 0 = pure detachment-limited.
+    # Deposition: the dimensionless G of Yuan et al. (2019). 0 = pure detachment-limited.
+    # At steady state it multiplies every slope by 1 + G, so K has to rise with it to hold
+    # the relief. See `deposit_sediment`.
     G: float = 0.0
+    deposition_iters: int = 3  # rounds of solve and deposit per step
     # Mass wasting. Slopes steeper than the angle of repose are not stable ground: rock and
     # soil fail and the debris runs to the base. At 9.81 km cells this could not be modelled
     # -- 33 degrees across one cell was 6,371 m of drop against ~8 km of relief in the whole
@@ -441,17 +444,43 @@ def diffusion_substeps(nbr, edge_len_km, arc_dist_km, area_km2, D, dt_yr, safety
 
 
 @njit(cache=True)
-def accumulate_sediment(order, rec, erosion_m, area_km2, dt_yr, qs):
-    """Downstream sediment flux, m^3/yr, from per-cell erosion this step."""
+def deposit_sediment(order, rec, erosion_m, area_km2, acc_km2, z, filled, in_lake,
+                     is_fixed, G, deposit_m):
+    """Route what was eroded downstream and lay some of it down. Returns m^3 reaching the sea.
+
+    Davy & Lague's law as Yuan et al. (2019) write it: a river lays down G * Qs / A, with Qs
+    the sediment it carries and A its drainage. `G` is dimensionless. The rate is taken
+    against the flux that LEAVES the cell, which gives `in * g / (1 + g)`. Taken against the
+    flux that arrives, capped at all of it, a headwater cell at G >= 1 lays down everything
+    it erodes and rises without limit.
+
+    A lake lays down all it is given until its bed reaches the water surface, whatever G is,
+    and passes on the rest. `erosion_m` and `deposit_m` are metres in this step.
+    """
     n_cells = order.shape[0]
+    flux = np.empty(n_cells, dtype=np.float64)
     for i in range(n_cells):
-        qs[i] = erosion_m[i] * area_km2[i] * SEC_PER_KM2 / dt_yr
+        flux[i] = erosion_m[i] * area_km2[i] * SEC_PER_KM2
+    to_sea = 0.0
     for t in range(n_cells - 1, -1, -1):
-        c = order[t]
-        r = rec[c]
-        if r != c:
-            qs[r] += qs[c]
-    return qs
+        i = order[t]
+        cell_m2 = area_km2[i] * SEC_PER_KM2
+        if is_fixed[i]:
+            deposit_m[i] = 0.0
+            to_sea += flux[i]
+            continue
+        if in_lake[i]:
+            dep = min(flux[i], max(filled[i] - z[i], 0.0) * cell_m2)
+        else:
+            g = G * area_km2[i] / acc_km2[i]
+            dep = flux[i] * g / (1.0 + g)
+        deposit_m[i] = dep / cell_m2
+        r = rec[i]
+        if r != i:
+            flux[r] += flux[i] - dep
+        else:
+            to_sea += flux[i] - dep
+    return to_sea
 
 
 @dataclasses.dataclass
@@ -460,6 +489,7 @@ class EvolveResult:
     steps: int
     seconds: float
     history: list  # per-step (step, mean |dz| m/Myr, max elevation, relief)
+    sediment_m: np.ndarray = None  # (N,) f32, laid down and not yet eroded; 0 when G = 0
 
 
 def uplift_field(grid, land_mask, seed=0, u_max_m_per_myr=100.0, craton_floor=0.25,
@@ -513,7 +543,7 @@ def uplift_field(grid, land_mask, seed=0, u_max_m_per_myr=100.0, craton_floor=0.
 
 def evolve(grid, z0, uplift_m_per_myr, is_ocean, params: LemParams = None,
            n_steps=400, verbose=False, report_every=50,
-           base_level_m=0.0, discharge_weight=None) -> EvolveResult:
+           base_level_m=0.0, discharge_weight=None, sediment_m=None) -> EvolveResult:
     """Run the landscape evolution model to near steady state.
 
     `base_level_m` is the elevation ocean cells present to the land draining into them, and
@@ -529,6 +559,8 @@ def evolve(grid, z0, uplift_m_per_myr, is_ocean, params: LemParams = None,
     `area * P/mean(P)` and Q keeps area units, so K keeps its meaning and the result is
     identical to the uncoupled run wherever precipitation is uniform. Equivalent to scaling
     erodibility as K*P^m, but it needs no change to the solver at all.
+
+    `sediment_m` is the sediment already standing, from an earlier call's result.
     """
     p = params or LemParams()
     n_cells = grid.cell_count
@@ -571,7 +603,10 @@ def evolve(grid, z0, uplift_m_per_myr, is_ocean, params: LemParams = None,
               f"({dt_sub / 1e3:.1f} kyr per sub-step)", flush=True)
     out = np.empty(n_cells, dtype=np.float64)
     dz = np.empty(n_cells, dtype=np.float64)
-    qs = np.empty(n_cells, dtype=np.float64)
+    depositing = p.G > 0.0
+    sediment = (np.zeros(n_cells) if sediment_m is None
+                else np.asarray(sediment_m, dtype=np.float64).copy())
+    deposit = np.zeros(n_cells, dtype=np.float64)
     in_lake = np.zeros(n_cells, dtype=np.bool_)
     history = []
     buffers = flow.RouteBuffers(n_cells)   # `fr` is overwritten by every re-route
@@ -589,10 +624,26 @@ def evolve(grid, z0, uplift_m_per_myr, is_ocean, params: LemParams = None,
 
         z_before = z.copy()
 
-        solve_stream_power(z, fr.order, fr.rec, fr.step, fr.acc, uplift_m_per_yr,
-                           dt_yr, p.K, p.m, p.n, is_fixed, in_lake, fr.filled,
-                           p.newton_iters, out)
+        # What a river lays down enters the solve as a source beside uplift, and the two are
+        # iterated together. Added after the solve instead, a steep reach would gain tens of
+        # metres and have them cut off again every step.
+        for _ in range(p.deposition_iters if depositing else 1):
+            source = uplift_m_per_yr
+            if depositing:
+                laid = np.where(in_lake, 0.0, deposit)      # a lake bed is not graded
+                source = uplift_m_per_yr + laid / dt_yr
+            solve_stream_power(z, fr.order, fr.rec, fr.step, fr.acc, source,
+                               dt_yr, p.K, p.m, p.n, is_fixed, in_lake, fr.filled,
+                               p.newton_iters, out)
+            if depositing:
+                erosion = np.maximum(z + source * dt_yr - out, 0.0)
+                erosion[is_fixed] = 0.0
+                deposit_sediment(fr.order, fr.rec, erosion, area, fr.acc, out, fr.filled,
+                                 in_lake, is_fixed, p.G, deposit)
         z, out = out, z
+        if depositing:
+            z += np.where(in_lake, deposit, 0.0)
+            np.maximum(sediment + deposit - erosion, 0.0, out=sediment)
 
         if has_subsidence:
             # Bounded by a TOTAL, not run as an open-ended rate -- see `max_subsidence_m`.
@@ -601,13 +652,6 @@ def evolve(grid, z0, uplift_m_per_myr, is_ocean, params: LemParams = None,
             drop = np.maximum(drop, -room)
             subsided_m -= drop
             z += drop
-
-        if p.G > 0.0:
-            erosion = np.maximum(z_before + uplift_m_per_yr * dt_yr - z, 0.0)
-            accumulate_sediment(fr.order, fr.rec, erosion, area, dt_yr, qs)
-            deposit = p.G * qs * dt_yr / (area * SEC_PER_KM2)
-            deposit[is_fixed] = 0.0
-            z += deposit
 
         if p.D > 0.0:
             diffuse(z, nbr, edge, arc, area, p.D, dt_sub, n_sub, is_fixed, in_lake, dz)
@@ -633,7 +677,8 @@ def evolve(grid, z0, uplift_m_per_myr, is_ocean, params: LemParams = None,
 
     z[is_fixed] = ocean_z0  # put the real bathymetry back
     return EvolveResult(z.astype(np.float32), n_steps,
-                        time.perf_counter() - t_start, history)
+                        time.perf_counter() - t_start, history,
+                        sediment.astype(np.float32))
 
 
 def uplift_m_per_yr_from(u_m_per_myr):

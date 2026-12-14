@@ -682,3 +682,94 @@ def test_step_statistics_ignore_fixed_cells():
     fixed = np.array([True, False, False, False])
     mean, low, high = stage2.step_stats(after, before, fixed)
     assert (mean, low, high) == (pytest.approx(4.0 / 3.0), 5.0, 19.0)
+
+
+# --------------------------------------------------------------------------------------
+# Deposition
+# --------------------------------------------------------------------------------------
+
+
+def _rough_drainage():
+    """Routed noise on a small sphere, with lakes standing in its hollows."""
+    g = build_goldberg(24)
+    rng = np.random.default_rng(3)
+    z = rng.uniform(0.0, 100.0, g.cell_count).astype(np.float32)
+    fixed = g.xyz[:, 2] < -0.3
+    z[fixed] = 0.0
+    fr = flow.route(z, g.neighbours, g.arc_dist, g.area, fixed, metrics=False)
+    z = z.astype(np.float64)
+    in_lake = (fr.filled.astype(np.float64) > z + stage2.LAKE_TOL_M) & ~fixed
+    erosion = np.where(fixed | in_lake, 0.0, rng.uniform(0.0, 5.0, g.cell_count))
+    return g, z, fr, fixed, in_lake, erosion
+
+
+def test_sediment_is_conserved():
+    g, z, fr, fixed, in_lake, erosion = _rough_drainage()
+    area = np.ascontiguousarray(g.area)
+    assert in_lake.any() and fixed.any()
+    for G in (0.0, 1.0):
+        dep = np.empty(g.cell_count)
+        to_sea = stage2.deposit_sediment(fr.order, fr.rec, erosion, area, fr.acc, z,
+                                         fr.filled, in_lake, fixed, G, dep)
+        eroded = (erosion * area * 1e6).sum()
+        assert to_sea + (dep * area * 1e6).sum() == pytest.approx(eroded, rel=1e-9)
+        assert to_sea > 0 and (dep >= 0).all() and (dep[fixed] == 0).all()
+        assert (z + dep <= fr.filled + 1e-6)[in_lake].all()
+        assert dep[in_lake].sum() > 0            # lakes trap sediment whatever G is
+        river = ~in_lake & ~fixed
+        assert (dep[river] > 0).any() == (G > 0)
+
+
+def _chain_slopes(G):
+    """Slope along a 60-cell river at steady state under uniform uplift, and its relief."""
+    n_cells = 60
+    nbr, arc, edge, area = line_graph(n_cells, 10.0, 100.0)
+    is_ocean = np.zeros(n_cells, bool)
+    is_ocean[0] = True
+
+    class Chain:
+        cell_count = n_cells
+        neighbours, arc_dist, edge_len = nbr, arc, edge
+    Chain.area = area
+    p = stage2.LemParams(K=1e-5, m=0.5, D=0.0, G=G, dt_myr=0.5, repose_deg=0.0)
+    u = np.where(is_ocean, 0.0, 200.0).astype(np.float32)
+    res = stage2.evolve(Chain, np.zeros(n_cells, np.float32), u, is_ocean, p, n_steps=3000)
+    return flow.route(res.elevation, nbr, arc, area, is_ocean).slope[1:], res
+
+
+@pytest.mark.parametrize("G", [0.5, 1.0, 2.0])
+def test_steady_slope_rises_by_one_plus_G(G):
+    """With n = 1, a river that redeposits G times the local uplift has to cut 1 + G times
+    as fast to stand still, and so stands that much steeper."""
+    (s0, _), (s, res) = _chain_slopes(0.0), _chain_slopes(G)
+    assert s / s0 == pytest.approx(np.full(s.size, 1.0 + G), rel=0.02)
+    assert abs(res.history[-1][1]) < 0.5         # and it is standing still, not sawing
+
+
+def test_without_deposition_the_operator_never_runs(monkeypatch):
+    def never(*args):
+        raise AssertionError("G = 0 must be the old solver exactly")
+    monkeypatch.setattr(stage2, "deposit_sediment", never)
+    _, res = _chain_slopes(0.0)
+    assert (res.sediment_m == 0).all()
+
+
+def test_a_lake_below_an_eroding_slope_fills_toward_its_spill():
+    g = build_goldberg(32)
+    r_km = np.arccos(np.clip(g.xyz[:, 2], -1, 1)) * g.radius_km
+    z0 = (400.0 - 100.0 * r_km / r_km.max()).astype(np.float32)
+    z0[r_km < 0.25 * r_km.max()] = 250.0          # a basin with a 375 m rim
+    is_ocean = r_km > 0.8 * r_km.max()
+    z0[is_ocean] = 0.0
+    floor = r_km < 0.2 * r_km.max()
+    u = np.where(is_ocean, 0.0, 20.0).astype(np.float32)
+
+    def run(G):
+        return stage2.evolve(g, z0, u, is_ocean, stage2.LemParams(G=G), n_steps=10)
+    plain, filled = run(0.0), run(1.0)
+    assert filled.elevation[floor].mean() > plain.elevation[floor].mean() + 1.0
+    assert filled.sediment_m[floor].mean() > 1.0
+    assert (filled.sediment_m >= 0).all() and (filled.sediment_m[is_ocean] == 0).all()
+    again = stage2.evolve(g, filled.elevation, u, is_ocean, stage2.LemParams(G=1.0),
+                          n_steps=1, sediment_m=filled.sediment_m)
+    assert again.sediment_m[floor].mean() > 0.5 * filled.sediment_m[floor].mean()

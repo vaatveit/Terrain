@@ -492,7 +492,7 @@ It must not be added after the solve, or rivers would saw-tooth: at 100 m/Myr up
 
 **Interfaces — Produces:** `deposit_sediment(order, rec, erosion_m, area_km2, acc_km2, z, filled, in_lake, is_fixed, G, deposit_m) -> float` (m³ reaching the sea); `EvolveResult.sediment_m: np.ndarray`, the sediment still standing, updated each step as `max(sediment + deposit − gross erosion, 0)`. `coupled.run` carries it from pass to pass.
 
-- [ ] **Step 1: Failing tests**
+- [x] **Step 1: Failing tests**
 
 ```python
 def test_sediment_is_conserved():
@@ -512,8 +512,8 @@ def test_G_zero_is_the_old_solver():               # hash of a 40-step n=48 run,
     assert evolve_hash(G=0.0) == "________"
 ```
 
-- [ ] **Step 2:** Record the hash, run, expect two failures. Implement. `LemParams.G` stays 0.0 here; Task 21 turns it on.
-- [ ] **Step 3:** Run `tests/test_stage2.py tests/test_coupled.py`; unchanged-output check; commit.
+- [x] **Step 2:** Record the hash, run, expect two failures. Implement. `LemParams.G` stays 0.0 here; Task 21 turns it on.
+- [x] **Step 3:** Run `tests/test_stage2.py tests/test_coupled.py`; unchanged-output check; commit.
 
 ### Task 17: Noise kernel and stale docstrings (M2, M3)
 
