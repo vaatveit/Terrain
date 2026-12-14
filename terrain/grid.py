@@ -5,8 +5,8 @@ the dual, i.e. the spherical Voronoi regions of those vertices. That gives 10n^2
 all hexagons except exactly 12 pentagons at the icosahedron corners, with uniform
 6-neighbour connectivity.
 
-Production resolution is n=785 -> 6,162,252 cells at ~9.77 km spacing, which is what
-"4096 cells around the equator" works out to (2*pi*R / 4096 = 9.773 km).
+Production resolution is n=785 -> 6,162,252 cells at 100 m spacing on a sphere 64.927 km in
+radius, about 4096 cells around the equator.
 
 The connectivity is built analytically from the subdivision lattice rather than by running
 a Delaunay triangulation: within each icosahedron face the subdivision is a regular

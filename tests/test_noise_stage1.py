@@ -50,6 +50,22 @@ def test_noise_is_deterministic_and_seed_dependent():
     assert not np.allclose(a, c), "different seeds must give different output"
 
 
+def test_noise_has_no_jumps():
+    """Each corner's contribution has to reach zero before the cell it belongs to ends. With
+    a falloff radius of sqrt(0.6) it does not, and the field stepped by up to 0.003 across
+    every cell face."""
+    rng = np.random.default_rng(0)
+    xyz = rng.uniform(-20.0, 20.0, (2_000_000, 3))
+    a, b = np.empty(len(xyz)), np.empty(len(xyz))
+    perm = noise.permutation(1)
+    noise.fbm(xyz, perm, noise.GRAD3, 1, 1.0, 2.0, 0.5, a)
+    xyz[:, 0] += 1e-6
+    noise.fbm(xyz, perm, noise.GRAD3, 1, 1.0, 2.0, 0.5, b)
+    assert np.abs(a - b).max() < 1e-5
+    # Everything that thresholds or scales noise was tuned on this amplitude.
+    assert a.std() == pytest.approx(0.426, abs=0.004)
+
+
 def test_noise_is_continuous_on_the_sphere():
     """Nearby points must give nearby values -- no seams, no pole pinching.
 
@@ -329,6 +345,9 @@ def test_reflood_lets_the_sea_into_a_carved_trough(g):
     # hole drained straight out to sea.
     ringed = np.array([(nbr[i] >= 0).all() and bool((crust.elevation[nbr[i]] > 50).all())
                        for i in range(g.cell_count)])
+    # And clear of the trough, or the sea reaches it through there.
+    ringed[trough] = False
+    ringed[nbr[trough]] = False
     interior = int(np.flatnonzero(land & ringed)[0])
     z[interior] = -300.0
 

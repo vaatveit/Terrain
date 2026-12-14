@@ -519,10 +519,10 @@ def test_G_zero_is_the_old_solver():               # hash of a 40-step n=48 run,
 
 **Files:** Modify `terrain/noise.py:97-113`, docstrings in `terrain/grid.py:8`, `terrain/glacial.py:1-35`, `terrain/biomes.py:1-20`. Test `tests/test_noise_stage1.py`.
 
-- [ ] **Step 1: Failing test** `test_noise_has_no_jumps`: 2,000,000 uniform points in ±20, offset by 1e-6 in x, one octave: `np.abs(a - b).max() < 1e-5`. At 0.6 this measured 2.9e-3.
-- [ ] **Step 2:** Change the four `0.6` to `0.5` and the factor `32.0` to `83.38`. Measured on 400,000 points: 0.6 with 32 has a standard deviation of 0.4259, and 0.5 with 32 has 0.1635, so 83.38 keeps the amplitude every caller was tuned on.
-- [ ] **Step 3:** Correct the docstrings: `grid.py`, 100 m cells and R = 64.927 km; `glacial.py`, `stage2.mass_wasting` is the talus operator; `biomes.py`, Köppen exists in `koppen.py` and months come from four seasons.
-- [ ] **Step 4:** Every seed now draws different coastlines. Run the **whole suite**. Tests that pin a measured value on one seed may move: check each against its stated reason and re-measure over three seeds before touching a threshold. Commit. Phase gate.
+- [x] **Step 1: Failing test** `test_noise_has_no_jumps`: 2,000,000 uniform points in ±20, offset by 1e-6 in x, one octave: `np.abs(a - b).max() < 1e-5`. At 0.6 this measured 2.9e-3.
+- [x] **Step 2:** Change the four `0.6` to `0.5` and the factor `32.0` to `83.38`. Measured on 400,000 points: 0.6 with 32 has a standard deviation of 0.4259, and 0.5 with 32 has 0.1635, so 83.38 keeps the amplitude every caller was tuned on.
+- [x] **Step 3:** Correct the docstrings: `grid.py`, 100 m cells and R = 64.927 km; `glacial.py`, `stage2.mass_wasting` is the talus operator; `biomes.py`, Köppen exists in `koppen.py` and months come from four seasons.
+- [x] **Step 4:** Every seed now draws different coastlines. Run the **whole suite**. Tests that pin a measured value on one seed may move: check each against its stated reason and re-measure over three seeds before touching a threshold. Commit. Phase gate.
 
 ---
 

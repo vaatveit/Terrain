@@ -1,15 +1,10 @@
 """Stage 5: glacial erosion.
 
-Glacial erosion is the only one of the survey's four secondary processes that is implemented,
-and the reason is no longer the one this docstring used to give. At the old 9.81 km cells the
-other three were flatly sub-grid; at 100 m cells they are not, and the honest statement is
-that they are unbuilt rather than impossible:
+Of the survey's four secondary processes, this and talus are implemented. At the old 9.81 km
+cells the others were flatly sub-grid; at 100 m cells they are unbuilt rather than impossible:
 
-  * Thermal talus needs the slope between two cells to exceed the angle of repose. At 9.81 km
-    cells, 33 degrees was 6,371 m of drop between neighbours and no cell pair could ever
-    qualify. At 100 m cells it is 65 m, which mountain terrain clears easily -- the shipped
-    world measures p99 62.5 degrees and max 83.7. So a large share of the steep ground sits
-    PAST repose and stays there, because nothing removes it. This is the biggest gap here.
+  * Thermal talus is `stage2.mass_wasting`, which relaxes ground past the angle of repose.
+    At 9.81 km cells no pair of neighbours could ever be that steep.
   * Dunes (0.05-2 km) and cirques (0.5-3 km) were two to four orders of magnitude below the
     old grid and are now resolved. Wave-cut notches are metre-scale and remain marginal.
 

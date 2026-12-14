@@ -1,8 +1,8 @@
 """Stage 7: biome classification from temperature and precipitation.
 
 The Whittaker diagram: mean annual temperature against annual precipitation, partitioned
-into biomes. It is the simple approach -- Koppen-Geiger is the rigorous one and needs
-seasonality and a monthly cycle, neither of which this pipeline produces yet.
+into biomes. It is the simple approach. `koppen.py` holds the other one, Koppen-Geiger,
+which reads the twelve months interpolated from Stage 3's four solved seasons.
 
 This stage is nearly free, because Stage 3 already computed both axes. That is the whole
 reason it is worth doing before the remaining erosion stages: it turns the climate fields
@@ -10,9 +10,8 @@ from numbers into something you can look at and immediately judge.
 
 Two things the classification needs beyond raw Whittaker:
 
-  * Permanent ice, which the diagram has no cell for. High-altitude ice is what makes
-    mountains read as mountains, and its elevation varies enormously with latitude -- the
-    snowline sits near 4900 m at the equator and reaches sea level at the poles.
+  * Permanent ice, which the diagram has no cell for. It comes from `glacial.ice_cover`,
+    the balance of snowfall against melt that Stage 5 erodes with.
   * A guard for the fact that Whittaker's axes are not independent in practice. Very cold
     air cannot hold much moisture, so the cold-and-wet corner of the diagram is nearly
     empty in reality and any terrain that lands there is telling you the climate model has
