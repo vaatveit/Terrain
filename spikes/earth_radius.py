@@ -38,20 +38,22 @@ from terrain import (  # noqa: E402
     climate, coupled, flow, glacial, hydrology, metrics, plates, stage1, stage2,
 )
 from terrain.grid import (  # noqa: E402
-    R_EARTH_KM, R_WORLD_KM, Grid, build_goldberg, radius_for_cell_km,
+    R_EARTH_KM, Grid, build_goldberg, radius_for_cell_km,
 )
 
 WORLDS = ("today", "untouched", "thin-crust", "retuned")
 PASSES, STEPS_PER_PASS = 3, 200
 
-# Earth-radius values. All predate commit b51bf30 except two: `max_subsidence_m` did not
-# exist then and is a guess, and `river_full_area_km2` is scaled to stay the same share of
-# the sphere.
+# Earth-radius values. All predate commit b51bf30 except `max_subsidence_m`, which did not
+# exist then and is a guess. `K` was set with rivers that only cut, so deposition is off.
+#
+# The numbers in earth-radius.md were measured at commits up to 1056f0c. Uplift, climate, ice and
+# lakes have changed since, and the sinking limit now covers the whole run instead of
+# starting again each pass, so this does not reproduce them.
 CRUST_THICKNESS = dict(t_continental_km=35.0, t_oceanic_km=7.0, relief_km=3.0)
 BOUNDARY_THICKNESS = dict(convergent_thickening_km=15.0, divergent_thinning_km=8.0)
 UPLIFT = dict(u_max_m_per_myr=1200.0, craton_floor_m_per_myr=20.0)
-LEM = dict(K=3.7e-6, D=0.05, max_subsidence_m=1500.0)
-RIVER_FULL_AREA_KM2 = 40000.0 * (R_EARTH_KM / R_WORLD_KM) ** 2
+LEM = dict(K=3.7e-6, D=0.05, G=0.0, max_subsidence_m=1500.0)
 GLACIAL = dict(K=2e-2, slope_baseline_km=120.0, min_flux_km3_per_yr=1e-2,
                max_incision_per_step_m=25.0)
 HYDROLOGY = dict(endorheic_margin_m=5.0, channel_threshold_km3_per_yr=0.5,
@@ -83,7 +85,7 @@ def parameters(world):
                                **(CRUST_THICKNESS if thick else {})),
             plates.PlateParams(**UPLIFT, **(BOUNDARY_THICKNESS if thick else {})),
             stage2.LemParams(**LEM),
-            climate.ClimateParams(river_full_area_km2=RIVER_FULL_AREA_KM2),
+            climate.ClimateParams(),
             glacial.GlacialParams(**GLACIAL),
             hydrology.HydrologyParams(**HYDROLOGY))
 
@@ -137,7 +139,8 @@ def run_world(world, n, seed):
     else:
         res = erode()
 
-    z = glacial.erode(g, res.elevation, res.climate.temperature_c, ocean, glac_p).elevation
+    z = glacial.erode(g, res.elevation, res.climate.temperature_season,
+                      res.climate.precipitation_season, ocean, glac_p).elevation
     land = stage1.reflood(z, np.ascontiguousarray(g.neighbours), g.area,
                           np.empty(g.cell_count, np.int32), np.empty(g.cell_count, np.int32))
     ocean = ~land
@@ -201,10 +204,8 @@ def rain_check(n, seed):
             z = stage2.evolve(g, crust.elevation, crust.uplift, ~land, lem, n_steps=60,
                               discharge_weight=weight).elevation
             q = coupled.routed_discharge(g, z, weight, ~land)
-            for full in (40000.0, RIVER_FULL_AREA_KM2):
-                r, _ = ratio(z, climate.ClimateParams(river_full_area_km2=full), q)
-                print(f"  {label}: after 60 steps, river_full_area {full:9.3g}  {r:.4f}",
-                      flush=True)
+            r, _ = ratio(z, climate.ClimateParams(), q)
+            print(f"  {label}: after 60 steps, with rivers         {r:.4f}", flush=True)
     finally:
         climate.MIN_ANCHOR_RATIO = limit
 

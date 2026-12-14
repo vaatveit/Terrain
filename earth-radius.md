@@ -2,6 +2,9 @@
 
 **Status: an experiment, not a change.** No generator code or parameter was altered. Four
 n=785 worlds were run on 2026-12-13 from the code at commit `b443bb6`, all with seed 42.
+The generator has changed since: uplift, climate, ice, lakes and sediment, and
+`river_full_area_km2` no longer exists. The scripts still run, but will not reproduce these
+numbers; for that, use commit `1056f0c`.
 
 **Question:** the world fixes its cell size at 100 m, which gives a radius of 64.9 km at
 n=785. What if the radius is Earth's instead? What has to be retuned, and what happens to
@@ -410,7 +413,7 @@ channel-head range, so expect most hillslope detail to go there too. This is unt
 - **Earth and Amazon figures** are round reference values, not measured for this document.
 - **To repeat it,** run [spikes/earth_radius.py](spikes/earth_radius.py): about half an hour per
   world, or `--rain-check` for the rainfall table. It is a tidied copy of the script that made
-  these numbers, and gives identical results to the original at n=96.
+  these numbers.
   [spikes/region_1km.py](spikes/region_1km.py) repeats the pilot. Its first run also takes half
-  an hour, to generate the 10 km world. Code after `7a02fb0` will give slightly different
-  numbers.
+  an hour, to generate the 10 km world. The current code gives different numbers: see
+  the note at the top.
