@@ -239,7 +239,8 @@ def main():
 
     if not args.no_glacial:
         print("[5] glacial erosion")
-        gres = glacial.erode(grid, z, clim.temperature_c, is_ocean)
+        gres = glacial.erode(grid, z, clim.temperature_season, clim.precipitation_season,
+                             is_ocean)
         moved = np.abs(gres.elevation - z)
         print(f"    glaciated {gres.glaciated[land].mean():.1%} of land, "
               f"{moved[land & gres.glaciated].mean():.0f} m mean lowering under ice")

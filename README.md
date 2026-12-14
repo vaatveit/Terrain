@@ -556,9 +556,9 @@ n=785, where they were tuned.
 
 | parameter | default | effect |
 |---|---|---|
-| `freeze_c` | −2.0 | ice accumulates below this mean annual temperature |
-| `balance_per_degc` | 0.35 | metres of ice per year per degree below freezing |
-| `K` / `m` / `n` | 0.003 / 0.30 / 1.0 | abrasion law on ice flux. `m` is below the fluvial value on purpose. `K` was 0.02 — inside the published 0.1–10 mm/yr band, and still removing 34% of the world's total relief in 300 kyr, because the band spans two orders of magnitude and this world's relief budget is 432 m, not several km |
+| `snow_threshold_c` | 1.0 °C | a month colder than this gets its rain as snow |
+| `melt_mm_per_degc_day` | 5.0 | degree-day melt, between snow (≈3) and bare ice (≈8). *Judgement* |
+| `K` / `m` / `n` | 0.006 / 0.30 / 1.0 | abrasion law on ice flux. `m` is below the fluvial value on purpose. `K` is the lowest value that erodes at 0.1 mm/yr or more on three seeds at n=128; it takes 8% of the relief, where Quaternary ice took 5–10% off Earth's shields |
 | `slope_baseline_km` | 1.22 | **driving slope is regional, not local.** With a local slope, overdeepenings are impossible rather than merely rare. Cell-scale (12 cells of flow path) |
 | `max_balance_m_per_yr` | 3.0 | ceiling on accumulation |
 | `min_flux_km3_per_yr` | 1.04e-6 | below this it is snow, not a glacier. Cell-scale — 1e-2 ÷ 98.125², a volume so R² |

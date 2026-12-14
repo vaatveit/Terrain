@@ -134,8 +134,8 @@ def main():
 
         if args.glacial:
             from terrain import glacial
-            gres = glacial.erode(grid, z, cres.climate.temperature_c, is_ocean,
-                                 verbose=True)
+            gres = glacial.erode(grid, z, cres.climate.temperature_season,
+                                 cres.climate.precipitation_season, is_ocean, verbose=True)
             iced = land & gres.glaciated
             moved = np.abs(gres.elevation - z)
             print(f"  stage 5: glaciated {iced.sum() / land.sum():.1%} of land, "

@@ -11,7 +11,7 @@ import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
-from terrain import coupled, flow, glacial, metrics, stage1  # noqa: E402
+from terrain import coupled, glacial, koppen, stage1  # noqa: E402
 from terrain.grid import build_goldberg  # noqa: E402
 
 
@@ -21,7 +21,8 @@ def world():
     crust = stage1.generate_crust_tectonic(g, seed=1)
     res = coupled.run(g, crust.elevation, crust.uplift, ~crust.land_mask,
                       passes=2, steps_per_pass=200)
-    gr = glacial.erode(g, res.elevation, res.climate.temperature_c, ~crust.land_mask)
+    gr = glacial.erode(g, res.elevation, res.climate.temperature_season,
+                       res.climate.precipitation_season, ~crust.land_mask)
     return g, crust, res, gr
 
 
@@ -55,13 +56,36 @@ def test_thermal_talus_is_within_reach_at_100_m_cells():
 # --------------------------------------------------------------------------------------
 
 
-def test_mass_balance_is_positive_only_where_cold():
+def seasons(*v):
+    return np.array(v, dtype=np.float32)[:, None]
+
+
+def test_ice_needs_snow_as_well_as_cold():
+    """Balance used to be temperature alone, so a polar desert with 20 mm of snow a year grew
+    3 m of ice in it."""
+    p, cold = glacial.GlacialParams(), seasons(-30, -30, -30, -30)
+    desert, snowy = (glacial.mass_balance(cold, seasons(*[r] * 4), p)[0] for r in (20, 917))
+    assert 0 < desert < 0.03
+    assert snowy == pytest.approx(1.0, rel=0.01)       # 917 mm of water is 1 m of ice
+
+
+def test_a_hot_summer_melts_a_cold_years_snow():
+    """Siberia: a -10 C annual mean, a +15 C July, and no ice sheet."""
     p = glacial.GlacialParams()
-    b = glacial.mass_balance(np.array([-30.0, -10.0, -2.0, 0.0, 15.0]), p)
-    assert b[0] > 0 and b[1] > 0
-    assert b[2] == pytest.approx(0.0, abs=1e-9)
-    assert b[3] < 0 and b[4] < 0
-    assert b.max() <= p.max_balance_m_per_yr + 1e-9
+    rain = seasons(300, 300, 300, 300)
+    assert glacial.mass_balance(seasons(-35, -10, 15, -10), rain, p)[0] < 0
+    assert glacial.mass_balance(seasons(-12, -10, -8, -10), rain, p)[0] > 0
+
+
+def test_the_balance_is_the_same_in_slices(monkeypatch):
+    rng = np.random.default_rng(5)
+    t = rng.uniform(-30, 20, (4, 1200)).astype(np.float32)
+    r = rng.uniform(0, 2000, (4, 1200)).astype(np.float32)
+    p = glacial.GlacialParams()
+    whole = glacial.mass_balance(t, r, p)
+    monkeypatch.setattr(koppen, "CHUNK", 500)
+    assert np.array_equal(glacial.mass_balance(t, r, p), whole)
+    assert np.abs(whole).max() <= p.max_balance_m_per_yr
 
 
 def test_glaciers_start_cold_but_may_end_warm(world):
@@ -197,11 +221,11 @@ def test_regional_driving_slope_is_what_allows_overdeepening():
     crust = stage1.generate_crust_tectonic(g, seed=1)
     res = coupled.run(g, crust.elevation, crust.uplift, ~crust.land_mask,
                       passes=1, steps_per_pass=150)
-    t = res.climate.temperature_c
+    t, r = res.climate.temperature_season, res.climate.precipitation_season
 
-    local = glacial.erode(g, res.elevation, t, ~crust.land_mask,
+    local = glacial.erode(g, res.elevation, t, r, ~crust.land_mask,
                           glacial.GlacialParams(slope_baseline_km=0.1, K=8e-2))
-    regional = glacial.erode(g, res.elevation, t, ~crust.land_mask,
+    regional = glacial.erode(g, res.elevation, t, r, ~crust.land_mask,
                              glacial.GlacialParams(slope_baseline_km=1.22, K=8e-2))
 
     # Count only basins under ice. Since rift grabens started subsiding, the world contains
@@ -215,6 +239,7 @@ def test_regional_driving_slope_is_what_allows_overdeepening():
 
 def test_glacial_erosion_is_reproducible(world):
     g, crust, res, gr = world
-    again = glacial.erode(g, res.elevation, res.climate.temperature_c, ~crust.land_mask)
+    again = glacial.erode(g, res.elevation, res.climate.temperature_season,
+                          res.climate.precipitation_season, ~crust.land_mask)
     assert np.array_equal(gr.elevation, again.elevation)
     assert np.array_equal(gr.ice_flux, again.ice_flux)

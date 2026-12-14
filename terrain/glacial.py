@@ -29,8 +29,8 @@ districts of formerly glaciated shields are. Allowing it here -- and only here -
 separates the two erosion styles, and the depressions it leaves become lakes when Stage 6
 runs its fill.
 
-The mass balance and flux model is deliberately simple: accumulate where the Stage 3
-temperature is below freezing, ablate where it is not, route ice down the existing flow
+The mass balance and flux model is deliberately simple: accumulate the snow of the
+Stage 3 cold months, melt it by the warmth of the warm ones, route ice down the existing flow
 graph, and erode as a power law on ice flux. This is not a shallow-ice-approximation
 solver; it is the abrasion law with a plausible flux, which is what the resolved scales can
 actually support.
@@ -54,17 +54,22 @@ import dataclasses
 import numpy as np
 from numba import njit
 
-from terrain import flow
+from terrain import flow, koppen
 
 
 @dataclasses.dataclass
 class GlacialParams:
-    # Mass balance is driven by TEMPERATURE, not by an elevation-only ELA. Stage 3's
-    # temperature field already carries the lapse rate, so it encodes latitude and altitude
-    # together -- which is what actually decides where ice forms. A latitude-only ELA put
-    # ice on 1.2% of land and missed low-lying polar shields entirely.
-    freeze_c: float = -2.0                # accumulation below this mean annual temperature
-    balance_per_degc: float = 0.35        # m of ice per year per degree below freezing
+    # Mass balance: what snows in a year less what melts, month by month. Stage 3's
+    # temperature carries the lapse rate, so latitude and altitude are both in it, and its
+    # seasons carry the summer, which is what decides. A balance on the annual mean alone
+    # (0.35 m of ice per degree below -2 C) glaciated anywhere with a cold enough winter and
+    # gave a polar desert as much ice as a wet coast.
+    #
+    # Rain turns to snow near 1 C of air temperature. The degree-day factor is one number
+    # for a surface that is snow first (about 3 mm per C per day in ice-sheet models) and
+    # bare ice after (about 8): 5 sits between them. Judgement, within that range.
+    snow_threshold_c: float = 1.0
+    melt_mm_per_degc_day: float = 5.0
     max_balance_m_per_yr: float = 3.0
     # Abrasion law, E = K * Q_ice^m * S^n. m is lower than the fluvial 0.45 on purpose: a
     # weaker dependence on flux gives a flatter long profile, which is the U-shaped trough
@@ -82,31 +87,21 @@ class GlacialParams:
     # This was invisible until the reflood pass (Stage 5b) went in, because the overdeepened
     # ground stayed dry: it read as odd elevations rather than as a drowned continent.
     #
-    # Cheap to fix, because K turns out to be a pure incision-depth knob. Swept at n=128,
-    # the glaciated fraction (21.8-22.1%), the overdeepening count (404-417) and the lakes
-    # (11-15, ~1.3% of land) are all flat across a twentyfold change in K -- so lowering it
-    # costs none of the glacial signature, which is the whole reason this stage exists.
+    # K is a pure incision-depth knob: across a fourfold change the glaciated share and the
+    # overdeepening count stay flat. Swept again when the mass balance became snowfall less
+    # melt, n=128, 3 passes x 200 steps, seeds 1 / 2 / 3 (peaks 372 / 446 / 770 m):
     #
-    #     K        lowering  rate      % of relief  drowned  Koppen E
-    #     2.0e-2    148 m    0.49mm/yr    34.3%      21.4%     4.7%
-    #     1.0e-2     95 m    0.32mm/yr    21.9%      18.7%     7.8%
-    #     5.0e-3     57 m    0.19mm/yr    13.1%      16.0%    10.8%
-    #     3.0e-3     37 m    0.12mm/yr     8.6%      14.2%    12.7%   <- ships
-    #     2.0e-3     25 m    0.08mm/yr     5.9%      12.7%    14.2%
-    #     1.0e-3     13 m    0.04mm/yr     3.0%      10.0%    16.8%
+    #     K        lowering, m    rate, mm/yr          % of relief        land drowned, %
+    #     3.0e-3   24 / 15 / 24   0.08 / 0.05 / 0.08    6.5 / 3.4 / 3.1   5.3 / 2.3 / 5.9
+    #     4.0e-3   31 / 20 / 31   0.10 / 0.07 / 0.11    8.4 / 4.5 / 4.1   5.7 / 2.5 / 6.4
+    #     6.0e-3   45 / 29 / 45   0.15 / 0.10 / 0.15   12.0 / 6.6 / 5.9   6.3 / 2.7 / 7.1
+    #     9.0e-3   62 / 42 / 63   0.21 / 0.14 / 0.21   16.6 / 9.4 / 8.1   7.0 / 2.9 / 7.7
     #
-    # 3.0e-3 is the value that satisfies all three criteria at once: the rate stays inside
-    # the published band, the share of relief lands inside Earth's 5-10%, and Koppen's polar
-    # share comes out at 12.7% against Earth's 14%. 2.0e-3 scores better on the last two but
-    # falls below the published rate floor, which is not a trade worth making for a
-    # classification share.
-    #
-    # WHAT THIS DOES NOT FIX is that 14.2% of land still floods. Only 1.0% does with the ice
-    # switched off entirely, so the drowning really is glacial -- but it is amplified out of
-    # all proportion by hypsometry. Median land elevation on these worlds is about 10 m, so
-    # ground that is lowered at all tends to go under. That is the relief shortfall showing
-    # up somewhere new, not a glacial parameter left mistuned.
-    K: float = 3.0e-3
+    # 6.0e-3 is the lowest value that keeps the rate inside the published band on all three,
+    # and it takes 8% of the relief on average, inside Earth's 5-10%. Ice covers 11 / 6 / 12%
+    # of land (Earth 10%), where the temperature-only balance covered about half as much
+    # again and needed a lower K to avoid scouring it all: 14% of land drowned under that one.
+    K: float = 6.0e-3
     m: float = 0.30
     n: float = 1.0
     # Ice flux is volume/time, so it scales as the radius squared: 1e-2 / 98.125^2.
@@ -128,16 +123,28 @@ class GlacialParams:
     max_incision_per_step_m: float = 8.0
 
 
-def mass_balance(temperature_c, p: GlacialParams):
-    """Net annual ice balance, m/yr. Positive where it is cold enough, negative where not.
+ICE_DENSITY = 917.0     # kg/m^3: mm of water over this is m of ice
+DAYS_PER_MONTH = 365.24 / 12.0
 
-    Driven by the Stage 3 temperature field, which already includes the elevation lapse
-    rate, so a cell is glaciated for being high, for being far north, or for both -- and
-    a warm high plateau is correctly left ice-free.
+
+def mass_balance(temperature_season, precipitation_season, p: GlacialParams):
+    """Net annual ice balance, m of ice a year, from Stage 3's (4, N) seasonal stacks.
+
+    Positive where more snow falls in the cold months than the warm ones can melt. It takes
+    cold AND snow: a dry polar interior accumulates a few centimetres, and a place with a
+    -10 C mean and a +15 C July loses everything it gets.
     """
-    return np.clip((p.freeze_c - np.asarray(temperature_c, dtype=np.float64))
-                   * p.balance_per_degc,
-                   -p.max_balance_m_per_yr, p.max_balance_m_per_yr)
+    t, r = np.asarray(temperature_season), np.asarray(precipitation_season)
+    out = np.empty(t.shape[1], dtype=np.float64)
+    for a in range(0, t.shape[1], koppen.CHUNK):
+        s = slice(a, a + koppen.CHUNK)
+        t_m = koppen.monthly_from_seasons(t[:, s])
+        snow = np.where(t_m < p.snow_threshold_c,
+                        koppen.monthly_precipitation(r[:, s]), 0.0).sum(axis=0)
+        melt = (p.melt_mm_per_degc_day * DAYS_PER_MONTH
+                * np.maximum(t_m, 0.0).sum(axis=0))
+        out[s] = (snow - melt) / ICE_DENSITY
+    return np.clip(out, -p.max_balance_m_per_yr, p.max_balance_m_per_yr)
 
 
 @njit(cache=True)
@@ -211,15 +218,15 @@ class GlacialResult:
     total_incision_m: float
 
 
-def erode(grid, z0, temperature_c, is_ocean, params: GlacialParams = None,
-          verbose=False) -> GlacialResult:
+def erode(grid, z0, temperature_season, precipitation_season, is_ocean,
+          params: GlacialParams = None, verbose=False) -> GlacialResult:
     p = params or GlacialParams()
     z = np.ascontiguousarray(z0, dtype=np.float64).copy()
     nbr = np.ascontiguousarray(grid.neighbours)
     arc = np.ascontiguousarray(grid.arc_dist)
     area = np.ascontiguousarray(grid.area)
     is_fixed = np.ascontiguousarray(is_ocean)
-    balance = mass_balance(temperature_c, p)
+    balance = mass_balance(temperature_season, precipitation_season, p)
 
     n = grid.cell_count
     flux = np.empty(n, dtype=np.float64)

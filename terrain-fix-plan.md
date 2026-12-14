@@ -345,7 +345,7 @@ def test_the_plate_count_asked_for_is_the_count_returned(g):
 - `erode(grid, z0, temperature_season, precipitation_season, is_ocean, params=None, verbose=False)`.
 - Params: `snow_threshold_c = 1.0`, `melt_mm_per_degc_day = 5.0` (both standard degree-day values, from memory: *judgement* until sourced). `freeze_c` and `balance_per_degc` go.
 
-- [ ] **Step 1: Failing tests**
+- [x] **Step 1: Failing tests**
 
 ```python
 def seasons(*v): return np.array(v, dtype=np.float32)[:, None]
@@ -360,8 +360,8 @@ def test_a_hot_summer_melts_a_cold_years_snow():
     assert glacial.mass_balance(seasons(-35, -10, 15, -10), seasons(300, 300, 300, 300), p)[0] < 0
 ```
 
-- [ ] **Step 2:** Implement. Build months in slices as in Task 5. Update the `world` fixture and the three direct calls; delete `test_mass_balance_is_positive_only_where_cold`.
-- [ ] **Step 3:** Re-sweep `K` at n=128 over {3e-3, 4e-3, 6e-3, 9e-3} and replace the table above it. Choose the value whose lowering is 5–10% of relief and whose rate is 0.1–10 mm/yr, the two criteria already written there. Commit.
+- [x] **Step 2:** Implement. Build months in slices as in Task 5. Update the `world` fixture and the three direct calls; delete `test_mass_balance_is_positive_only_where_cold`.
+- [x] **Step 3:** Re-sweep `K` at n=128 over {3e-3, 4e-3, 6e-3, 9e-3} and replace the table above it. Choose the value whose lowering is 5–10% of relief and whose rate is 0.1–10 mm/yr, the two criteria already written there. Commit.
 
 ### Task 13: One definition of ice (error 9)
 
