@@ -11,10 +11,10 @@ changed under this plan in December 2026, and several stand-ins below are no lon
 | Sediment fill as a rank (addition 5) | `sediment_m`, in metres |
 | Inferred rock map (addition 6), limestone | `rock`; limestone is class 5, at 15% of land |
 | Foreland band by distance | `foreland`, which also sinks the ground |
+| Closed basins for nitrates | `salt_flat`: filled dry basins, 0.05 to 0.19% of land. Use it with the dry-climate rule |
 | Bog iron from monthly rain | `wetland`, `wetness_index`, `soil` |
 
-Still missing: back-arc stretching (addition 4), `seafloor_copper` (addition 7), and closed
-basins for nitrates, which are now rarer still (none on three full-size worlds). **Every
+Still missing: back-arc stretching (addition 4) and `seafloor_copper` (addition 7). **Every
 "measured" figure below comes from the old worlds. Re-run the prototype before building.**
 
 Written 2026-12-13 against commit `b443bb6`,

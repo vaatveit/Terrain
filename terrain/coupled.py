@@ -203,7 +203,7 @@ def run(grid, z0, uplift_m_per_myr, is_ocean, lem: stage2.LemParams = None,
     # construction: there is no drainage network until something has been eroded. See
     # `climate.river_evaporation`.
     discharge = None
-    sediment = None
+    sediment = subsided = None
     # Likewise the lakes: hydrology's water balance on the last pass's climate sizes them.
     lakes = None
 
@@ -217,8 +217,9 @@ def run(grid, z0, uplift_m_per_myr, is_ocean, lem: stage2.LemParams = None,
         before = z.copy()
         res = stage2.evolve(grid, z, uplift_m_per_myr, is_ocean, lem,
                             n_steps=steps_per_pass, discharge_weight=weight,
-                            sediment_m=sediment, erodibility=erodibility)
-        z, sediment = res.elevation, res.sediment_m
+                            sediment_m=sediment, erodibility=erodibility,
+                            subsided_m=subsided)
+        z, sediment, subsided = res.elevation, res.sediment_m, res.subsided_m
         discharge = routed_discharge(grid, z, weight, is_ocean)
         lakes = hydrology.analyse(grid, z, is_ocean, cl.precipitation_mm,
                                   cl.temperature_c).lake_mask

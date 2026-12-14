@@ -209,6 +209,8 @@ def _months(t_mean, t_swing, wet_months, annual=1200.0):
     (26, 2, 12, 2400, biomes.TROPICAL_RAINFOREST),
     (26, 2, 8, 2400, biomes.TROPICAL_SEASONAL_FOREST),
     (26, 2, 4, 1200, biomes.SAVANNA),
+    (26, 2, 7, 1200, biomes.SAVANNA),              # 5 dry months: savanna starts here
+    (12, 8, 7, 1200, biomes.WOODLAND_SHRUBLAND),   # the tropics only
     (26, 2, 1, 200, biomes.SUBTROPICAL_DESERT),
     (12, 8, 12, 2400, biomes.TEMPERATE_RAINFOREST),
     (12, 8, 12, 1200, biomes.TEMPERATE_SEASONAL_FOREST),
@@ -251,16 +253,18 @@ def test_classify_reads_the_seasons_when_it_has_them():
 
 
 def test_surface_classes_win_in_order():
-    """Ocean, lake, ice, wetland, riparian, climate: cell k has every surface from k down."""
-    n = 6
+    """Ocean, lake, ice, wetland, salt flat, riparian, climate: cell k has every surface from
+    k down."""
+    n = 7
     cell = np.arange(n)
     b = biomes.classify(np.full(n, 26.0), np.full(n, 100.0), cell != 0,
                         lake_mask=(cell <= 1) & (cell != 0), ice_mask=cell <= 2,
-                        wetland=cell <= 3, river_width_m=np.where(cell <= 4, 5.0, 0.0),
+                        wetland=cell <= 3, salt_flat=cell <= 4,
+                        river_width_m=np.where(cell <= 5, 5.0, 0.0),
                         neighbours=np.full((n, 6), -1))
     assert b.tolist() == [biomes.OCEAN, biomes.LAKE, biomes.ICE, biomes.WETLAND,
-                          biomes.RIPARIAN, biomes.SUBTROPICAL_DESERT]
-    assert (biomes.WETLAND, biomes.RIPARIAN) == (15, 16)
+                          biomes.SALT_FLAT, biomes.RIPARIAN, biomes.SUBTROPICAL_DESERT]
+    assert (biomes.WETLAND, biomes.RIPARIAN, biomes.SALT_FLAT) == (15, 16, 17)
 
 
 def test_a_desert_river_has_green_banks():

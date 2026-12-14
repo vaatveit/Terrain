@@ -421,3 +421,60 @@ def test_a_coast_beside_deep_water_is_as_flat_as_its_land():
     assert 0.0 < slope[coast].min() and slope[coast].max() < 0.05
     inland = ~sea & ~coast
     assert np.array_equal(slope[inland], fr.slope[inland])
+
+
+# --------------------------------------------------------------------------------------
+# Salt flats
+# --------------------------------------------------------------------------------------
+
+
+def _filled_basin(**changes):
+    """A patch of sediment-covered ground around one cell, and the river crossing it."""
+    g = build_goldberg(32)
+    near = np.arccos(np.clip(g.xyz @ g.xyz[500], -1, 1)) * g.radius_km < 0.35
+    a = dict(river_in=0.0, sediment=5.0, slope=0.001, rain=100.0, t=22.0)
+    a.update(changes)
+    n = g.cell_count
+    # Receivers: every cell of the patch leads out at `exit`; one river comes in at `head`.
+    inside = np.flatnonzero(near)
+    edge = [c for c in inside if not near[g.neighbours[c][g.neighbours[c] >= 0]].all()]
+    out = next(j for j in g.neighbours[edge[0]] if j >= 0 and not near[j])
+    head = next(j for j in g.neighbours[edge[-1]] if j >= 0 and not near[j])
+    rec = np.arange(n)
+    rec[inside] = out
+    rec[head] = edge[-1]
+    q = np.zeros(n)
+    q[head] = a["river_in"]
+    land = np.ones(n, dtype=bool)
+    none = np.zeros(n, dtype=bool)
+    salt = hydrology.salt_flat(g, rec, q, land, none, none,
+                               np.where(near, a["sediment"], 0.0), np.full(n, a["slope"]),
+                               np.full(n, a["rain"]), np.full(n, a["t"]))
+    return salt, near
+
+
+def test_a_filled_desert_basin_is_a_salt_flat():
+    salt, near = _filled_basin()
+    assert np.array_equal(salt, near)
+
+
+@pytest.mark.parametrize("changes", [
+    dict(river_in=1.0),      # a through river washes the salt out
+    dict(rain=2500.0),       # wet
+    dict(sediment=0.5),      # bare rock, not a filled basin
+    dict(slope=0.05),        # a fan, not a flat
+    dict(t=-15.0),           # nothing evaporates
+])
+def test_what_is_not_a_salt_flat(changes):
+    salt, _ = _filled_basin(**changes)
+    assert not salt.any()
+
+
+def test_lakes_ice_and_sea_are_never_salt_flats():
+    g = build_goldberg(32)
+    n = g.cell_count
+    yes, no = np.ones(n, dtype=bool), np.zeros(n, dtype=bool)
+    rest = (np.full(n, 5.0), np.zeros(n), np.full(n, 100.0), np.full(n, 22.0))
+    for land, lake, ice in ((no, no, no), (yes, yes, no), (yes, no, yes)):
+        assert not hydrology.salt_flat(g, np.arange(n), np.zeros(n), land, lake, ice,
+                                       *rest).any()

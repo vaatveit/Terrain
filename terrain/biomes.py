@@ -51,6 +51,9 @@ LAKE = 14
 # Surfaces too: ground that stays wet, and the green strip along a river in dry country.
 WETLAND = 15
 RIPARIAN = 16
+# A desert basin filled with sediment, where water comes in, dries and leaves its salt:
+# `hydrology.salt_flat`.
+SALT_FLAT = 17
 RIPARIAN_WIDTH_M = 2.0   # JUDGEMENT: narrower streams water no strip of their own
 _DRY = (SUBTROPICAL_DESERT, TEMPERATE_DESERT, COLD_DESERT, SAVANNA, TEMPERATE_GRASSLAND)
 
@@ -63,6 +66,7 @@ NAMES = {
     TROPICAL_RAINFOREST: "tropical rainforest",
     TEMPERATE_DESERT: "temperate desert", COLD_DESERT: "cold desert",
     LAKE: "lake", WETLAND: "wetland", RIPARIAN: "riparian",
+    SALT_FLAT: "salt flat",
 }
 
 # Map colours, roughly the conventional ones so the render reads without a legend.
@@ -83,6 +87,7 @@ COLOURS = {
     # the whole point of the class is that you can tell them apart at a glance.
     LAKE: (0.29, 0.53, 0.75),
     WETLAND: (0.33, 0.50, 0.47), RIPARIAN: (0.46, 0.66, 0.27),
+    SALT_FLAT: (0.93, 0.87, 0.83),
 }
 
 
@@ -132,6 +137,9 @@ def from_months(t_month, p_month, pet_mm):
     means cannot say: 1,200 mm spread over a tropical year grows forest, and the same rain
     in five months grows grass. A dry month has less rain than half of PET/12. The limits
     are JUDGEMENT, from how the length of the dry season separates forest from savanna.
+
+    Savanna starts at 5 dry months, where the next class elsewhere starts at 7. The seasonal
+    tropics here mostly have 4 to 6, and at 7 they left savanna on 0.3% of land.
     """
     t_month, p_month = np.asarray(t_month), np.asarray(p_month)
     dry = (p_month < np.asarray(pet_mm) / 24.0).sum(axis=0)
@@ -139,7 +147,8 @@ def from_months(t_month, p_month, pet_mm):
     mean, rain = t_month.mean(axis=0), p_month.sum(axis=0)
     row = np.where(t_month.min(axis=0) >= 18.0, 0,
                    np.where(warm == 0, 3, np.where((warm >= 4) & (mean >= 5.0), 1, 2)))
-    out = _BY_MONTHS[row, np.searchsorted([2, 6, 9], dry)]
+    out = _BY_MONTHS[row, np.where(row == 0, np.searchsorted([2, 4, 9], dry),
+                                   np.searchsorted([2, 6, 9], dry))]
     out[(out == TEMPERATE_SEASONAL_FOREST) & (rain >= 1800.0)] = TEMPERATE_RAINFOREST
     out[(out == TEMPERATE_DESERT) & (mean >= 18.0)] = SUBTROPICAL_DESERT
     return out
@@ -160,14 +169,15 @@ def _from_seasons(temperature_season, precipitation_season):
 def classify(temperature_c, precipitation_mm, land_mask, elevation_m=None, lat_deg=None,
              lake_mask=None, ice_mask=None, temperature_season=None,
              precipitation_season=None, wetland=None, river_width_m=None,
-             neighbours=None):
+             neighbours=None, salt_flat=None):
     """Whittaker classification, plus permanent ice and open water.
 
     With the (4, N) seasons the climate class comes from `from_months`; without them, from
     the annual means.
 
-    Surfaces then cover it, highest first: ocean, lake, ice, `wetland`, riparian. Riparian
-    is a river at least `RIPARIAN_WIDTH_M` wide, and the cells beside it, in dry country.
+    Surfaces then cover it, highest first: ocean, lake, ice, `wetland`, `salt_flat`,
+    riparian. Riparian is a river at least `RIPARIAN_WIDTH_M` wide, and the cells beside it,
+    in dry country.
 
     `ice_mask` is `glacial.ice_cover`, and where it is given it is the only ice there is.
     Without it, ice is anywhere below -12 C or above the local snowline -- a stand-in for
@@ -216,6 +226,8 @@ def classify(temperature_c, precipitation_mm, land_mask, elevation_m=None, lat_d
             nbr = np.asarray(neighbours)
             bank = river | (river[nbr] & (nbr >= 0)).any(axis=1)
         out[bank & np.isin(out, _DRY)] = RIPARIAN
+    if salt_flat is not None:
+        out[np.asarray(salt_flat, dtype=bool)] = SALT_FLAT
     if wetland is not None:
         out[np.asarray(wetland, dtype=bool)] = WETLAND
 

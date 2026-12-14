@@ -5,8 +5,8 @@ Written 2026-12-13 against commit `b443bb6`. The fixes are planned in
 
 **All of it is now fixed or built**, each item marked with its commit. What was measured on the
 finished worlds, and what still falls short, is in the README's
-[known limitations](README.md#known-limitations). Found since and not fixed: `max_subsidence_m`
-limits each coupling pass rather than the whole run.
+[known limitations](README.md#known-limitations). Found since and fixed: `max_subsidence_m` limited
+each coupling pass rather than the whole run.
 
 Covers every module in `terrain/` except `amplify.py` and `dem.py`, plus `generate_world.py` and
 `mineral-distribution.md`. The viewer and the tests were not reviewed. Performance findings come

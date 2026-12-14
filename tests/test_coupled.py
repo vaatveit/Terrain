@@ -228,3 +228,17 @@ def test_the_lakes_of_one_pass_reach_the_climate_of_the_next():
     again = climate.compute_seasons(g, r.elevation, crust.land_mask, discharge=r.discharge,
                                     lake_mask=r.lake_mask)
     assert np.array_equal(again.precipitation_mm, r.climate.precipitation_mm)
+
+
+def test_passes_share_one_sinking_budget():
+    """Three passes used to restart `max_subsidence_m` each time and sink a basin 3x as far."""
+    g = build_goldberg(32)
+    crust = stage1.generate_crust(g, seed=5)
+    land = crust.land_mask
+    sinking = land & (g.lat > 0)
+    uplift = np.where(sinking, -50.0, 0.0).astype(np.float32)
+    # Nothing but the sinking moves z. 3 x 10 steps x 0.5 Myr x 50 m/Myr = 750 m unbounded.
+    p = stage2.LemParams(K=0.0, D=0.0, G=0.0, repose_deg=0.0, max_subsidence_m=200.0)
+    r = coupled.run(g, crust.elevation, uplift, ~land, p, passes=3, steps_per_pass=10)
+    drop = (crust.elevation - r.elevation)[sinking]
+    assert drop.max() == pytest.approx(200.0, abs=1.0)

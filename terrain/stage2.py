@@ -195,7 +195,8 @@ class LemParams:
     # the threshold is what real threshold hillslopes do under active uplift.
     wasting_relax: float = 0.25
     wasting_passes: int = 3
-    # Total subsidence one cell may accumulate over the whole run, metres.
+    # Total subsidence one cell may accumulate over the whole run, metres. `coupled.run`
+    # carries what each pass used into the next.
     #
     # NOTHING ELSE BOUNDS IT. Uplift is balanced by erosion -- 100 m/Myr over a 300 Myr run
     # is 30 km of uplift and the peaks come out at ~360 m -- but the process that balances
@@ -211,10 +212,10 @@ class LemParams:
     #
     # A total is the right shape for the bound rather than a smaller rate: rift subsidence
     # IS finite. McKenzie stretching gives a basin a total subsidence set by how much the
-    # crust thinned, after which it stops. 500 m puts the deepest basin floors in the range
-    # real continental rifts occupy -- the Dead Sea at -430 m, Baikal's floor at -1,187 m --
-    # on top of whatever Stage 1 tectonics already dug.
-    max_subsidence_m: float = 500.0
+    # crust thinned, after which it stops. 1,500 m is what the shipped worlds were calibrated
+    # with: the value was 500, but each of the three passes started the count again. Baikal's
+    # floor is at -1,187 m.
+    max_subsidence_m: float = 1500.0
     # Time stepping.
     dt_myr: float = 0.5
     fill_every: int = 1    # priority-flood cadence; 1 is affordable, see docs
@@ -526,6 +527,7 @@ class EvolveResult:
     seconds: float
     history: list  # per-step (step, mean |dz| m/Myr, max elevation, relief)
     sediment_m: np.ndarray = None  # (N,) f32, laid down and not yet eroded; 0 when G = 0
+    subsided_m: np.ndarray = None  # (N,) f64, how far each cell has sunk: see max_subsidence_m
 
 
 def uplift_field(grid, land_mask, seed=0, u_max_m_per_myr=100.0, craton_floor=0.25,
@@ -580,7 +582,7 @@ def uplift_field(grid, land_mask, seed=0, u_max_m_per_myr=100.0, craton_floor=0.
 def evolve(grid, z0, uplift_m_per_myr, is_ocean, params: LemParams = None,
            n_steps=400, verbose=False, report_every=50,
            base_level_m=0.0, discharge_weight=None, sediment_m=None,
-           erodibility=None) -> EvolveResult:
+           erodibility=None, subsided_m=None) -> EvolveResult:
     """Run the landscape evolution model to near steady state.
 
     `base_level_m` is the elevation ocean cells present to the land draining into them, and
@@ -597,7 +599,9 @@ def evolve(grid, z0, uplift_m_per_myr, is_ocean, params: LemParams = None,
     identical to the uncoupled run wherever precipitation is uniform. Equivalent to scaling
     erodibility as K*P^m, but it needs no change to the solver at all.
 
-    `sediment_m` is the sediment already standing, from an earlier call's result.
+    `sediment_m` is the sediment already standing, from an earlier call's result, and
+    `subsided_m` how far each cell sank in those calls, which counts against
+    `max_subsidence_m`.
     `erodibility` multiplies K cell by cell: `lithology.erodibility`.
     """
     p = params or LemParams()
@@ -623,7 +627,8 @@ def evolve(grid, z0, uplift_m_per_myr, is_ocean, params: LemParams = None,
     uplift_m_per_yr = np.ascontiguousarray(np.maximum(u_all, 0.0), dtype=np.float64)
     subsidence_m_per_yr = np.ascontiguousarray(np.minimum(u_all, 0.0), dtype=np.float64)
     has_subsidence = bool((subsidence_m_per_yr < 0).any())
-    subsided_m = np.zeros(n_cells, dtype=np.float64)
+    subsided_m = (np.zeros(n_cells) if subsided_m is None
+                  else np.asarray(subsided_m, dtype=np.float64).copy())
 
     accum = area if discharge_weight is None else np.ascontiguousarray(
         discharge_weight, dtype=np.float32)
@@ -718,7 +723,7 @@ def evolve(grid, z0, uplift_m_per_myr, is_ocean, params: LemParams = None,
     z[is_fixed] = ocean_z0  # put the real bathymetry back
     return EvolveResult(z.astype(np.float32), n_steps,
                         time.perf_counter() - t_start, history,
-                        sediment.astype(np.float32))
+                        sediment.astype(np.float32), subsided_m)
 
 
 def uplift_m_per_yr_from(u_m_per_myr):

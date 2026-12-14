@@ -320,12 +320,17 @@ def main():
         0.0).astype(np.float32)
     wetland = hydrology.wetland(wetness, land, hyd.lake_mask, ice, hyd_params.wetland_wetness)
     print(f"    wetland on {grid.area[wetland].sum() / grid.area[land].sum():.1%} of land")
+    salt = hydrology.salt_flat(
+        grid, fr.rec, hyd.discharge, land, hyd.lake_mask, ice, sediment, slope,
+        clim.precipitation_mm, clim.temperature_c, hyd_params)
+    print(f"    salt flat on {grid.area[salt].sum() / grid.area[land].sum():.2%} of land")
 
     print("[7] biomes")
     biome = biomes.classify(clim.temperature_c, clim.precipitation_mm, land, z, grid.lat,
                             lake_mask=hyd.lake_mask, ice_mask=ice,
                             temperature_season=clim.temperature_season,
                             precipitation_season=clim.precipitation_season, wetland=wetland,
+                            salt_flat=salt,
                             river_width_m=hyd.river_width_m, neighbours=grid.neighbours)
     shares = biomes.summary(biome, grid.area, land)
     print("    " + ", ".join(f"{n} {s:.0%}" for n, s in shares[:4]))
@@ -454,6 +459,7 @@ def main():
         river_width_m=hyd.river_width_m, margin_class=margin,
         flow_peak_month=hyd.flow_peak_month, flow_peak_ratio=hyd.flow_peak_ratio,
         flow_low_ratio=hyd.flow_low_ratio, wetness_index=wetness, wetland=wetland,
+        salt_flat=salt,
         lake_mask=hyd.lake_mask,
         lake_level_m=hyd.lake_level_m, lake_depth_m=hyd.lake_depth_m,
         lake_id=hyd.lake_id, endorheic=hyd.endorheic, lakes=hyd.lakes,

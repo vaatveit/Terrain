@@ -72,6 +72,11 @@ class HydrologyParams:
     # gives 7.1%, 16.5 5.9%, 17 4.8%, 17.7 3.5%. Smaller worlds are wetter: 17 gave 9% on
     # average at n=256.
     wetland_wetness: float = 17.0
+    # A salt flat is ground under this much sediment, flatter than this, where rain is less
+    # than this share of PET (0.5 is the dry edge of sub-humid). JUDGEMENT but for the last.
+    salt_sediment_m: float = 2.0
+    salt_slope: float = 0.01
+    salt_aridity: float = 0.5
     # Snow through the year, on the constants the glaciers use.
     snow_threshold_c: float = glacial.GlacialParams.snow_threshold_c
     melt_mm_per_degc_day: float = glacial.GlacialParams.melt_mm_per_degc_day
@@ -211,6 +216,46 @@ def wetland(wetness, land, lake, ice, threshold):
     """(N,) bool: ground that stays wet, and is neither open water nor under ice."""
     return (np.asarray(land, dtype=bool) & ~np.asarray(lake, dtype=bool)
             & ~np.asarray(ice, dtype=bool) & (np.asarray(wetness) > threshold))
+
+
+def salt_flat(grid, receiver, discharge, land, lake, ice, sediment_m, slope,
+              precipitation_mm, temperature_c, params: HydrologyParams = None):
+    """(N,) bool: filled dry basins, whose water dries on them instead of leaving.
+
+    Rivers fill a closed desert basin with sediment up to its rim, so it no longer holds a
+    lake (`stage2.deposit_sediment`), but the water balance that would have kept the lake low
+    still holds. A connected patch of flat, dry, sediment-covered ground is a salt flat when
+    the air can take more from it than reaches it, as rivers and as its own runoff. A desert
+    floodplain with a through river fails that, and its salt is washed out.
+
+    It is a label: `discharge` still crosses the flat as if the water went on.
+    """
+    p = params or HydrologyParams()
+    n = grid.cell_count
+    receiver, discharge = np.asarray(receiver), np.asarray(discharge, dtype=np.float64)
+    rain = np.asarray(precipitation_mm, dtype=np.float64)
+    pet = potential_evapotranspiration(temperature_c, p)
+    flat = np.ascontiguousarray(
+        np.asarray(land, dtype=bool) & ~np.asarray(lake, dtype=bool)
+        & ~np.asarray(ice, dtype=bool) & (np.asarray(sediment_m) >= p.salt_sediment_m)
+        & (np.asarray(slope) < p.salt_slope) & (rain < p.salt_aridity * pet))
+    patch = np.empty(n, dtype=np.int32)
+    k = _label_depressions(flat, np.zeros(n, dtype=np.float32),
+                           np.ascontiguousarray(grid.neighbours), patch,
+                           np.empty(n, dtype=np.int32))
+    if k == 0:
+        return flat
+    area, on = np.asarray(grid.area, dtype=np.float64), patch[flat]
+    runoff = runoff_mm(rain, temperature_c, p)
+    enters = flat[receiver] & (patch[receiver] != patch)
+    arrives = (np.bincount(patch[receiver[enters]], discharge[enters], k)
+               + np.bincount(on, (runoff * area)[flat], k) * 1e-6)
+    # What open water loses beyond what the ground was already charged, as for lakes.
+    dries = np.bincount(on, (np.maximum(pet - (rain - runoff), 0.0) * area)[flat], k) * 1e-6
+    salt = (arrives <= dries) & (np.bincount(on, area[flat], k) >= p.min_lake_area_km2)
+    out = np.zeros(n, dtype=bool)
+    out[flat] = salt[on]
+    return out
 
 
 # Two flooded cells side by side are one lake when their water stands within this of level.

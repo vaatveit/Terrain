@@ -225,6 +225,7 @@ grid, fields, meta = load_native("data/world01/world.npz")
 | `field_flow_low_ratio` | float32 | — | flow in the least month over the year's mean; near 0 the river runs dry |
 | `field_wetness_index` | float32 | — | how readily ground stays wet: ln(drainage per metre of width / slope) × P/PET |
 | `field_wetland` | uint8 | — | 1 where that index is above `wetland_wetness`, off lakes and ice |
+| `field_salt_flat` | uint8 | — | 1 on a dry basin filled with sediment, where the air takes more water than arrives. A label: the discharge field still crosses it. See `hydrology.salt_flat` |
 | `field_margin_class` | uint8 | code | `0` inland, `1` passive coast, `2` active coast. Re-derived **after** the reflood, on the coastline that ships — the Stage 1 margins describe a coast that no longer exists |
 | `field_plate_id` | int16 | — | which plate the cell rides on |
 | `field_boundary_type` | uint8 | code | `0` not a boundary, `1` convergent, `2` divergent, `3` transform. Set only on cells that touch another plate |
@@ -364,7 +365,8 @@ which is what `render_world.py` does in five lines.
 Biome codes: `0` ocean, `1` ice, `2` tundra, `3` boreal forest, `4` temperate grassland,
 `5` woodland/shrubland, `6` temperate seasonal forest, `7` temperate rainforest,
 `8` subtropical desert, `9` savanna, `10` tropical seasonal forest, `11` tropical rainforest,
-`12` temperate desert, `13` cold desert, `14` lake, `15` wetland, `16` riparian.
+`12` temperate desert, `13` cold desert, `14` lake, `15` wetland, `16` riparian,
+`17` salt flat.
 
 Köppen codes: `0` Af, `1` Am, `2` Aw, `3` BWh, `4` BWk, `5` BSh, `6` BSk, `7` Csa, `8` Cfa,
 `9` Cfb, `10` Dfa, `11` Dfb, `12` Dfc, `13` ET, `14` EF, `15` Cwa, `16` Cwb, `17` Dwa,
@@ -375,11 +377,11 @@ at the end so that older worlds keep their meaning.
 from how many months are dry (rain under half of that month's potential evaporation) and how
 many are warm; `biomes.from_months` holds the table. Köppen says what the climate is, by its
 published rules. They can disagree: ground that is Aw, the savanna climate, is mostly tropical
-seasonal forest here. Worlds saved before December 2026 used Whittaker's diagram, on annual
-means, for the biome, and have neither codes 15 and 16 nor the dry-winter climates.
+seasonal forest here, because savanna needs 5 to 9 dry months. Worlds saved before December 2026 used Whittaker's diagram, on annual
+means, for the biome, and have neither codes 15 to 17 nor the dry-winter climates.
 
-Five biome codes are surfaces rather than climates. The first that applies wins: ocean, lake,
-ice, wetland, riparian, and then the climate's class. Riparian is the green strip along a
+Six biome codes are surfaces rather than climates. The first that applies wins: ocean, lake,
+ice, wetland, salt flat, riparian, and then the climate's class. Riparian is the green strip along a
 river at least 2 m wide in desert, savanna or temperate grassland.
 
 Codes `0` and `14` are how fresh water is told from salt. Elevation cannot do it: an inland
@@ -527,7 +529,7 @@ exchange (BWk 18.3% → 13.4%).
 | `deposition_iters` | 3 | sweeps that settle erosion against the sediment it sends downstream |
 | `repose_deg` | 33.0 | angle of repose for `mass_wasting`, run after diffusion each step. A **separate operator from `D`**, not a nonlinear diffusivity, because Roering's critical-slope flux diverges at `Sc` and would worsen the sub-stepping. 0 disables it. A near-no-op on this world — see Known limitations |
 | `wasting_relax` / `wasting_passes` | 0.25 / 3 | share of the excess removed per pass, and passes per timestep. Must stay under ~1/3: a cell has six edges that can all shed at once, and above that a pass overshoots and inverts the slope it was relaxing |
-| `max_subsidence_m` | 500 | most one cell may sink in one coupling pass. **Meant as a total for the run, but it restarts with each pass**, so the default three passes allow 1,500 m. Erosion balances uplift; sediment does not keep up with subsidence everywhere, and without it a constant rate over 300 Myr drove a graben to 5,063 m. Rift subsidence is finite in nature, so the bound is a depth rather than a smaller rate |
+| `max_subsidence_m` | 1500 | **total** subsidence one cell may accumulate over the run, however many passes it has. Erosion balances uplift; sediment does not keep up with subsidence everywhere, and without it a constant rate over 300 Myr drove a graben to 5,063 m. Rift subsidence is finite in nature, so the bound is a total rather than a smaller rate |
 | `dt_myr` | 0.5 | timestep. The implicit solver is unconditionally stable, so this can be large |
 | `fill_every` | 1 | priority-flood cadence. 1 is affordable |
 
@@ -647,6 +649,7 @@ back into erosion — Stages 2 and 5 have already run — and Stage 5 deliberate
 | `pet_max_mm` | 2500 | ceiling on it |
 | `snow_threshold_c` / `melt_mm_per_degc_day` | 1.0 / 5.0 | snow storage and thaw, for the month of greatest flow. The same rule as Stage 5 |
 | `wetland_wetness` | 17 | wetness index above which ground is wetland. Fixed, not solved per world, so a dry world keeps few. Gave 4.4, 4.6 and 8.7% of land on three n=785 worlds, against Earth's 5–8% |
+| `salt_sediment_m` / `salt_slope` / `salt_aridity` | 2 / 0.01 / 0.5 | a salt flat needs at least this much sediment, less slope than this, and rain under this share of potential evaporation. *Judgement*, but for the last, the dry edge of the sub-humid zone |
 | `endorheic_margin_m` | 2 | how far below spill a lake must settle to count as terminal |
 | `min_lake_area_km2` | 0.0415 | below this a depression is not a lake (~5 cells) |
 | `channel_threshold_km3_per_yr` | 5.2e-5 | discharge defining a river (~6 cells of drainage) |
@@ -832,7 +835,10 @@ take it back.
 ## Known limitations
 
 Recorded with measurements in [terrain-algorithms.md](terrain-algorithms.md). "The three
-worlds" are seeds 42, 1 and 149 at n=785, December 2026, in that order.
+worlds" are seeds 42, 1 and 149 at n=785, December 2026, in that order. They were made just
+before the sinking limit became a total for the whole run, which moved peaks by under 1% and
+lakes by up to 0.2 points of land at n=256, and has not been run at n=785. Their savanna and
+salt-flat figures are the present rules applied to them.
 
 - **Too few lakes:** 0.61, 0.63 and 0.30% of land, against a target of 1 to 4%. Rivers now
   fill basins with sediment, which took over half the lakes at n=256. Stronger ice added
@@ -840,12 +846,12 @@ worlds" are seeds 42, 1 and 149 at n=785, December 2026, in that order.
   between 0 and 0.5 was not tried; a lake traps all its sediment at any value above 0.
 - **No closed-basin lakes.** None of the 415 lakes on the three worlds is endorheic. They
   covered 0.03% of land or less before, and sediment now fills a dry basin up to its spill.
-  Anything that needs salt flats, such as nitrates, has to be inferred from dry climate.
+  `field_salt_flat` marks where they would have been: 0.19, 0.17 and 0.05% of land.
 - **Peaks vary twofold between seeds:** 2,425, 1,850 and 3,637 m. The outlier is one dry range
   near the pole; 0.03% of that world's land stands over 3,000 m.
-- **Almost no savanna:** 0.3% of land or less, against roughly 15% on Earth. It needs seven to
-  nine dry months, and the seasonal tropics here mostly have four to six, so they come out as
-  tropical seasonal forest (8 to 12%). Köppen's savanna climate, Aw, covers 7 to 10%.
+- **Little savanna:** 4.0, 3.4 and 1.7% of land, against roughly 15% on Earth. It needs 5 to 9
+  dry months, and most of the seasonal tropics here have 3 or 4, so they come out as tropical
+  seasonal forest (6 to 9%). Köppen's savanna climate, Aw, covers 7 to 10%.
 - **No groundwater.** Rivers run on the year's rain less evaporation, so a dry season is drier
   than it would be with springs, and there are no oases away from rivers.
 - **Clastic sediment is half the land** against a published 38% or so, because volcanic rock and

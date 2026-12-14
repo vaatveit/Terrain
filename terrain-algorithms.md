@@ -212,7 +212,7 @@ tuned, and figures in them that disagree with these are older.**
 | 2 erosion | `G` = 0, rivers only cut | `G` = 0.5, rivers also lay sediment down, and mass is conserved |
 | 3 climate | Lakes were dry land | Lakes evaporate, up to what their surface can lose, and those over 50 km² temper the air |
 | 5 ice | Temperature alone; flow paths one cell wide | Snowfall against melt by month; glaciers up to 2 km wide |
-| 6 water | Lakes passed on all their water; annual flow only | Lakes lose water to the air; month of greatest flow; wetness index and wetland |
+| 6 water | Lakes passed on all their water; annual flow only | Lakes lose water to the air; month of greatest flow; wetness index and wetland; filled dry basins marked as salt flats |
 | 7 land cover | Whittaker, on annual means | Warm and dry months, plus wetland and riparian; dry-winter Köppen classes; ten soils |
 
 **Full-size worlds before and after.** n=785, `--preset continents --target-land-fraction 0.35
@@ -239,7 +239,7 @@ target that spans 1.4 times, so no single `K` meets it on all of them. Ice and �
 edge of theirs.
 
 Biome shares moved most in the tropics, because the rule changed. Savanna went from 9–20% of
-land to 0.3% or less, and woodland/shrubland from 5–6% to 13–14%. See the README's
+land to 2–4%, and woodland/shrubland from 5–6% to 13–14%. See the README's
 [known limitations](README.md#known-limitations).
 
 ---
