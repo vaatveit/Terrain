@@ -706,12 +706,13 @@ def test_the_shadow_is_actually_orographic():
         noise without its jumps       1.46     1.23        320
         deposition, K = 2.7e-6        1.20     1.20        327
         lakes in the climate          1.20     1.18        328
-          the same at K = 1.8e-6      1.25     1.28        420
           the same at K = 1.2e-6      1.31     1.37        528
+        K = 1.7e-6, set at n=785      1.26     1.29        434
 
     The fall is the mountains': a quarter lower without the arcs that stood on the plate
-    going down. The last two rows are no shipped setting; they show that K, through the relief,
-    is what moves it now, so the raw bar goes back up when K is set at full size. If it falls again, look at the peaks first and the climate second.
+    going down. K, through the relief, is what moves it now (1.2e-6 was never shipped with
+    the rest). The raw bar was 1.1 while K was 2.7e-6; seeds 1-3 now give 1.29. If it falls
+    again, look at the peaks first and the climate second.
     """
     from terrain import coupled
 
@@ -733,7 +734,7 @@ def test_the_shadow_is_actually_orographic():
         raw.append(_shadow_ratio(g, land, res.climate, ridges))
         isolated.append(raw[-1] / _shadow_ratio(g, land, flat_cl, ridges))
 
-    assert np.mean(raw) > 1.1, f"windward/leeward only {np.mean(raw):.2f}x, {raw}"
+    assert np.mean(raw) > 1.25, f"windward/leeward only {np.mean(raw):.2f}x, {raw}"
 
     mean_isolated = float(np.mean(isolated))
     # Still a weak bound, and that IS the finding: the orographic signal in this model is

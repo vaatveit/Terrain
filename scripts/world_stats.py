@@ -19,9 +19,10 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from terrain import biomes, climate, export, koppen, metrics, plates  # noqa: E402
 
-# Distances from the coast that count as the coast and as the interior, km: the first and
-# last band of the rainfall table in `climate._annual_anchor_scale`.
-COAST_KM, INTERIOR_KM = 1.0, 16.0
+# Distances from the coast that count as the coast and as the interior, km. The interior was
+# 16 km, the last band of the table in `climate._annual_anchor_scale`, but that far inland
+# there is 0-0.2% of the land on the calibration worlds and often none at all.
+COAST_KM, INTERIOR_KM = 1.0, 8.0
 
 
 def field_hash(fields):

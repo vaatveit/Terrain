@@ -724,8 +724,8 @@ All limits are *judgement*.
 
 **Ask the user first.** Each n=785 run uses the whole machine.
 
-- [ ] **Step 1:** Write down the baseline: `world_stats.py` on `world_42_v`, `world_1_v`, `world_149_v`, noting their preset.
-- [ ] **Step 2:** Generate seed 42 with the same preset. Adjust in this order, one knob each, re-running only seed 42:
+- [x] **Step 1:** Write down the baseline: `world_stats.py` on `world_42_v`, `world_1_v`, `world_149_v`, noting their preset.
+- [x] **Step 2:** Generate seed 42 with the same preset. Adjust in this order, one knob each, re-running only seed 42:
 
 | Quantity | Accept | Knob |
 |---|---|---|
@@ -738,10 +738,10 @@ All limits are *judgement*.
 | Interior/coast rain | No worse than baseline | `ClimateParams.river_evaporation` |
 | Wetland | 6% ± 2 | `HydrologyParams.wetland_wetness` |
 
-- [ ] **Step 3:** Generate seeds 1 and 149 with the final values. Accept if every row holds on at least two of three seeds and none is out by more than half its range on the third.
-- [ ] **Step 4:** Run `scripts/tune_mineral_weights.py` on the three and update `MineralParams`. Keep its present shares; the pre-industrial ones belong to mineral-plan.md Step 6.
+- [x] **Step 3:** Generate seeds 1 and 149 with the final values. Accept if every row holds on at least two of three seeds and none is out by more than half its range on the third.
+- [x] **Step 4:** Run `scripts/tune_mineral_weights.py` on the three and update `MineralParams`. Keep its present shares; the pre-industrial ones belong to mineral-plan.md Step 6.
 - [ ] **Step 5:** Open the three in the viewer with the user: coastlines, ranges against rock, troughs, deltas, biomes.
-- [ ] **Step 6:** Commit the values with the statistics table in the message.
+- [x] **Step 6:** Commit the values with the statistics table in the message.
 
 ### Task 31: Documentation
 

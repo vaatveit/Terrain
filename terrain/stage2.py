@@ -79,10 +79,24 @@ class LemParams:
     # 1e-7..1e-4 range for m=0.45, n=1.
     #
     # DEPOSITION. A river that lays sediment down has to cut that much faster to stand
-    # still, so every K above is for G = 0 and was multiplied by 2.25 when G became 0.5.
-    # Uniform steady state says 1.5, and that is too little: peaks came out 21-49% higher,
-    # because high ground stands far upstream of where the sediment is laid.
-    K: float = 2.7e-6      # erodibility, yr^-1 for m~0.5 n=1
+    # still, so every K above is for G = 0. Holding the relief at n=256 when G became 0.5
+    # took 2.25 times as much; uniform steady state says 1.5, and that left peaks 21-49%
+    # higher, because high ground stands far upstream of where the sediment is laid.
+    #
+    # SET AT n=785, seed 42, `--preset continents` with 35% land, everything on. Uplift had
+    # halved since 1.2e-6 was chosen (arcs stand on the upper plate only), so K came down:
+    #
+    #     K        peak, m    p99, m    per-basin theta    Hack h
+    #     9.0e-7     5959      1208          0.330         0.533
+    #     1.7e-6     2425       485          0.338         0.560
+    #
+    # The other two seeds at 1.7e-6: peaks 1,850 m (seed 1) and 3,637 m (seed 149), theta
+    # 0.340 and 0.345, Hack 0.575 and 0.543. Seeds differ twofold and the target, 1,800 to
+    # 2,600 m, spans 1.4, so no one K holds them all.
+    #
+    # The highest ground is dry ranges at full uplift, and there relief falls faster than
+    # 1/K, not as K^-0.668: do not extrapolate a peak from that exponent.
+    K: float = 1.7e-6      # erodibility, yr^-1 for m~0.5 n=1
     m: float = 0.45        # drainage-area exponent
     n: float = 1.0         # slope exponent; n != 1 needs Newton, see solve_stream_power
     # Hillslope diffusion. NOT rescaled, and that is the point of the 100 m grid: D is in

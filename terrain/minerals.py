@@ -99,31 +99,31 @@ class MineralParams:
     # Tuned on three production worlds, n=785, seeds 42 / 1 / 149. Share each type then
     # carries, against its target:
     #
-    #     copper   porphyry      40%   37 / 51 / 34      gold   orogenic      40%   39 / 38 / 44
-    #              supergene     20%   18 / 20 / 22             placer        15%   15 / 17 / 13
-    #              sediment      23%   29 / 12 / 27             epithermal_hs 15%   15 / 16 / 14
-    #              iocg          17%   17 / 18 / 17             epithermal_ls 15%   17 / 14 / 14
-    #     iron     enriched      50%   46 / 49 / 54             porphyry      10%   10 / 10 / 10
-    #              formation     35%   40 / 34 / 32             iocg           5%    5 /  4 /  6
-    #              kiruna        10%   10 / 10 / 10
-    #              channel        5%    4 /  6 /  4
+    #     copper   porphyry      40%   40 / 34 / 45      gold   orogenic      40%   39 / 47 / 33
+    #              supergene     20%   21 / 15 / 24             placer        15%   15 / 19 / 11
+    #              sediment      23%   20 / 35 / 15             epithermal_hs 15%   15 / 10 / 21
+    #              iocg          17%   18 / 17 / 16             epithermal_ls 15%   16 / 13 / 17
+    #     iron     enriched      50%   48 / 50 / 52             porphyry      10%   10 /  8 / 13
+    #              formation     35%   40 / 33 / 33             iocg           5%    5 /  5 /  6
+    #              kiruna        10%    8 / 13 /  9
+    #              channel        5%    4 /  5 /  6
     #
     # Before tuning the weights WERE the shares, and the worlds did not agree: porphyry
     # carried 67-78% of the copper, placers 1.0-1.4% of the gold and iron formation 72-79%
-    # of the iron. What moved most is what covers least ground. Placer gold needs 0.60 to
+    # of the iron. What moved most is what covers least ground. Placer gold needs 0.57 to
     # be picked 15% of the time, so a placer reach now outscores the lode beside it.
     #
     # Do not re-tune on a small world. The routed and the climatic types do not transfer:
     # see the script.
     copper: dict = dataclasses.field(default_factory=lambda: {
-        "porphyry": 0.1272, "supergene_copper": 0.2435, "sediment_copper": 0.5011,
-        "iocg": 0.1279})
+        "porphyry": 0.1212, "supergene_copper": 0.1922, "sediment_copper": 0.5706,
+        "iocg": 0.1158})
     gold: dict = dataclasses.field(default_factory=lambda: {
-        "orogenic_gold": 0.1545, "placer_gold": 0.6039, "epithermal_hs": 0.0689,
-        "epithermal_ls": 0.0750, "porphyry": 0.0446, "iocg": 0.0528})
+        "orogenic_gold": 0.2085, "placer_gold": 0.5694, "epithermal_hs": 0.0533,
+        "epithermal_ls": 0.0989, "porphyry": 0.0328, "iocg": 0.0368})
     iron: dict = dataclasses.field(default_factory=lambda: {
-        "enriched_iron": 0.3224, "bif_iron": 0.0819, "kiruna_iron": 0.1871,
-        "channel_iron": 0.4084})
+        "enriched_iron": 0.3054, "bif_iron": 0.0777, "kiruna_iron": 0.2320,
+        "channel_iron": 0.3847})
 
     # How far a river carries what it picks up, as a fraction of the sphere's radius:
     # 100 km on Earth, the distance fine gold is known to travel. The load a cell passes

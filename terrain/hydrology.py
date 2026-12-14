@@ -67,10 +67,11 @@ class HydrologyParams:
     # head band, so the fluvial/hillslope split lands where it physically should.
     channel_threshold_km3_per_yr: float = 5.2e-5
     min_lake_area_km2: float = 0.0415
-    # Wetness index above which ground is wetland. Calibrated once so that wetlands cover 6%
-    # of land on average (Earth 5-8%), and fixed, so dry worlds keep few. Measured at n=256,
-    # seeds 1 / 2 / 3: 16 gives 22 / 5 / 19%, 17 gives 13 / 3 / 11%, 18 gives 7 / 2 / 6%.
-    wetland_wetness: float = 17.7
+    # Wetness index above which ground is wetland. Calibrated once so that wetlands cover
+    # about 5% of land (Earth 5-8%), and fixed, so dry worlds keep few. n=785, seed 42: 16
+    # gives 7.1%, 16.5 5.9%, 17 4.8%, 17.7 3.5%. Smaller worlds are wetter: 17 gave 9% on
+    # average at n=256.
+    wetland_wetness: float = 17.0
     # Snow through the year, on the constants the glaciers use.
     snow_threshold_c: float = glacial.GlacialParams.snow_threshold_c
     melt_mm_per_degc_day: float = glacial.GlacialParams.melt_mm_per_degc_day

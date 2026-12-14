@@ -98,10 +98,19 @@ class GlacialParams:
     #     6.0e-3   55 / 39 / 51   0.18 / 0.13 / 0.17   15.9 / 11.1 / 6.5   9.6 / 3.7 / 9.5
     #     9.0e-3   76 / 55 / 70   0.25 / 0.18 / 0.23   21.7 / 15.6 / 9.0   10.2 / 3.9 / 10.1
     #
-    # 4.5e-3 is the lowest value that keeps the rate inside the published band on all three,
-    # and it takes 9% of the relief on average, inside Earth's 5-10%. Ice covers 11 / 6 / 12%
-    # of land (Earth 10%).
-    K: float = 4.5e-3
+    # 4.5e-3 was the lowest value that kept the rate inside the published band there. At
+    # n=785 most ice lies on plains 35 m above the sea, the relief is six times as great, and
+    # a share of the relief means nothing. Seed 42, rate in mm/yr:
+    #
+    #     K        ice on ground over 300 m    all ice    land drowned, %
+    #     4.5e-3            0.055               0.021          5.0
+    #     1.0e-2            0.121               0.042            -
+    #     1.5e-2            0.182               0.060          5.8
+    #     3.0e-2            0.359               0.105            -
+    #
+    # 1.0e-2 is the lowest round value that puts mountain ice inside the published 0.1-10
+    # mm/yr, and it leaves the plains at the few hundredths measured on glaciated shields.
+    K: float = 1.0e-2
     m: float = 0.30
     n: float = 1.0
     # Ice flux is volume/time, so it scales as the radius squared: 1e-2 / 98.125^2.
