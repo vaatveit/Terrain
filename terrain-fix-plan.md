@@ -631,8 +631,8 @@ def test_a_world_with_no_arcs_still_builds():  # no convergent boundary: those s
 
 **Interfaces — Produces:** `monthly_runoff_share(temperature_season, precipitation_season, p) -> (12, N) f32` summing to 1. Each month, rain below 1 °C goes to a snow store and melts at 5 mm per °C-day, the constants of Task 12; run the year twice so the store starts in balance, and spread whatever never melts evenly. With `w = liquid² / (liquid + PET/12)`, the share is `w / Σw`. The annual total stays `runoff_mm`, which is calibrated. Route the twelve months one at a time and keep only `flow_peak_month` (u8), `flow_peak_ratio` (largest month over mean, f32) and `flow_low_ratio` (smallest over mean, f32).
 
-- [ ] **Step 1: Failing tests** `test_a_snowy_catchment_floods_in_spring` (−10 °C winter, +15 °C summer, even rain: the peak month is later than the first month above 0 °C and not in winter); `test_monthly_shares_sum_to_one`; `test_steady_warm_rain_gives_steady_rivers` (peak ratio below 1.05).
-- [ ] **Step 2:** Implement in slices; run; commit.
+- [x] **Step 1: Failing tests** `test_a_snowy_catchment_floods_in_spring` (−10 °C winter, +15 °C summer, even rain: the peak month is later than the first month above 0 °C and not in winter); `test_monthly_shares_sum_to_one`; `test_steady_warm_rain_gives_steady_rivers` (peak ratio below 1.05).
+- [x] **Step 2:** Implement in slices; run; commit.
 
 ### Task 24: Wetness index (H3)
 

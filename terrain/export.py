@@ -90,6 +90,7 @@ def export_world(out_dir, grid, elevation, land_mask, seed, *, slope=None,
                  drainage_km2=None, temperature_c=None, precipitation_mm=None,
                  biome=None, koppen=None, flow_receiver=None, discharge=None,
                  river_width_m=None, margin_class=None,
+                 flow_peak_month=None, flow_peak_ratio=None, flow_low_ratio=None,
                  lake_mask=None, lake_level_m=None, lake_depth_m=None, lake_id=None,
                  endorheic=None, lakes=None, glacier=None, ice_flux=None,
                  temperature_season_c=None, precipitation_season_mm=None, months=None,
@@ -134,6 +135,10 @@ def export_world(out_dir, grid, elevation, land_mask, seed, *, slope=None,
                       ("discharge_km3_per_yr", discharge),
                       # No river_mask: it would be `river_width_m > 0` verbatim.
                       ("river_width_m", river_width_m),
+                      # The flow's year. The month is a row of the rebuilt monthly fields.
+                      ("flow_peak_month", flow_peak_month),
+                      ("flow_peak_ratio", flow_peak_ratio),
+                      ("flow_low_ratio", flow_low_ratio),
                       # Passive versus active coast. Computed in Stage 1 and, until now,
                       # dropped on the floor -- it never reached the archive, so the one
                       # thing that knows where mountains meet the sea was recomputable only

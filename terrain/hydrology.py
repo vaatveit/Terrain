@@ -44,7 +44,7 @@ import dataclasses
 import numpy as np
 from numba import njit
 
-from terrain import flow
+from terrain import flow, glacial, koppen
 
 
 @dataclasses.dataclass
@@ -67,6 +67,9 @@ class HydrologyParams:
     # head band, so the fluvial/hillslope split lands where it physically should.
     channel_threshold_km3_per_yr: float = 5.2e-5
     min_lake_area_km2: float = 0.0415
+    # Snow through the year, on the constants the glaciers use.
+    snow_threshold_c: float = glacial.GlacialParams.snow_threshold_c
+    melt_mm_per_degc_day: float = glacial.GlacialParams.melt_mm_per_degc_day
 
 
 @dataclasses.dataclass
@@ -81,6 +84,11 @@ class Hydrology:
     river_width_m: np.ndarray  # (N,) f32, 0 where there is no river
     lakes: list                # per lake: id, area, level, spill, endorheic, water balance
     evaporated_km3_per_yr: float = 0.0   # taken by lakes and closed basins together
+    # Through the year, when the seasons were given; 0 at sea. Months count from the first
+    # solved season, on the clock of `koppen.monthly_from_seasons`.
+    flow_peak_month: np.ndarray = None   # (N,) u8, month of the greatest flow
+    flow_peak_ratio: np.ndarray = None   # (N,) f32, that month over the mean
+    flow_low_ratio: np.ndarray = None    # (N,) f32, the least month over the mean
 
 
 def potential_evapotranspiration(temperature_c, p: HydrologyParams):
@@ -115,6 +123,69 @@ def runoff_mm(precipitation_mm, temperature_c, p: HydrologyParams):
     pr = np.maximum(np.asarray(precipitation_mm, dtype=np.float64), 0.0)
     ratio = pr / np.maximum(pet, 1e-9)
     return np.maximum(pr - pr / np.sqrt(1.0 + ratio * ratio), 0.0)
+
+
+def monthly_runoff_share(temperature_season, precipitation_season,
+                         p: HydrologyParams = None):
+    """(12, N) f32: the share of the year's runoff that leaves in each month. Sums to 1.
+
+    Rain that falls below `snow_threshold_c` waits as snow and melts with the warmth. The
+    year is run twice, so that the snow lying at its start is what the last one left. Snow
+    that never melts goes out evenly: on a glacier that is ice arriving at its end.
+
+    Only the SHAPE comes from here. The annual total stays `runoff_mm`, which is calibrated.
+    Each month weighs `liquid^2 / (liquid + PET/12)`, the same curve in spirit: a month with
+    little water gives most of it back to the air, a flood runs off.
+    """
+    p = p or HydrologyParams()
+    n = np.asarray(temperature_season).shape[1]
+    out = np.empty((12, n), dtype=np.float32)
+    days = 365.25 / 12.0
+    for a in range(0, n, koppen.CHUNK):
+        s = slice(a, a + koppen.CHUNK)
+        seasons = np.asarray(temperature_season)[:, s]
+        t = koppen.monthly_from_seasons(seasons)
+        rain = koppen.monthly_precipitation(np.asarray(precipitation_season)[:, s])
+        frozen = t < p.snow_threshold_c
+        can_melt = np.maximum(t, 0.0) * p.melt_mm_per_degc_day * days
+        liquid = np.empty_like(t)
+        store = np.zeros(t.shape[1])
+        for _ in range(2):
+            before = store.copy()
+            for m in range(12):
+                store += np.where(frozen[m], rain[m], 0.0)
+                melt = np.minimum(store, can_melt[m])
+                store -= melt
+                liquid[m] = np.where(frozen[m], 0.0, rain[m]) + melt
+        liquid += np.maximum(store - before, 0.0) / 12.0
+        pet = potential_evapotranspiration(seasons.mean(axis=0), p) / 12.0
+        w = liquid * liquid / np.maximum(liquid + pet, 1e-9)
+        total = w.sum(axis=0)
+        out[:, s] = np.where(total > 0.0, w / np.where(total > 0.0, total, 1.0), 1.0 / 12.0)
+    return out
+
+
+def _flow_through_the_year(fr, local_volume, share):
+    """(peak month, peak ratio, low ratio) of the routed flow, one month at a time.
+
+    Water is routed within its month and lakes do not hold it back, so a river below a large
+    lake swings more here than it would.
+    """
+    n = local_volume.shape[0]
+    peak, low, mean = np.full(n, -1.0), np.full(n, np.inf), np.zeros(n)
+    month = np.zeros(n, dtype=np.uint8)
+    routed = np.empty(n, dtype=np.float64)
+    for m in range(12):
+        flow.flow_accumulate(fr.order, fr.rec, local_volume * share[m] * 12.0, routed)
+        higher = routed > peak
+        month[higher] = m
+        np.maximum(peak, routed, out=peak)
+        np.minimum(low, routed, out=low)
+        mean += routed / 12.0
+    runs = mean > 0.0
+    over = np.where(runs, mean, 1.0)
+    return (month, np.where(runs, peak / over, 1.0).astype(np.float32),
+            np.where(runs, low / over, 1.0).astype(np.float32))
 
 
 # Two flooded cells side by side are one lake when their water stands within this of level.
@@ -184,7 +255,9 @@ def _stop_at_lake(cells, rec, labels, wet, discharge, absorbed):
 
 
 def analyse(grid, z, is_ocean, precipitation_mm, temperature_c,
-            params: HydrologyParams = None) -> Hydrology:
+            params: HydrologyParams = None, temperature_season=None,
+            precipitation_season=None) -> Hydrology:
+    """Lakes, rivers and the water balance. With the (4, N) seasons, the flow's year too."""
     p = params or HydrologyParams()
     n = grid.cell_count
     z = np.ascontiguousarray(z, dtype=np.float32)
@@ -202,6 +275,14 @@ def analyse(grid, z, is_ocean, precipitation_mm, temperature_c,
     # float64: losses are subtracted from this all the way to the sea.
     discharge = np.empty(n, dtype=np.float64)
     flow.flow_accumulate(fr.order, fr.rec, local_volume.astype(np.float64), discharge)
+
+    months = (None, None, None)
+    if temperature_season is not None and precipitation_season is not None:
+        months = _flow_through_the_year(
+            fr, local_volume.astype(np.float64),
+            monthly_runoff_share(temperature_season, precipitation_season, p))
+        for arr in months:
+            arr[is_ocean] = 0
 
     raised = np.ascontiguousarray(fr.raised & ~is_ocean)
     labels = np.empty(n, dtype=np.int32)
@@ -298,4 +379,6 @@ def analyse(grid, z, is_ocean, precipitation_mm, temperature_c,
                      lake_id=lake_id, endorheic=endorheic,
                      runoff_mm=r_mm.astype(np.float32),
                      discharge=discharge.astype(np.float32), river_width_m=width,
-                     lakes=lakes, evaporated_km3_per_yr=evaporated)
+                     lakes=lakes, evaporated_km3_per_yr=evaporated,
+                     flow_peak_month=months[0], flow_peak_ratio=months[1],
+                     flow_low_ratio=months[2])

@@ -310,3 +310,70 @@ def test_hydrology_is_reproducible(world):
                               res.climate.precipitation_mm, res.climate.temperature_c)
     assert np.array_equal(h.discharge, again.discharge)
     assert np.array_equal(h.lake_mask, again.lake_mask)
+
+
+# --------------------------------------------------------------------------------------
+# The year
+# --------------------------------------------------------------------------------------
+
+
+def _seasons(*values):
+    """One cell through the four solved seasons, which start at midwinter here."""
+    return np.array(values, dtype=np.float32)[:, None]
+
+
+def test_monthly_shares_sum_to_one():
+    rng = np.random.default_rng(0)
+    t = rng.uniform(-40.0, 35.0, (4, 5000)).astype(np.float32)
+    r = rng.uniform(0.0, 3000.0, (4, 5000)).astype(np.float32)
+    r[:, :100] = 0.0                                       # no rain at all
+    share = hydrology.monthly_runoff_share(t, r)
+    assert share.shape == (12, 5000) and share.dtype == np.float32
+    assert (share >= 0).all() and np.isfinite(share).all()
+    assert np.allclose(share.sum(axis=0), 1.0, atol=1e-5)
+
+
+def test_a_snowy_catchment_floods_in_spring():
+    share = hydrology.monthly_runoff_share(_seasons(-10.0, 2.5, 15.0, 2.5),
+                                           _seasons(900.0, 900.0, 900.0, 900.0))[:, 0]
+    peak = int(share.argmax())
+    assert peak in (3, 4), share            # months 0 to 2 are frozen, 3 to 5 are spring
+    assert share[peak] > 3 * share[9:12].mean()
+    assert share[0:2].max() < 0.02
+    # The same rain on a place that never freezes is not a flood.
+    mild = hydrology.monthly_runoff_share(_seasons(12.0, 12.0, 12.0, 12.0),
+                                          _seasons(900.0, 900.0, 900.0, 900.0))[:, 0]
+    assert mild.max() == pytest.approx(1 / 12, rel=1e-4)
+
+
+def test_snow_that_never_melts_leaves_evenly():
+    """As ice creeping to the glacier's end, which the annual total already counts."""
+    share = hydrology.monthly_runoff_share(_seasons(-30.0, -30.0, -30.0, -30.0),
+                                           _seasons(100.0, 400.0, 800.0, 100.0))[:, 0]
+    assert np.allclose(share, 1 / 12, atol=1e-5)
+
+
+def test_steady_warm_rain_gives_steady_rivers(world):
+    g, crust, res, _ = world
+    n = g.cell_count
+    h = hydrology.analyse(g, res.elevation, ~crust.land_mask,
+                          np.full(n, 1200.0, np.float32), np.full(n, 18.0, np.float32),
+                          temperature_season=np.full((4, n), 18.0, np.float32),
+                          precipitation_season=np.full((4, n), 1200.0, np.float32))
+    land = crust.land_mask
+    assert h.flow_peak_ratio[land].max() < 1.05 and h.flow_low_ratio[land].min() > 0.95
+    assert (h.flow_peak_ratio[~land] == 0).all()
+
+
+def test_summer_rain_floods_in_summer_and_leaves_the_year_alone(world):
+    g, crust, res, _ = world
+    n, land = g.cell_count, crust.land_mask
+    t = np.broadcast_to(np.array([5.0, 15.0, 25.0, 15.0], np.float32)[:, None], (4, n))
+    r = np.broadcast_to(np.array([200.0, 900.0, 2400.0, 900.0], np.float32)[:, None], (4, n))
+    h = hydrology.analyse(g, res.elevation, ~land, r.mean(axis=0), t.mean(axis=0),
+                          temperature_season=t, precipitation_season=r)
+    assert (h.flow_peak_month[land] == 6).all()
+    assert h.flow_peak_ratio[land].min() > 1.5 and h.flow_low_ratio[land].max() < 0.5
+    plain = hydrology.analyse(g, res.elevation, ~land, r.mean(axis=0), t.mean(axis=0))
+    assert plain.flow_peak_month is None
+    assert np.array_equal(plain.discharge, h.discharge)

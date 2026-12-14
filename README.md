@@ -216,6 +216,9 @@ grid, fields, meta = load_native("data/world01/world.npz")
 | `field_flow_receiver` | int32 | — | **cell id** the water flows into, always a neighbour. `rec[i] == i` terminates the tree (ocean or outlet). Chain it to walk downstream |
 | `field_discharge_km3_per_yr` | float32 | km³/yr | water volume routed through the cell (Stage 6) |
 | `field_river_width_m` | float32 | m | channel width, `40.5·√Q`; **0 means no river**. There is no separate river mask — the channel threshold puts a 0.29 m floor under every river cell, so `> 0` is exactly that test |
+| `field_flow_peak_month` | uint8 | 0–11 | month of the greatest flow, as a row of the monthly climate fields. Snow waits for the thaw |
+| `field_flow_peak_ratio` | float32 | — | flow in that month over the year's mean; 0 at sea. Lakes are not given credit for evening it out |
+| `field_flow_low_ratio` | float32 | — | flow in the least month over the year's mean; near 0 the river runs dry |
 | `field_margin_class` | uint8 | code | `0` inland, `1` passive coast, `2` active coast. Re-derived **after** the reflood, on the coastline that ships — the Stage 1 margins describe a coast that no longer exists |
 | `field_plate_id` | int16 | — | which plate the cell rides on |
 | `field_boundary_type` | uint8 | code | `0` not a boundary, `1` convergent, `2` divergent, `3` transform. Set only on cells that touch another plate |

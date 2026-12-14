@@ -302,7 +302,9 @@ def main():
     print(f"    ice on {grid.area[ice].sum() / grid.area[land].sum():.1%} of land")
 
     print("[6] hydrology")
-    hyd = hydrology.analyse(grid, z, is_ocean, clim.precipitation_mm, clim.temperature_c)
+    hyd = hydrology.analyse(grid, z, is_ocean, clim.precipitation_mm, clim.temperature_c,
+                            temperature_season=clim.temperature_season,
+                            precipitation_season=clim.precipitation_season)
     endo = sum(1 for L in hyd.lakes if L["endorheic"])
     print(f"    {len(hyd.lakes)} lakes ({endo} endorheic), "
           f"{(hyd.river_width_m > 0).sum():,} river cells, "
@@ -431,6 +433,8 @@ def main():
         temperature_c=clim.temperature_c, precipitation_mm=clim.precipitation_mm,
         biome=biome, koppen=kop, flow_receiver=fr.rec, discharge=hyd.discharge,
         river_width_m=hyd.river_width_m, margin_class=margin,
+        flow_peak_month=hyd.flow_peak_month, flow_peak_ratio=hyd.flow_peak_ratio,
+        flow_low_ratio=hyd.flow_low_ratio,
         lake_mask=hyd.lake_mask,
         lake_level_m=hyd.lake_level_m, lake_depth_m=hyd.lake_depth_m,
         lake_id=hyd.lake_id, endorheic=hyd.endorheic, lakes=hyd.lakes,
