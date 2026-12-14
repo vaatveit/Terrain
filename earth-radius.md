@@ -209,5 +209,6 @@ channel-head range, so expect most hillslope detail to go there too. This is unt
 - **Small grids mislead here.** At n=96, changing only the radius appeared to raise peaks from
   354 m to 1,196 m. At n=785 they fell slightly. Judge at n=785.
 - **Earth and Amazon figures** are round reference values, not measured for this document.
-- **The test script is not in the repo.** It loaded the n=785 grid, scaled its distances and
-  areas to Earth radius, and applied the table above.
+- **To repeat it,** run [spikes/earth_radius.py](spikes/earth_radius.py): about half an hour per
+  world, or `--rain-check` for the rainfall table. It is a tidied copy of the script that made
+  these numbers, and gives identical results to the original at n=96.
