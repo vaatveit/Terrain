@@ -186,3 +186,60 @@ def test_the_ice_mask_is_the_only_ice_rule():
     # A frozen lake is still a lake.
     assert biomes.classify(t, p, land, lake_mask=np.array([False, True]),
                            ice_mask=np.array([False, True]))[1] == biomes.LAKE
+
+
+# --------------------------------------------------------------------------------------
+# Months
+# --------------------------------------------------------------------------------------
+
+
+def _months(t_mean, t_swing, wet_months, annual=1200.0):
+    """One cell whose rain falls in `wet_months` equal months. Returns its biome."""
+    from terrain import hydrology
+
+    phase = 2 * np.pi * np.arange(12) / 12
+    t = t_mean - t_swing * np.cos(phase)
+    pet = float(hydrology.potential_evapotranspiration(t_mean, hydrology.HydrologyParams()))
+    rain = np.zeros(12)
+    rain[:wet_months] = annual / max(wet_months, 1) if wet_months else 0.0
+    return int(biomes.from_months(t[:, None], rain[:, None], np.array([pet]))[0])
+
+
+@pytest.mark.parametrize("t,swing,wet,annual,expected", [
+    (26, 2, 12, 2400, biomes.TROPICAL_RAINFOREST),
+    (26, 2, 8, 2400, biomes.TROPICAL_SEASONAL_FOREST),
+    (26, 2, 4, 1200, biomes.SAVANNA),
+    (26, 2, 1, 200, biomes.SUBTROPICAL_DESERT),
+    (12, 8, 12, 2400, biomes.TEMPERATE_RAINFOREST),
+    (12, 8, 12, 1200, biomes.TEMPERATE_SEASONAL_FOREST),
+    (12, 8, 8, 1200, biomes.WOODLAND_SHRUBLAND),
+    (12, 8, 4, 800, biomes.TEMPERATE_GRASSLAND),
+    (12, 8, 1, 100, biomes.TEMPERATE_DESERT),
+    (20, 8, 1, 100, biomes.SUBTROPICAL_DESERT),
+    (1, 11, 12, 600, biomes.BOREAL_FOREST),
+    (1, 11, 8, 600, biomes.BOREAL_FOREST),
+    (1, 11, 4, 300, biomes.COLD_DESERT),
+    (1, 11, 1, 60, biomes.COLD_DESERT),
+    (2, 20, 12, 600, biomes.BOREAL_FOREST),        # long summer, mean under 5 C
+    (-8, 10, 12, 300, biomes.TUNDRA),
+    (-8, 10, 8, 300, biomes.TUNDRA),
+    (-8, 10, 4, 300, biomes.TUNDRA),
+    (-8, 10, 1, 20, biomes.COLD_DESERT),
+])
+def test_warmth_and_dry_months_decide_the_biome(t, swing, wet, annual, expected):
+    got = _months(t, swing, wet, annual)
+    assert got == expected, f"{biomes.NAMES[got]}, expected {biomes.NAMES[expected]}"
+
+
+def test_same_annual_rain_different_seasons():
+    assert _months(26, 0, 12) in (biomes.TROPICAL_RAINFOREST, biomes.TROPICAL_SEASONAL_FOREST)
+    assert _months(26, 0, 5) == biomes.SAVANNA
+
+
+def test_classify_reads_the_seasons_when_it_has_them():
+    """1,200 mm at 26 C is savanna on the annual rule, and forest when it falls evenly."""
+    t, p, land = np.array([26.0]), np.array([1200.0]), np.array([True])
+    assert biomes.classify(t, p, land)[0] == biomes.SAVANNA
+    even = biomes.classify(t, p, land, temperature_season=np.full((4, 1), 26.0),
+                           precipitation_season=np.full((4, 1), 1200.0))
+    assert even[0] in (biomes.TROPICAL_RAINFOREST, biomes.TROPICAL_SEASONAL_FOREST)

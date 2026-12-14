@@ -680,8 +680,8 @@ Append `CWA 15, CWB 16, DWA 17, DWB 18, DWC 19`, so saved codes keep their meani
 
 Limits are *judgement*, from how dry-season length separates forest from savanna.
 
-- [ ] **Step 1: Failing tests:** one parametrised case per cell of the table, and `test_same_annual_rain_different_seasons` (1,200 mm at 26 °C: spread evenly is rainforest or seasonal forest, all in five months is savanna).
-- [ ] **Step 2:** Implement in slices; run `tests/test_biomes.py tests/test_export.py`; commit.
+- [x] **Step 1: Failing tests:** one parametrised case per cell of the table, and `test_same_annual_rain_different_seasons` (1,200 mm at 26 °C: spread evenly is rainforest or seasonal forest, all in five months is savanna).
+- [x] **Step 2:** Implement in slices; run `tests/test_biomes.py tests/test_export.py`; commit.
 
 ### Task 28: Wetland, riparian and glacier ice (L2)
 

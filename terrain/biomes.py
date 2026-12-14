@@ -22,6 +22,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from terrain import hydrology, koppen
+
 OCEAN = 0
 ICE = 1
 TUNDRA = 2
@@ -107,9 +109,54 @@ def snowline_m(lat_deg, equatorial_m=4900.0, polar_m=0.0):
     return polar_m + (equatorial_m - polar_m) * c ** 1.6
 
 
+# Columns: 0-2 dry months, 3-6, 7-9, 10-12.
+_BY_MONTHS = np.array([
+    [TROPICAL_RAINFOREST, TROPICAL_SEASONAL_FOREST, SAVANNA, SUBTROPICAL_DESERT],
+    [TEMPERATE_SEASONAL_FOREST, WOODLAND_SHRUBLAND, TEMPERATE_GRASSLAND, TEMPERATE_DESERT],
+    [BOREAL_FOREST, BOREAL_FOREST, COLD_DESERT, COLD_DESERT],
+    [TUNDRA, TUNDRA, TUNDRA, COLD_DESERT],
+], dtype=np.uint8)
+
+
+def from_months(t_month, p_month, pet_mm):
+    """Biome from twelve months of temperature and rain, (12, N), and the year's PET.
+
+    What grows is set by how long the ground is dry and how long it is warm, which annual
+    means cannot say: 1,200 mm spread over a tropical year grows forest, and the same rain
+    in five months grows grass. A dry month has less rain than half of PET/12. The limits
+    are JUDGEMENT, from how the length of the dry season separates forest from savanna.
+    """
+    t_month, p_month = np.asarray(t_month), np.asarray(p_month)
+    dry = (p_month < np.asarray(pet_mm) / 24.0).sum(axis=0)
+    warm = (t_month >= 10.0).sum(axis=0)
+    mean, rain = t_month.mean(axis=0), p_month.sum(axis=0)
+    row = np.where(t_month.min(axis=0) >= 18.0, 0,
+                   np.where(warm == 0, 3, np.where((warm >= 4) & (mean >= 5.0), 1, 2)))
+    out = _BY_MONTHS[row, np.searchsorted([2, 6, 9], dry)]
+    out[(out == TEMPERATE_SEASONAL_FOREST) & (rain >= 1800.0)] = TEMPERATE_RAINFOREST
+    out[(out == TEMPERATE_DESERT) & (mean >= 18.0)] = SUBTROPICAL_DESERT
+    return out
+
+
+def _from_seasons(temperature_season, precipitation_season):
+    t, p = np.asarray(temperature_season), np.asarray(precipitation_season)
+    out = np.empty(t.shape[1], dtype=np.uint8)
+    hp = hydrology.HydrologyParams()
+    for a in range(0, out.size, koppen.CHUNK):
+        s = slice(a, a + koppen.CHUNK)
+        out[s] = from_months(
+            koppen.monthly_from_seasons(t[:, s]), koppen.monthly_precipitation(p[:, s]),
+            hydrology.potential_evapotranspiration(t[:, s].mean(axis=0), hp))
+    return out
+
+
 def classify(temperature_c, precipitation_mm, land_mask, elevation_m=None, lat_deg=None,
-             lake_mask=None, ice_mask=None):
+             lake_mask=None, ice_mask=None, temperature_season=None,
+             precipitation_season=None):
     """Whittaker classification, plus permanent ice and open water.
+
+    With the (4, N) seasons the climate class comes from `from_months`; without them, from
+    the annual means.
 
     `ice_mask` is `glacial.ice_cover`, and where it is given it is the only ice there is.
     Without it, ice is anywhere below -12 C or above the local snowline -- a stand-in for
@@ -147,6 +194,9 @@ def classify(temperature_c, precipitation_mm, land_mask, elevation_m=None, lat_d
     out[cold & (p >= 90)] = BOREAL_FOREST
 
     out[frigid] = TUNDRA
+
+    if temperature_season is not None and precipitation_season is not None:
+        out = _from_seasons(temperature_season, precipitation_season)
 
     if ice_mask is not None:
         ice = np.asarray(ice_mask, dtype=bool)

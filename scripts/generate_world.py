@@ -322,7 +322,9 @@ def main():
 
     print("[7] biomes")
     biome = biomes.classify(clim.temperature_c, clim.precipitation_mm, land, z, grid.lat,
-                            lake_mask=hyd.lake_mask, ice_mask=ice)
+                            lake_mask=hyd.lake_mask, ice_mask=ice,
+                            temperature_season=clim.temperature_season,
+                            precipitation_season=clim.precipitation_season)
     shares = biomes.summary(biome, grid.area, land)
     print("    " + ", ".join(f"{n} {s:.0%}" for n, s in shares[:4]))
 
