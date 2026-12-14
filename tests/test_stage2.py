@@ -51,7 +51,7 @@ def test_implicit_solver_reaches_the_analytic_steady_state():
         neighbours, arc_dist, edge_len = nbr, arc, edge
     G.area = area
 
-    p = stage2.LemParams(K=K, m=m, n=n, D=0.0, dt_myr=1.0)
+    p = stage2.LemParams(K=K, m=m, n=n, D=0.0, G=0.0, dt_myr=1.0)
     res = stage2.evolve(G, z0, u_m_per_myr, is_ocean, p, n_steps=4000)
 
     fr = flow.route(res.elevation, nbr, arc, area, is_ocean)
@@ -286,7 +286,7 @@ def test_mass_wasting_leaves_gentle_ground_alone():
 
 
 def test_mass_wasting_treats_lakes_as_no_flux():
-    """Same boundary as diffusion, and for the same reason: G=0 means basins never refill."""
+    """Same boundary as diffusion, and for the same reason: filling basins belongs to G."""
     g = build_goldberg(48)
     rng = np.random.default_rng(2)
     z = rng.standard_normal(g.cell_count) * 500.0
@@ -433,7 +433,8 @@ def test_a_tiny_nudge_permanently_reorganises_some_divides():
     crust = stage1.generate_crust(g, seed=3)
     is_ocean = ~crust.land_mask
     uplift = np.where(crust.land_mask, 300.0, 0.0).astype(np.float32)
-    p = stage2.LemParams(D=0.0)
+    # Without deposition, which carries every nudge on to all the ground downstream of it.
+    p = stage2.LemParams(D=0.0, G=0.0, K=1.2e-6)
     land = crust.land_mask
 
     rng = np.random.default_rng(0)
@@ -553,8 +554,9 @@ def test_closed_basins_survive_erosion():
     g = build_goldberg(64)
     crust = stage1.generate_crust_tectonic(g, seed=1)
     is_ocean = ~crust.land_mask
+    p = stage2.LemParams(G=0.0, K=1.2e-6)          # deposition fills basins on purpose
 
-    kept = stage2.evolve(g, crust.elevation, crust.uplift, is_ocean, n_steps=120)
+    kept = stage2.evolve(g, crust.elevation, crust.uplift, is_ocean, p, n_steps=120)
     with_exemption = _depression_area(g, kept.elevation, is_ocean)
 
     real_diffuse, real_solve = stage2.diffuse, stage2.solve_stream_power
@@ -566,7 +568,7 @@ def test_closed_basins_survive_erosion():
             lambda z, o, r, s, ac, u, dt, K, m, n, k, fx, il, fl, ni, out:
             real_solve(z, o, r, s, ac, u, dt, K, m, n, k, fx, np.zeros_like(il), fl, ni,
                                                   out))
-        erased = stage2.evolve(g, crust.elevation, crust.uplift, is_ocean, n_steps=120)
+        erased = stage2.evolve(g, crust.elevation, crust.uplift, is_ocean, p, n_steps=120)
     finally:
         stage2.diffuse, stage2.solve_stream_power = real_diffuse, real_solve
     without = _depression_area(g, erased.elevation, is_ocean)
@@ -766,11 +768,46 @@ def test_a_lake_below_an_eroding_slope_fills_toward_its_spill():
     u = np.where(is_ocean, 0.0, 20.0).astype(np.float32)
 
     def run(G):
-        return stage2.evolve(g, z0, u, is_ocean, stage2.LemParams(G=G), n_steps=10)
+        return stage2.evolve(g, z0, u, is_ocean, stage2.LemParams(G=G, K=1.2e-6), n_steps=10)
     plain, filled = run(0.0), run(1.0)
     assert filled.elevation[floor].mean() > plain.elevation[floor].mean() + 1.0
     assert filled.sediment_m[floor].mean() > 1.0
     assert (filled.sediment_m >= 0).all() and (filled.sediment_m[is_ocean] == 0).all()
-    again = stage2.evolve(g, filled.elevation, u, is_ocean, stage2.LemParams(G=1.0),
+    again = stage2.evolve(g, filled.elevation, u, is_ocean, stage2.LemParams(G=1.0, K=1.2e-6),
                           n_steps=1, sediment_m=filled.sediment_m)
     assert again.sediment_m[floor].mean() > 0.5 * filled.sediment_m[floor].mean()
+
+
+def test_a_closed_basin_fills_with_sediment_over_time():
+    """A still floor inside a rising rim, so it can only rise by what is laid on it. The
+    lake's bed never goes above the water that stood over it when the step began."""
+    g = build_goldberg(32)
+    r_km = np.arccos(np.clip(g.xyz[:, 2], -1, 1)) * g.radius_km
+    z0 = (400.0 - 100.0 * r_km / r_km.max()).astype(np.float32)
+    basin = r_km < 0.25 * r_km.max()
+    z0[basin] = 250.0
+    is_ocean = r_km > 0.8 * r_km.max()
+    z0[is_ocean] = 0.0
+    u = np.where(basin | is_ocean, 0.0, 60.0).astype(np.float32)
+    p = stage2.LemParams(G=1.0, K=1.2e-6)
+    beds = [250.0]
+    for steps in (5, 20, 60):
+        z = stage2.evolve(g, z0, u, is_ocean, p, n_steps=steps).elevation
+        beds.append(float(z[basin].mean()))
+        water = flow.route(z, g.neighbours, g.arc_dist, g.area, is_ocean).filled
+        lake = basin & (water > z + 1.0)
+        after = stage2.evolve(g, z, u, is_ocean, p, n_steps=1).elevation
+        assert (after[lake] <= water[lake] + 0.01).all()
+    assert beds == sorted(beds) and beds[-1] > 350.0, beds
+
+
+def test_lowlands_below_mountains_gain_sediment():
+    g = build_goldberg(32)
+    r = np.arccos(np.clip(g.xyz[:, 2], -1, 1))
+    is_ocean, mountains = r > 2.0, r < 0.6
+    lowland = ~is_ocean & (r > 0.8)
+    z0 = np.where(is_ocean, -100.0, 20.0).astype(np.float32)
+    u = np.where(mountains, 100.0, 0.0).astype(np.float32)
+    res = stage2.evolve(g, z0, u, is_ocean, stage2.LemParams(G=1.0), n_steps=60)
+    assert res.sediment_m[lowland].mean() > 1.0
+    assert res.sediment_m[lowland].mean() > res.sediment_m[mountains].mean()

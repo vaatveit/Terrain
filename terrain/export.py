@@ -99,7 +99,7 @@ def export_world(out_dir, grid, elevation, land_mask, seed, *, slope=None,
                  boundary_dist_km=None, nearest_boundary=None,
                  subduction=None, overriding_plate=None, foreland=None,
                  fossil_belt_dist_km=None, fossil_subduction=None, craton=None,
-                 rock=None, paleolatitude_100myr_deg=None,
+                 rock=None, sediment_m=None, paleolatitude_100myr_deg=None,
                  crust_thickness=None, uplift=None, is_continental=None,
                  resource_copper=None, resource_iron=None, resource_gold=None,
                  params=None, metrics_summary=None) -> ExportResult:
@@ -160,6 +160,7 @@ def export_world(out_dir, grid, elevation, land_mask, seed, *, slope=None,
                       ("fossil_subduction", fossil_subduction),
                       ("craton", as_flag(craton)),
                       ("rock", rock),                      # `lithology` codes; 0 at sea
+                      ("sediment_m", sediment_m),          # laid down and still there
                       ("paleolatitude_100myr_deg", paleolatitude_100myr_deg),
                       ("crust_thickness", crust_thickness),
                       ("uplift", uplift),

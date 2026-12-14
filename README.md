@@ -229,6 +229,7 @@ grid, fields, meta = load_native("data/world01/world.npz")
 | `field_fossil_subduction` | float32 | 0–1 | how far that old belt subducted rather than collided |
 | `field_craton` | uint8 | — | 1 on old quiet continent: the 30% of continental crust farthest from any closing or opening boundary, present or fossil |
 | `field_rock` | uint8 | code | rock at the surface: `0` sea, `1` shield, `2` metamorphic, `3` granite, `4` volcanic, `5` carbonate, `6` clastic sediment, `7` basin fill, `8` ophiolite. Rivers cut each at its own rate. See `terrain/lithology.py` |
+| `field_sediment_m` | float32 | m | sediment rivers laid down and have not yet carried off. Ground under 10 m or more of it is rock `7` |
 | `field_paleolatitude_100myr_deg` | float32 | ° | latitude the cell's plate carried it through 100 Myr ago |
 | `field_boundary_dist_km` | float32 | km | great-circle distance to the nearest boundary cell. Beyond the uplift reach (0.35 R) it is a sentinel of 10× the reach, not a distance |
 | `field_nearest_boundary` | int32 | — | **cell id** of that nearest boundary cell; −1 beyond the reach. Index the three boundary fields with it to carry them inland |
@@ -491,20 +492,20 @@ exchange (BWk 18.3% → 13.4%).
 | parameter | default | effect |
 |---|---|---|
 | `m` / `n` | 0.45 / 1.0 | **stream-power exponents. Steady-state concavity θ = m/n exactly**, so these set the primary realism target (0.4–0.6). `n ≠ 1` costs a Newton iteration per node |
-| `K` | 1.2e-6 | **erodibility — sets relief, not shape.** Peak elevation scales as `U/K`. No longer resolution-dependent (cell size is fixed), but still different for coupled runs; see below |
+| `K` | 2.7e-6 | **erodibility — sets relief, not shape.** Peak elevation scales as `U/K`. No longer resolution-dependent (cell size is fixed), but still different for coupled runs; see below |
 | `D` | 0.02 | hillslope diffusion, m²/yr. **Now a first-class term** — it produces a real hillslope regime, and must be sub-cycled (`diffusion_substeps`) because the explicit stability limit fell from 239 Myr to 25 kyr |
-| `G` | 0.0 | sediment deposition (Davy–Lague). 0 = pure detachment-limited |
+| `G` | 0.5 | sediment deposition (Davy–Lague). 0 = pure detachment-limited, and then `K` is 1.2e-6. The strongest of 0 / 0.5 / 1 that keeps the peaks within 15%; it silts up over half the lakes |
 | `repose_deg` | 33.0 | angle of repose for `mass_wasting`, run after diffusion each step. A **separate operator from `D`**, not a nonlinear diffusivity, because Roering's critical-slope flux diverges at `Sc` and would worsen the sub-stepping. 0 disables it. A near-no-op on this world — see Known limitations |
 | `wasting_relax` / `wasting_passes` | 0.25 / 3 | share of the excess removed per pass, and passes per timestep. Must stay under ~1/3: a cell has six edges that can all shed at once, and above that a pass overshoots and inverts the slope it was relaxing |
-| `max_subsidence_m` | 500 | **total** subsidence one cell may accumulate over the run. Erosion balances uplift; nothing balances subsidence with `G = 0`, so a constant rate over 300 Myr drove a graben to 5,063 m. Rift subsidence is finite in nature, so the bound is a total rather than a smaller rate |
+| `max_subsidence_m` | 500 | **total** subsidence one cell may accumulate over the run. Erosion balances uplift; sediment does not keep up with subsidence everywhere, and without it a constant rate over 300 Myr drove a graben to 5,063 m. Rift subsidence is finite in nature, so the bound is a total rather than a smaller rate |
 | `dt_myr` | 0.5 | timestep. The implicit solver is unconditionally stable, so this can be large |
 | `fill_every` | 1 | priority-flood cadence. 1 is affordable |
 
 **`K` needs recalibrating for coupling, and no longer for resolution:**
 
 - **Coupling.** Stage 4 substitutes discharge for drainage area, a different
-  parameterisation in which `K` means something different. Use **1.2e-6 coupled** and
-  **~2.5e-6 uncoupled** at n=785.
+  parameterisation in which `K` means something different. Use **2.7e-6 coupled** and
+  about twice that uncoupled.
 - **Resolution — this used to matter and does not now.** `K=1e-6` gave 5.8 km peaks at
   n=128 and 17.6 km at n=785 *when the sphere was Earth-sized and cells coarsened with `n`*.
   Cell size is fixed at 100 m for every `n`, so the smallest resolved drainage area is

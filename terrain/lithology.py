@@ -157,6 +157,12 @@ def _strongest(score, area, total):
     return cells[np.cumsum(area[cells]) <= total]
 
 
+def relabel_sediment(rock, sediment_m, min_m=10.0):
+    """`rock`, with ground that erosion buried under `min_m` or more marked BASIN_FILL."""
+    buried = (np.asarray(sediment_m) >= min_m) & (np.asarray(rock) != WATER)
+    return np.where(buried, BASIN_FILL, rock).astype(np.uint8)
+
+
 def erodibility(rock, area, land, params: LithologyParams = None):
     """(N,) f64 multiplier on `LemParams.K`, with a geometric mean of 1 over the land."""
     p = params or LithologyParams()

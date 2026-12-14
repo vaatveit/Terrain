@@ -77,7 +77,12 @@ class LemParams:
     # order for this world: 15,000 km^2 of land in landmasses ~120 km across, so 2 km of
     # relief is a mountainous island, not a plateau. It still sits inside the published
     # 1e-7..1e-4 range for m=0.45, n=1.
-    K: float = 1.2e-6      # erodibility, yr^-1 for m~0.5 n=1
+    #
+    # DEPOSITION. A river that lays sediment down has to cut that much faster to stand
+    # still, so every K above is for G = 0 and was multiplied by 2.25 when G became 0.5.
+    # Uniform steady state says 1.5, and that is too little: peaks came out 21-49% higher,
+    # because high ground stands far upstream of where the sediment is laid.
+    K: float = 2.7e-6      # erodibility, yr^-1 for m~0.5 n=1
     m: float = 0.45        # drainage-area exponent
     n: float = 1.0         # slope exponent; n != 1 needs Newton, see solve_stream_power
     # Hillslope diffusion. NOT rescaled, and that is the point of the 100 m grid: D is in
@@ -111,7 +116,22 @@ class LemParams:
     # Deposition: the dimensionless G of Yuan et al. (2019). 0 = pure detachment-limited.
     # At steady state it multiplies every slope by 1 + G, so K has to rise with it to hold
     # the relief. See `deposit_sediment`.
-    G: float = 0.0
+    #
+    # Measured at n=256 with rocks and no ice, 3 passes x 200 steps, seeds 1 / 2 / 3. K is a
+    # multiple of 1.2e-6; theta is pooled over the channels, because a world this size has
+    # no more than four basins long enough to fit one by one:
+    #
+    #     G    K     peak, m              lakes, % of land   Hack h              theta
+    #     0    1     621 /  719 / 1183    5.0 / 4.5 / 4.9    .605 / .543 / .620  .38 / .36 / .33
+    #     0.5  1.5   757 /  872 / 1763    1.9 / 1.2 / 1.7    .548 / .556 / .541  .40 / .43 / .36
+    #     0.5  2.25  581 /  677 / 1331    2.1 / 1.4 / 1.9    .549 / .576 / .575  .41 / .43 / .38
+    #     1    2     813 /  967 / 1987    1.9 / 1.3 / 1.5    .533 / .565 / .530  .40 / .49 / .39
+    #     1    3     628 /  757 / 1523    2.1 / 1.3 / 1.8    .545 / .625 / .544  .44 / .36 / .42
+    #
+    # 0.5 with 2.25 is the strongest that leaves the peaks within 15% of where they were. It
+    # silts up more than half of the lakes, down into Earth's 1-4%, and brings Hack's
+    # exponent inside 0.50-0.60 on all three. Sediment over 10 m deep covers 4-5% of land.
+    G: float = 0.5
     deposition_iters: int = 3  # rounds of solve and deposit per step
     # Mass wasting. Slopes steeper than the angle of repose are not stable ground: rock and
     # soil fail and the debris runs to the base. At 9.81 km cells this could not be modelled
@@ -165,7 +185,7 @@ class LemParams:
     #
     # NOTHING ELSE BOUNDS IT. Uplift is balanced by erosion -- 100 m/Myr over a 300 Myr run
     # is 30 km of uplift and the peaks come out at ~360 m -- but the process that balances
-    # subsidence is sediment infill, and deposition is off (G = 0 above). So a rift graben
+    # subsidence is sediment infill, and in a dry or fast-sinking basin too little arrives. So a rift graben
     # subsiding at 16.9 m/Myr simply keeps going: measured 5,063 m over 300 Myr, and Stage
     # 6 duly reported a lake 5,265 m deep on a world whose highest peak is 361 m.
     #
@@ -396,7 +416,7 @@ def mass_wasting(z, nbr, arc_dist_km, area_km2, critical_slope, relax,
     `is_fixed` and `in_lake` are no-flux boundaries, and the test is symmetric (an edge is
     skipped if EITHER end is excluded), so mass is still conserved exactly over the cells that
     remain. Excluding lakes follows `hillslope_diffusion` rather than physics: scree really
-    does run into a real basin, but with G = 0 there is no deposition to balance it, and an
+    does run into a real basin, but `deposit_sediment` is what fills basins here, and an
     operator that fills closed depressions deletes the endorheic lakes Stage 6 exists to find.
     """
     n_cells = z.shape[0]

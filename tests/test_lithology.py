@@ -121,3 +121,12 @@ def test_the_past_latitude_follows_the_plate():
     past = plates.paleolatitude(g.xyz, pl, age)
     assert abs(past[np.argmax(g.xyz[:, 2])]) < 2.0
     assert np.allclose(plates.paleolatitude(g.xyz, pl, 0.0), g.lat, atol=1e-4)
+
+
+def test_thick_sediment_becomes_basin_fill():
+    rock = np.array([lithology.WATER, lithology.SHIELD, lithology.SHIELD, lithology.CLASTIC],
+                    dtype=np.uint8)
+    out = lithology.relabel_sediment(rock, np.array([50.0, 9.9, 10.0, 50.0]))
+    assert out.tolist() == [lithology.WATER, lithology.SHIELD, lithology.BASIN_FILL,
+                            lithology.BASIN_FILL]
+    assert rock[2] == lithology.SHIELD                     # a copy

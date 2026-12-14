@@ -242,6 +242,7 @@ def main():
                        erodibility=lithology.erodibility(rock, grid.area, land),
                        verbose=True)
     z, clim = cres.elevation, cres.climate
+    sediment = cres.sediment_m
     print(f"    {cres.seconds:.0f} s, peaks {z[land].max():,.0f} m")
 
     if not args.no_glacial:
@@ -251,7 +252,10 @@ def main():
         moved = np.abs(gres.elevation - z)
         print(f"    glaciated {gres.glaciated[land].mean():.1%} of land, "
               f"{moved[land & gres.glaciated].mean():.0f} m mean lowering under ice")
+        # Ice takes the loose ground first.
+        sediment = np.maximum(sediment - np.maximum(z - gres.elevation, 0.0), 0.0)
         z = gres.elevation
+    rock = lithology.relabel_sediment(rock, sediment)
 
     # The coastline is not a constant of the pipeline. Erosion -- glacial erosion above
     # all, which cuts below its own outlet -- leaves ground below the datum that is joined
@@ -446,6 +450,7 @@ def main():
         fossil_belt_dist_km=crust.fossil.belt_dist_km,
         fossil_subduction=crust.fossil.subduction, craton=crust.fossil.craton,
         rock=np.where(land, rock, lithology.WATER).astype(np.uint8),
+        sediment_m=np.where(land, sediment, 0.0).astype(np.float32),
         paleolatitude_100myr_deg=plates.paleolatitude(
             grid.xyz, crust.plates, 100.0).astype(np.float32),
         crust_thickness=crust.crust_thickness, uplift=crust.uplift,

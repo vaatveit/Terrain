@@ -16,8 +16,9 @@ Solving it needs a water balance rather than geometry, which is why this stage c
 climate: runoff is precipitation minus evapotranspiration, and lake evaporation scales with
 temperature. Both come from Stage 3.
 
-Deltas and alluvial fans are deliberately absent: they are depositional landforms that
-belong to the sediment-flux term in Stage 2, not something painted on at the end.
+Sediment is Stage 2's business: its deposition term fills lakes and lays down lowlands
+before this stage runs. Deltas do not build out past the shore, because an ocean cell never
+becomes land there: what reaches the sea is counted and gone.
 
 MEANDERS are absent for a weaker reason, and it is worth being honest about which. They used
 to be dismissed as sub-grid at a 0.1-10 km wavelength against ~10 km cells. That figure was

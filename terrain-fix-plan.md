@@ -611,10 +611,10 @@ def test_a_world_with_no_arcs_still_builds():  # no convergent boundary: those s
 
 **Files:** Modify `terrain/stage2.py` (`LemParams.G`, `K` and their comments), `terrain/lithology.py` (`relabel_sediment`), `scripts/generate_world.py`, `terrain/export.py`. Tests `tests/test_stage2.py`, `tests/test_coupled.py`.
 
-- [ ] **Step 1:** At n=256, seeds 1–3, run G ∈ {0, 0.5, 1.0} with `K` × (1 + G). The factor keeps the steady slope, by the result tested in Task 16.
-- [ ] **Step 2:** Choose the largest G for which all hold: peaks within 15% of G = 0; lakes 1–4% of land; per-basin theta moves by less than 0.05; Hack h stays in 0.50–0.60. If none passes, keep `G = 0`, record the table in the comment, and tell the user D6 failed.
-- [ ] **Step 3:** `relabel_sediment(rock, sediment_m, min_m=10.0)` marks ground with at least that much net deposit as `BASIN_FILL`. Export `sediment_m` (f32).
-- [ ] **Step 4: Tests:** `test_a_closed_basin_fills_with_sediment_over_time` (floor rises, never above the spill); `test_lowlands_below_mountains_gain_sediment`. Update the docstrings in `stage2.py` and `hydrology.py` that say deposition is absent. Commit.
+- [x] **Step 1:** At n=256, seeds 1–3, run G ∈ {0, 0.5, 1.0} with `K` × (1 + G). The factor keeps the steady slope, by the result tested in Task 16.
+- [x] **Step 2:** Choose the largest G for which all hold: peaks within 15% of G = 0; lakes 1–4% of land; per-basin theta moves by less than 0.05; Hack h stays in 0.50–0.60. If none passes, keep `G = 0`, record the table in the comment, and tell the user D6 failed.
+- [x] **Step 3:** `relabel_sediment(rock, sediment_m, min_m=10.0)` marks ground with at least that much net deposit as `BASIN_FILL`. Export `sediment_m` (f32).
+- [x] **Step 4: Tests:** `test_a_closed_basin_fills_with_sediment_over_time` (floor rises, never above the spill); `test_lowlands_below_mountains_gain_sediment`. Update the docstrings in `stage2.py` and `hydrology.py` that say deposition is absent. Commit.
 
 ### Task 22: Lakes in the climate (H1)
 
