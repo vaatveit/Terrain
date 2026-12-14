@@ -55,7 +55,8 @@ def type_mass(world_dir):
     grid = load_or_build(int(d["_n"]))
     _, fields, meta = export.load_native(pathlib.Path(world_dir) / "world.npz", grid=grid,
                                          monthly=False)
-    cratons = minerals.invent_cratons(grid, meta["seed"], fields["is_continental"])
+    cratons = minerals.invent_cratons(grid, meta["seed"], fields["is_continental"],
+                                      craton=fields.get("craton"))
     # The belts this world was built with. An older world lacks the newest parameters, and
     # one from before subduction was modelled carries neither of its fields.
     known = {f.name for f in dataclasses.fields(plates.PlateParams)}

@@ -38,16 +38,13 @@ The arc band then sorts into six deposit types with no further parameters:
 Orogenic gold takes the belt axis, deep erosion, and motion that both closes and slips.
 Sediment-hosted copper takes continental rifts.
 
-CRATONS ARE INVENTED. Most of the world's iron, and a quarter of its copper, follow the
-edges and interiors of cratons: old continental crust with a thick, cold root. A craton is
-defined by its age and by the lithosphere under it, and this model has one snapshot of
-plates and no mantle, so it has neither. `invent_cratons` draws them from noise instead:
-a share of continental crust, and inside it a smaller share that holds iron formation. They
-are laid down independently of the plates on purpose -- real craton margins are OLD
-boundaries, unrelated to the present ones, and a margin derived from today's boundaries
-would just be a contour parallel to them. Nothing else in this file is made up this way,
-and two things rest on it: `bif_iron`, and the share of `sediment_copper` that a rift only
-earns near a craton margin.
+CRATONS ARE INFERRED AND IRON FORMATION IS INVENTED. Most of the world's iron, and a
+quarter of its copper, follow the edges and interiors of cratons: old continental crust with
+a thick, cold root. A craton is defined by its age and by the lithosphere under it, and this
+model has neither. `fossil.fossil_epoch` takes the continental ground that no boundary,
+present or fossil, came near. The share of it that holds iron formation is drawn from noise
+by `invent_cratons`, because nothing here says where the old seas stood. Two things rest on
+this: `bif_iron`, and the share of `sediment_copper` that a rift only earns near a margin.
 
 A third was built and removed. The giant iron oxide copper-gold bodies sit within ~100 km
 of craton margins, so a ring was scored along every margin. A sim samples in proportion to
@@ -169,8 +166,11 @@ class MineralParams:
     rift_share_off_craton: float = 0.15
 
 
-def invent_cratons(grid, seed, is_continental, params: MineralParams = None):
-    """Draw cratons and iron-formation provinces from noise. See the module docstring.
+def invent_cratons(grid, seed, is_continental, params: MineralParams = None, craton=None):
+    """Draw iron-formation provinces inside cratons. See the module docstring.
+
+    `craton` is `fossil.FossilEpoch`'s mask. Without one the cratons are drawn from noise
+    too, which is all a world saved before there was a fossil epoch can have.
 
     Returns `craton` and `iron_formation`, both (N,) bool, and `craton_margin_km`, (N,)
     float32: great-circle distance to the nearest craton margin from either side, with the
@@ -188,8 +188,10 @@ def invent_cratons(grid, seed, is_continental, params: MineralParams = None):
         return within & (field > area_quantile(field[within], grid.area[within],
                                                1.0 - fraction))
 
-    craton = province("craton", p.craton_frequency, np.asarray(is_continental, dtype=bool),
-                      p.craton_fraction)
+    if craton is None:
+        craton = province("craton", p.craton_frequency,
+                          np.asarray(is_continental, dtype=bool), p.craton_fraction)
+    craton = np.asarray(craton, dtype=bool)
     iron = province("iron_formation", p.iron_formation_frequency, craton,
                     p.iron_formation_fraction)
 

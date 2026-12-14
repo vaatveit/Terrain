@@ -554,8 +554,8 @@ def fossil_epoch(grid, is_continental, present: Plates, params=None, seed=0) -> 
 ```
 Plates are drawn with `build_plates(grid, params, seed + 7919)`. Boundary cells within one orogen decay of a present convergent boundary are dropped. Cratons are the continental cells farthest from any convergent or divergent boundary of either epoch, cut by `area_quantile` at `MineralParams.craton_fraction` (30%). Query that distance uncapped: `boundary_dist_km` stops at the uplift reach, and ties there would make the cut arbitrary. `invent_cratons(..., craton=None)` uses a given mask instead of drawing one, and still draws iron-formation provinces inside it.
 
-- [ ] **Step 1: Failing tests:** deterministic in the seed; craton share of continental crust is 0.30 ± 0.01; every craton cell is farther from both epochs' boundaries than every other continental cell; terrain (`uplift`, `elevation`) is bit-identical with and without it (D5).
-- [ ] **Step 2:** Implement; export `fossil_belt_dist_km`, `fossil_subduction`, `craton`; run the test files; commit.
+- [x] **Step 1: Failing tests:** deterministic in the seed; craton share of continental crust is 0.30 ± 0.01; every craton cell is farther from both epochs' boundaries than every other continental cell; terrain (`uplift`, `elevation`) is bit-identical with and without it (D5).
+- [x] **Step 2:** Implement; export `fossil_belt_dist_km`, `fossil_subduction`, `craton`; run the test files; commit.
 
 ### Task 20: Rocks, and rivers that feel them (G3)
 

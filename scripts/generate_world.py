@@ -372,9 +372,10 @@ def main():
     # A post-process on what Stage 1 knew and the coastline that ships. Nothing reads it
     # back: it is here so the archive says where a sim should look for each resource.
     print("[7b] mineral prospectivity")
-    # The cratons are invented, from noise on sub-seeds of the world seed: the model has
-    # no crustal age and no mantle to derive them from. See terrain/minerals.py.
-    cratons = minerals.invent_cratons(grid, args.seed, crust.is_continental)
+    # Where iron formation lies inside the cratons is invented, from noise on a sub-seed of
+    # the world seed. See terrain/minerals.py.
+    cratons = minerals.invent_cratons(grid, args.seed, crust.is_continental,
+                                      craton=crust.fossil.craton)
     ore = minerals.resources(
         craton_margin_km=cratons["craton_margin_km"],
         iron_formation=cratons["iron_formation"],
@@ -406,9 +407,8 @@ def main():
         "hydrology": hydrology.HydrologyParams().__dict__,
         "minerals": minerals.MineralParams().__dict__,
         "minerals_invented": (
-            "field_resource_iron, and the craton-margin term of field_resource_copper, rest "
-            "on cratons drawn from noise by minerals.invent_cratons. The model has none of "
-            "its own."),
+            "field_resource_iron rests on iron-formation provinces drawn from noise inside "
+            "field_craton by minerals.invent_cratons. The model has none of its own."),
         "steps": args.steps, "passes": args.passes,
     }
     res = export.export_world(
@@ -435,6 +435,8 @@ def main():
         nearest_boundary=crust.plates.nearest_boundary,
         subduction=crust.convergence.subduction,
         overriding_plate=crust.convergence.overriding, foreland=crust.foreland,
+        fossil_belt_dist_km=crust.fossil.belt_dist_km,
+        fossil_subduction=crust.fossil.subduction, craton=crust.fossil.craton,
         crust_thickness=crust.crust_thickness, uplift=crust.uplift,
         is_continental=crust.is_continental,
         resource_copper=ore["copper"], resource_iron=ore["iron"],

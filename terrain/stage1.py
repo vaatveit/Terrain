@@ -288,11 +288,13 @@ class TectonicCrust(Crust):
     is_continental: np.ndarray = None
     convergence: object = None      # plates.Convergence
     foreland: np.ndarray = None     # plates.foreland
+    fossil: object = None           # fossil.FossilEpoch
 
 
 def generate_crust_tectonic(grid, params: CrustParams = None,
                             plate_params=None, seed: int = 0,
-                            uplift_contrast_cap=None, verbose: bool = False):
+                            uplift_contrast_cap=None, verbose: bool = False,
+                            with_fossil: bool = True):
     """Full Stage 1: crust from noise, tectonics from plates, elevation from isostasy.
 
     The ordering is the load-bearing decision. Crust type comes first and independently,
@@ -316,7 +318,11 @@ def generate_crust_tectonic(grid, params: CrustParams = None,
      11 classify_margins   passive vs active coast
     and derive_uplift as a separate operator, so uplift models can be swapped without
     regenerating plates.
+
+    `with_fossil` also draws the older plates of `terrain/fossil.py`. They change nothing
+    here; the rock map and the minerals read them.
     """
+    from terrain import fossil as fossil_mod
     from terrain import plates as plates_mod
 
     p = params or CrustParams()
@@ -419,6 +425,8 @@ def generate_crust_tectonic(grid, params: CrustParams = None,
         is_continental=is_continental,
         convergence=conv,
         foreland=plates_mod.foreland(pl, is_continental, pp, conv),
+        fossil=(fossil_mod.fossil_epoch(grid, is_continental, pl, pp, seed)
+                if with_fossil else None),
     )
 
 
