@@ -13,6 +13,9 @@ relief and rivers?
 - Retuned, the world has **more** relief, not less: peaks near 10 km against 2.3 km. It is
   also much flatter to stand on, because that height is spread over cells 98 times wider.
 - Rivers break without retuning and recover with it, but none is wider than a single cell.
+- What lies **inside** a 10 km cell (valley floor, slope, high ground, climate zones) can be
+  estimated from its neighbours, but landforms need real elevation data first. See
+  [Inside a 10 km cell](#inside-a-10-km-cell).
 - **Recommendation: don't move the main world to Earth radius at n=785.** It suits a
   whole-planet map of climate zones, continents and major basins, and would be better as a
   separate preset. See [Recommendation](#recommendation).
@@ -182,6 +185,114 @@ Real terrain is the nine-tile SRTM sample in the README.
 Retuning fixes none of these, because the cause is the cell size. They match what the repo
 recorded at 9.77 km cells before `b51bf30` (4.40% local maxima, median drainage 1.0 cells).
 
+## Inside a 10 km cell
+
+**Question:** can each cell carry shares instead of one value, such as 40% valley floor, 35%
+sloped, 25% high ground, or 70% savanna and 30% steppe?
+
+**Answer:** yes, as estimates. The simulation never makes the valleys inside an 82.8 km² cell,
+so the shares have to be inferred from what the cell and its neighbours know. The climate
+method works in testing. The landform method works only at the cell size it was fitted for, so
+10 km cells need a fit to real elevation data. Nothing here is built into the generator.
+
+### How it was tested
+
+Today's world has 100 m cells. Grouping them into blocks gives blocks whose true contents are
+known. Each method saw only block averages and the six neighbouring blocks, and was scored on
+how much of the block's area it put in the right class. Except in the table that applies one block
+size to another, anything fitted was fitted on one half of the world and scored on the other.
+
+The cutoffs were picked for this trial and are easy to change:
+
+- **Sloped:** 2° or steeper.
+- **Valley floor:** under 2°, and less than 5 m above the channel it drains to. This also
+  counts flat coastal plain.
+- **High ground:** everything else.
+
+### Landforms
+
+The method measures how much average height varies between a cell and its neighbours, then
+looks up typical shares for that much variation. Lower is better:
+
+| area put in the wrong landform | 1 km blocks | 3 km blocks |
+|---|---|---|
+| guess the world average everywhere | 50% | 43% |
+| look up from neighbours' heights | 26% | 32% |
+| look up from the true height spread inside | 23% | 21% |
+
+**The table does not carry over to another cell size.** Area put in the wrong
+landform when a table fitted on all the 1 km blocks is applied to larger ones:
+
+| block size | 1 km table | guess the average |
+|---|---|---|
+| 2 km | 30% | 45% |
+| 3 km | 38% | 42% |
+| 4.9 km | **45%** | 39% |
+
+By 4.9 km it is worse than guessing, so it cannot be stretched to 10 km. Nor can a 10 km table
+be fitted on today's world, which has only about 170 blocks of that size that are mostly land,
+on a sphere with far less relief.
+
+A 10 km table should come from real elevation data. The nine SRTM tiles in the README would be
+a start: each 63 km window holds about 48 cells. They were chosen as rough ground, so flatter
+tiles are needed too. The cutoffs need setting again at the same time.
+
+### Climate zones
+
+The method takes the cell's average climate, spreads height and rainfall around it, and runs
+the existing Köppen rules on each combination. Temperature falls 6.5 °C per km of height, as in
+`climate.py`. Both spreads come from the neighbours: inside a block, height varied about 0.59
+times as much as between neighbours at 1 km (0.76 at 3 km), and the logarithm of rainfall 0.68
+times as much (0.90 at 3 km).
+
+Scored on blocks that really hold two or more zones of at least 5% each:
+
+| area put in the right zone | 1 km blocks | 3 km blocks |
+|---|---|---|
+| one zone per cell, as now | 65% | 59% |
+| spread height only | 66% | 61% |
+| spread rainfall only | 79% | 76% |
+| **spread both** | **80%** | **78%** |
+
+- **Rainfall matters far more than height on today's world.** The obvious method, height
+  bands with a temperature correction, gains almost nothing alone.
+- **It rarely invents a mix.** It reported one in 7% of the 1 km blocks that have none, and
+  10% at 3 km.
+- **Height does not predict rainfall inside a block** (correlation −0.04 at 1 km and 0.06
+  at 3 km, over blocks with at least 20 m of height spread), so the two are spread independently.
+
+### On the Earth-size world
+
+Running the climate method on the fully retuned world gives a plausible-looking answer that
+should not be trusted yet:
+
+| land cells with two or more zones | 1 km factors | 3 km factors |
+|---|---|---|
+| spread height only | 2.5% | not run |
+| spread both | 28% | 34% |
+
+- **Rainfall is too rough from cell to cell.** Its typical spread between neighbours is 0.63
+  in log units, or nearly a factor of two, against 0.04 on today's world. Even with one zone per
+  cell, 38% of land cells touch a different zone, against 13% today. The likely cause is that
+  each cell's height steps are much larger, so rain reacts to every one; that was not tested.
+  The method copies this roughness into the cell, so 28–34% is probably too high.
+- **Height is probably too smooth.** Only 4–5% of land has an estimated height spread of 200 m
+  or more inside a cell. Lowlands are too low here and valleys are missing, so the true effect of
+  height should be larger. Setting the spread inside a cell to three times the spread between
+  neighbours, instead of 0.76 times, raises the mixed share from 34% to 39%.
+
+### What building it would take
+
+1. Smooth or fix rainfall at Earth radius, so neighbouring cells differ believably.
+2. Fit the landform table, and the height spread, on real elevation data cut into 10 km cells.
+3. Compute both sets of shares after the final climate solve, as a step that changes nothing
+   else. Export one array per class, plus the estimated height spread.
+4. Leave the shares out of erosion, rivers and glaciers at first. Feeding them back, such as
+   ice only on a cell's high ground, would change the worlds and is separate work.
+
+The shares say how much of a cell is valley floor, not where it is. Rain shadows, and sunny
+against shaded slopes, are not modelled either.
+
 ## Recommendation
 
 **Stay at 100 m cells for any world meant to be explored up close.** Earth radius at n=785
@@ -195,6 +306,8 @@ separate preset so the current world is untouched. Before relying on it:
 2. Retune `K` and `u_max_m_per_myr` for lower peaks and higher lowlands.
 3. Check `max_subsidence_m` and `max_amplitude_m`, which are a guess and untested.
 4. Run more seeds.
+5. Fix cell-to-cell rainfall and fit the landform table before using within-cell shares. See
+   [What building it would take](#what-building-it-would-take).
 
 **If the world only feels too small, try a middle size.** At n=785, 1 km cells give a radius
 of about 650 km, ten times today's. A cell would be 0.86 km², near the top of the 0.01–1 km²
@@ -208,6 +321,10 @@ channel-head range, so expect most hillslope detail to go there too. This is unt
   pass, so heights are approximate.
 - **Small grids mislead here.** At n=96, changing only the radius appeared to raise peaks from
   354 m to 1,196 m. At n=785 they fell slightly. Judge at n=785.
+- **The within-cell tests use one small world.** They show the methods can recover shares the
+  generator itself produced, not that the shares match real land. No real elevation data was
+  used. They used the same generator code as the four worlds, which predates a change to the
+  Köppen dry-summer test in `7a02fb0`. The trial scripts are not in the repo.
 - **Earth and Amazon figures** are round reference values, not measured for this document.
 - **To repeat it,** run [spikes/earth_radius.py](spikes/earth_radius.py): about half an hour per
   world, or `--rain-check` for the rainfall table. It is a tidied copy of the script that made
