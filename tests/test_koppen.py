@@ -106,3 +106,25 @@ def test_koppen_separates_climates_whittaker_cannot(world):
                         annual_precip_mm=np.full(2, 660.0))
     assert k[0] != k[1], "identical annual means must still split on seasonality"
     assert k[0] == koppen.CSA, f"summer-dry should be Csa, got {koppen.NAMES[int(k[0])]}"
+
+
+def test_dry_summer_is_judged_against_the_wettest_winter_month():
+    """Koppen's Cs rule: the driest summer month under a third of the WETTEST winter month.
+
+    Twelve months are a two-harmonic fit of four samples, so build the samples to give a dry
+    summer, a wet midwinter and a winter half that also has a fairly dry month in it. Tested
+    against the driest winter month instead, that last month hides the Mediterranean signal.
+    """
+    land = np.ones(1, dtype=bool)
+    t = np.array([[8.0], [16.0], [24.0], [16.0]])        # coldest at sample 0, hottest at 2
+    p = np.array([[110.0], [30.0], [16.0], [30.0]])      # wet midwinter, dry midsummer
+    annual = np.full(1, 558.0)
+    p_m = koppen.monthly_precipitation(p, annual)
+    t_m = koppen.monthly_from_seasons(t)
+    cold = np.argsort(t_m[:, 0])[:6]
+    warm = np.argsort(t_m[:, 0])[6:]
+    # The fixture has to separate the two rules, or it tests nothing.
+    assert p_m[warm, 0].min() < p_m[cold, 0].max() / 3.0
+    assert p_m[warm, 0].min() >= p_m[cold, 0].min() / 3.0
+    k = koppen.classify(t, p, land, np.array([38.0]), annual_precip_mm=annual)
+    assert k[0] == koppen.CSA, f"got {koppen.NAMES[int(k[0])]}"

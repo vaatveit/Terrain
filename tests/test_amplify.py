@@ -320,13 +320,13 @@ def test_amplification_must_not_be_fed_back_onto_the_mesh(world):
     operation, and the metrics belong on the pre-amplification field. This test pins that
     so nobody "simplifies" the pipeline by amplifying in place.
 
-    The two assertions carry different weight. THETA is the load-bearing one: it moves
-    0.024 on a base of ~0.36, a 7% shift in the project's headline realism metric, and
-    that is what the warning in terrain/amplify.py is about. The channel count is a
-    secondary corroboration and is asserted as a MAGNITUDE, not a direction -- on the
-    Earth-radius grid detail added ~2300 spurious channels; here it moves ~68 either way,
-    because 3 m of texture on a 100 m cell rarely flips a receiver. Which way it goes is
-    a property of the amplitude-to-cell-relief ratio and is not the point.
+    The load-bearing assertion is the rewiring itself: the share of land cells whose flow
+    receiver changes. It used to be the shift in theta, but at n=128 that fit has r2 0.19 and
+    theta runs -0.62 to +0.35 across three seeds, so the shift was mostly noise. Its threshold
+    was loosened twice and then failed outright (0.005) when lakes began presenting their
+    surface as base level, while the rewiring had not changed: 9.0-9.5% of land over seeds
+    1-3, against 9.2-9.6% before. The channel count is a secondary corroboration and is
+    asserted as a magnitude, not a direction.
     """
     g, crust, res, fr = world
     land = crust.land_mask
@@ -358,14 +358,10 @@ def test_amplification_must_not_be_fed_back_onto_the_mesh(world):
                               channel_threshold_km2=thr)
 
     base, amped = report(res.elevation), report(amp_mesh)
-    # 0.01, having been 0.02 and before that 0.03. Detail amplitude is 3 m here against 260
-    # at Earth radius, by design, so the perturbation keeps shrinking in absolute terms; the
-    # latest step is the coupled loop moving to seasonal precipitation, which erodes a
-    # different world and this one is less sensitive -- measured 0.016 against 0.024. Still
-    # 5% of a theta near 0.31, which is what the warning in terrain/amplify.py is about.
-    # At the corrected 40-cell threshold the difference measures 0.0235 on a base of 0.327.
-    assert abs(amped["concavity_theta"] - base["concavity_theta"]) > 0.01, (
-        "if this stops being true the warning in terrain/amplify.py can be relaxed")
+    rewired = flow.route(amp_mesh, g.neighbours, g.arc_dist, g.area, ~land).rec != fr.rec
+    assert rewired[land].mean() > 0.05, (
+        f"detail changed the receiver of only {rewired[land].mean():.1%} of land cells; if "
+        "this stops being true the warning in terrain/amplify.py can be relaxed")
     moved = abs(amped["channel_cells"] - base["channel_cells"])
     # 0.001, having been 0.002. The world underneath moved: rescaling the transform-boundary
     # decay length (plates.transform_decay_km, previously a hardcoded Earth-scale 100 km)
@@ -375,6 +371,6 @@ def test_amplification_must_not_be_fed_back_onto_the_mesh(world):
     # moved 0.500 -> 0.438 at r2 0.92 and Hack h 0.489 -> 0.515, both still in band.
     #
     # The threshold has now been loosened twice for two unrelated reasons, which is the
-    # signal that this assertion is not the one doing the work. THETA above is; this is
+    # signal that this assertion is not the one doing the work. The rewiring above is; this is
     # corroboration, and if it needs loosening a third time it should be deleted instead.
     assert moved > 0.001 * base["channel_cells"], "the network should be visibly rewired"

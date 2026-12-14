@@ -186,7 +186,7 @@ class LemParams:
 
 @njit(cache=True)
 def solve_stream_power(z, order, rec, step_km, acc_km2, uplift_m, dt_yr,
-                       K, m, n, is_fixed, in_lake, newton_iters, out):
+                       K, m, n, is_fixed, in_lake, filled, newton_iters, out):
     """Implicit stream power, one pass in topological order.
 
     For n == 1 the discretisation is linear and solves exactly:
@@ -205,6 +205,14 @@ def solve_stream_power(z, order, rec, step_km, acc_km2, uplift_m, dt_yr,
     n=128 world, closed depressions are 19.6% of land on the Stage 1 crust and 0.006% after
     ten steps. Skipping them costs nothing physically -- a lake bed has no channel to
     incise, and basin infill is deposition, which is the G term.
+
+    `filled` is the depression-filled surface the receivers were routed on, and it is the
+    BASE LEVEL a lake presents to the rivers entering it. A lake cell's own `out` is its
+    bed, and grading a tributary to the bed cuts it below the water surface: a 60 m cell
+    above a lake standing at 50 m over a 10 m bed drops to 22.5 m in one step, counts as
+    lake bed on the next, and the lake creeps up every valley that feeds it. Measured on the
+    Stage 1 crust at n=96, seed 1, 150 steps: lake bed was 5.4% of land that way and 2.2%
+    with the water surface as base level, peaks unchanged at 353 m.
     """
     n_cells = order.shape[0]
     for t in range(n_cells):
@@ -219,6 +227,8 @@ def solve_stream_power(z, order, rec, step_km, acc_km2, uplift_m, dt_yr,
 
         zi = z[i] + uplift_m[i] * dt_yr
         zr = out[r]  # receiver already updated -- this is the whole trick
+        if in_lake[r] and filled[r] > zr:
+            zr = filled[r]  # a river entering a lake grades to the water, not the bed
         length_m = step_km[i] * M_PER_KM
         if length_m <= 0.0:
             out[i] = zi
@@ -524,7 +534,8 @@ def evolve(grid, z0, uplift_m_per_myr, is_ocean, params: LemParams = None,
         z_before = z.copy()
 
         solve_stream_power(z, fr.order, fr.rec, fr.step, fr.acc, uplift_m_per_yr,
-                           dt_yr, p.K, p.m, p.n, is_fixed, in_lake, p.newton_iters, out)
+                           dt_yr, p.K, p.m, p.n, is_fixed, in_lake, fr.filled,
+                           p.newton_iters, out)
         z, out = out, z
 
         if has_subsidence:
