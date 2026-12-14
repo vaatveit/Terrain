@@ -637,8 +637,7 @@ def temperature(grid, elevation_m, coast_distance_km, p: ClimateParams,
          # C/km is atmospheric physics and does not care how big the planet is, whereas the
          # elevation field is emergent and shrank with the rescale. Applied here so it lands
          # on exactly one term. Ocean is unaffected -- the clamp makes its lapse term zero.
-         - (p.lapse_rate_c_per_km * p.climate_relief_gain
-            * np.maximum(elevation_m, 0.0) / 1000.0)
+         - _lapse_c(elevation_m, p)
          - p.continental_cooling_c * inland * np.abs(np.sin(lat)) ** 1.5)
 
     # DIFFERENTIAL HEATING. Rock and water do not take a season the same way: land has
@@ -663,6 +662,17 @@ def temperature(grid, elevation_m, coast_distance_km, p: ClimateParams,
 
     seasonality = p.continentality_c * inland
     return t.astype(np.float32), seasonality.astype(np.float32)
+
+
+def _lapse_c(elevation_m, p: ClimateParams):
+    """Cooling with height, C. Zero at and below sea level."""
+    return (p.lapse_rate_c_per_km * p.climate_relief_gain
+            * np.maximum(elevation_m, 0.0) / 1000.0)
+
+
+def sea_level_temperature(temperature_c, elevation_m, p: ClimateParams):
+    """Surface temperature with the lapse term taken back out."""
+    return np.asarray(temperature_c, dtype=np.float64) + _lapse_c(elevation_m, p)
 
 
 def band_shift_deg(lat_deg, decl_deg, p: ClimateParams):
@@ -783,7 +793,7 @@ def _thermal_gradient(xyz, nbr, arc_dist, field, grad):
     return grad
 
 
-def monsoon_wind(grid, land_mask, temperature_c, p: ClimateParams, decl_deg=0.0,
+def monsoon_wind(grid, land_mask, sea_level_c, p: ClimateParams, decl_deg=0.0,
                  meander=None):
     """The three-cell wind, plus a component blowing toward summer-heated land.
 
@@ -798,12 +808,17 @@ def monsoon_wind(grid, land_mask, temperature_c, p: ClimateParams, decl_deg=0.0,
     is inland in summer and offshore in winter. The contrast is measured against the zonal
     mean so it is a land-sea difference rather than the equator-to-pole gradient, which is
     far larger and would otherwise swamp it and simply blow everything equatorward.
+
+    `sea_level_c` is temperature REDUCED TO SEA LEVEL (`sea_level_temperature`). Surface
+    pressure answers to how warm the column is, not to how high the ground is: given surface
+    temperature, every range read as a cold anomaly and generated a wind off its own flanks,
+    all year, in the term that is supposed to turn round with the seasons.
     """
     wind = wind_field(grid, p, decl_deg=decl_deg, meander=meander)
     if p.monsoon_c <= 0.0:
         return wind
 
-    t = np.asarray(temperature_c, dtype=np.float64)
+    t = np.asarray(sea_level_c, dtype=np.float64)
     contrast = np.ascontiguousarray(t - _band_mean(t, grid.lat, np.ones_like(t),
                                                    p.zonal_band_deg)[1])
     grad = np.empty((grid.cell_count, 3), dtype=np.float64)
@@ -1897,7 +1912,8 @@ def compute_climate(grid, elevation_m, land_mask, params: ClimateParams = None,
                                  maritime_anom=maritime, decl_deg=decl_deg,
                                  mean_insol=setup.mean_insol if decl_deg != 0.0 else None,
                                  land_mask=land_mask)
-    wind = monsoon_wind(grid, land_mask, t, p, decl_deg=decl_deg, meander=setup.meander)
+    wind = monsoon_wind(grid, land_mask, sea_level_temperature(t, elevation_m, p), p,
+                        decl_deg=decl_deg, meander=setup.meander)
     precip, moisture = precipitation(grid, elevation_m, land_mask, t, wind, p,
                                      setup.spacing_km, decl_deg=decl_deg, anchor=anchor,
                                      discharge=discharge, rev=setup.rev,

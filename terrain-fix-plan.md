@@ -286,7 +286,7 @@ def test_worlds_do_not_share_one_wind_meander(world):
 
 **Interfaces — Produces:** `sea_level_temperature(temperature_c, elevation_m, p)` adds back `lapse_rate_c_per_km * climate_relief_gain * max(z, 0) / 1000`. `compute_climate` passes that to `monsoon_wind`; everything else keeps surface temperature.
 
-- [ ] **Step 1: Failing test**
+- [x] **Step 1: Failing test**
 
 ```python
 def test_a_mountain_does_not_make_its_own_monsoon(world):
@@ -298,7 +298,7 @@ def test_a_mountain_does_not_make_its_own_monsoon(world):
     assert np.abs(winds[0] - winds[1]).max() < 1e-4      # float32 temperature
 ```
 
-- [ ] **Step 2:** Run; expect failure. Implement. Run `tests/test_climate.py`; `test_the_monsoon_wind_actually_reverses` must still pass. Commit.
+- [x] **Step 2:** Run; expect failure. Implement. Run `tests/test_climate.py`; `test_the_monsoon_wind_actually_reverses` must still pass. Commit.
 
 ### Task 10: Absolute plate rates drive uplift; never short on plates (error 11, M1)
 

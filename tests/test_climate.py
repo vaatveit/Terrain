@@ -901,3 +901,17 @@ def test_worlds_do_not_share_one_wind_meander(world):
     a, b = (climate.wind_field(g, climate.ClimateParams(wind_seed=s)) for s in (1, 2))
     assert np.abs(a - b).max() > 0.1
     assert np.array_equal(a, climate.wind_field(g, climate.ClimateParams(wind_seed=1)))
+
+
+def test_a_mountain_does_not_make_its_own_monsoon(world):
+    """The pressure gradient the monsoon follows is between air at one level. Read off the
+    surface temperature instead, a cold summit looked like winter and blew air downhill."""
+    g, z, land, _ = world
+    p = climate.ClimateParams()
+    flat = np.where(land, 1.0, -100.0).astype(np.float32)
+    top = np.flatnonzero(land)[np.argmin(np.abs(g.lat[land] - 20))]
+    bump = 2000.0 * np.exp(-((g.xyz - g.xyz[top]) ** 2).sum(axis=1) / 0.02)
+    hill = (flat + np.where(land, bump, 0.0)).astype(np.float32)
+    assert hill.max() > 1900.0
+    winds = [climate.compute_climate(g, e, land, p, decl_deg=22.0).wind for e in (flat, hill)]
+    assert np.abs(winds[0] - winds[1]).max() < 1e-4      # float32 temperature
