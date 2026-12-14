@@ -377,3 +377,30 @@ def test_summer_rain_floods_in_summer_and_leaves_the_year_alone(world):
     plain = hydrology.analyse(g, res.elevation, ~land, r.mean(axis=0), t.mean(axis=0))
     assert plain.flow_peak_month is None
     assert np.array_equal(plain.discharge, h.discharge)
+
+
+# --------------------------------------------------------------------------------------
+# Wetness
+# --------------------------------------------------------------------------------------
+
+
+def test_flat_wet_valley_floors_are_wettest():
+    #            flat valley   steep slope   flat desert
+    w = hydrology.wetness_index(drainage_km2=np.array([5.0, 0.01, 5.0]),
+                                slope=np.array([1e-3, 0.5, 1e-3]), cell_km=0.1,
+                                precipitation_mm=np.array([1500.0, 1500.0, 100.0]),
+                                pet_mm=np.array([700.0, 700.0, 1700.0]))
+    assert w[0] > 15.0 and w[0] > 2 * w[1] and w[0] > 2 * w[2]
+    # 5 km^2 over 100 m of cell is 50,000 m: ln(5e4 / 1e-3) at the 1.5 cap.
+    assert w[0] == pytest.approx(1.5 * np.log(5e7), rel=1e-5)
+    flat = hydrology.wetness_index(np.array([1.0]), np.array([0.0]), 0.1,
+                                   np.array([700.0]), np.array([700.0]))
+    assert np.isfinite(flat).all()
+
+
+def test_lakes_and_ice_are_never_wetland():
+    wet = np.full(4, 30.0)
+    land, lake, ice = (np.array(v, dtype=bool) for v in ([1, 1, 1, 0], [0, 1, 0, 0],
+                                                         [0, 0, 1, 0]))
+    assert hydrology.wetland(wet, land, lake, ice, 12.0).tolist() == [True, False, False, False]
+    assert not hydrology.wetland(wet, land, lake, ice, 31.0).any()

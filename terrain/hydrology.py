@@ -67,6 +67,9 @@ class HydrologyParams:
     # head band, so the fluvial/hillslope split lands where it physically should.
     channel_threshold_km3_per_yr: float = 5.2e-5
     min_lake_area_km2: float = 0.0415
+    # Wetness index above which ground is wetland. Calibrated once so that wetlands cover 6%
+    # of land over the calibration worlds (Earth 5-8%), and fixed, so dry worlds keep few.
+    wetland_wetness: float = 12.0
     # Snow through the year, on the constants the glaciers use.
     snow_threshold_c: float = glacial.GlacialParams.snow_threshold_c
     melt_mm_per_degc_day: float = glacial.GlacialParams.melt_mm_per_degc_day
@@ -186,6 +189,26 @@ def _flow_through_the_year(fr, local_volume, share):
     over = np.where(runs, mean, 1.0)
     return (month, np.where(runs, peak / over, 1.0).astype(np.float32),
             np.where(runs, low / over, 1.0).astype(np.float32))
+
+
+def wetness_index(drainage_km2, slope, cell_km, precipitation_mm, pet_mm):
+    """(N,) f32: how readily ground stays wet. ln(a / slope), scaled by the climate.
+
+    `a` is the drainage area per metre of cell width, in metres: Beven & Kirkby's index of
+    where water gathers and cannot leave. That knows nothing of rain, so it is scaled by
+    P/PET, capped at 1.5, or a desert floodplain would be a marsh.
+    """
+    a = np.asarray(drainage_km2, dtype=np.float64) * 1e6 / (cell_km * 1e3)
+    steep = np.maximum(np.asarray(slope, dtype=np.float64), 1e-4)
+    climate = np.clip(np.asarray(precipitation_mm, dtype=np.float64)
+                      / np.maximum(np.asarray(pet_mm, dtype=np.float64), 1.0), 0.0, 1.5)
+    return (np.log(np.maximum(a, 1e-9) / steep) * climate).astype(np.float32)
+
+
+def wetland(wetness, land, lake, ice, threshold):
+    """(N,) bool: ground that stays wet, and is neither open water nor under ice."""
+    return (np.asarray(land, dtype=bool) & ~np.asarray(lake, dtype=bool)
+            & ~np.asarray(ice, dtype=bool) & (np.asarray(wetness) > threshold))
 
 
 # Two flooded cells side by side are one lake when their water stands within this of level.

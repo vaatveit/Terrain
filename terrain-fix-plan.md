@@ -640,8 +640,8 @@ def test_a_world_with_no_arcs_still_builds():  # no convergent boundary: those s
 
 **Interfaces — Produces:** `wetness_index(drainage_km2, slope, cell_km, precipitation_mm, pet_mm) -> (N,) f32`: `ln(a / max(S, 1e-4)) · clip(P / PET, 0, 1.5)`, with `a` the drainage area per metre of cell width in metres. `wetland(wetness, land, lake, ice, threshold) -> bool`. `HydrologyParams.wetland_wetness` is set once, in Task 30, so wetlands cover 6% of land averaged over the calibration worlds (Earth: 5–8%, general knowledge). It is a fixed threshold, not solved per world, so dry worlds keep few wetlands. Use a placeholder of 12.0 until then.
 
-- [ ] **Step 1: Failing tests** `test_flat_wet_valley_floors_are_wettest` (flat valley, steep slope, flat desert: in that order) and `test_lakes_and_ice_are_never_wetland`.
-- [ ] **Step 2:** Implement; export `wetness_index` and `wetland`; commit.
+- [x] **Step 1: Failing tests** `test_flat_wet_valley_floors_are_wettest` (flat valley, steep slope, flat desert: in that order) and `test_lakes_and_ice_are_never_wetland`.
+- [x] **Step 2:** Implement; export `wetness_index` and `wetland`; commit.
 
 ### Task 25: Glaciers with width (H4)
 

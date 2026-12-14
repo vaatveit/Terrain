@@ -310,6 +310,16 @@ def main():
           f"{(hyd.river_width_m > 0).sum():,} river cells, "
           f"max discharge {hyd.discharge.max():,.3g} km^3/yr")
 
+    fr = flow.route(z, grid.neighbours, grid.arc_dist, grid.area, is_ocean)
+    cell_km = float(np.mean(grid.arc_dist[grid.neighbours >= 0]))
+    hyd_params = hydrology.HydrologyParams()
+    wetness = np.where(land, hydrology.wetness_index(
+        fr.acc, fr.slope, cell_km, clim.precipitation_mm,
+        hydrology.potential_evapotranspiration(clim.temperature_c, hyd_params)),
+        0.0).astype(np.float32)
+    wetland = hydrology.wetland(wetness, land, hyd.lake_mask, ice, hyd_params.wetland_wetness)
+    print(f"    wetland on {grid.area[wetland].sum() / grid.area[land].sum():.1%} of land")
+
     print("[7] biomes")
     biome = biomes.classify(clim.temperature_c, clim.precipitation_mm, land, z, grid.lat,
                             lake_mask=hyd.lake_mask, ice_mask=ice)
@@ -332,7 +342,6 @@ def main():
             f"{n.split()[0]} {s:.0%}" for n, s in koppen.summary(kop, grid.area, land)[:5]))
 
     print("[9] metrics on the mesh")
-    fr = flow.route(z, grid.neighbours, grid.arc_dist, grid.area, is_ocean)
     # 40 cells of drainage, not 6. The threshold has to sit ABOVE the channel head or the
     # slope-area regression is fitted across the hillslope limb as well as the fluvial one,
     # and theta comes out meaningless. At 9.77 km cells this could not happen -- 6 cells was
@@ -404,7 +413,7 @@ def main():
         precipitation_mm=clim.precipitation_mm, temperature_c=clim.temperature_c,
         # The rivers that ship, for what they carry off a lode and drop downstream.
         flow_receiver=fr.rec, slope=fr.slope, river_width_m=hyd.river_width_m,
-        cell_km=float(np.mean(grid.arc_dist[grid.neighbours >= 0])),
+        cell_km=cell_km,
         radius_km=grid.radius_km, plate_params=plate_params,
         subduction=crust.convergence.subduction, overriding=crust.convergence.overriding)
     print("    " + ", ".join(
@@ -434,7 +443,7 @@ def main():
         biome=biome, koppen=kop, flow_receiver=fr.rec, discharge=hyd.discharge,
         river_width_m=hyd.river_width_m, margin_class=margin,
         flow_peak_month=hyd.flow_peak_month, flow_peak_ratio=hyd.flow_peak_ratio,
-        flow_low_ratio=hyd.flow_low_ratio,
+        flow_low_ratio=hyd.flow_low_ratio, wetness_index=wetness, wetland=wetland,
         lake_mask=hyd.lake_mask,
         lake_level_m=hyd.lake_level_m, lake_depth_m=hyd.lake_depth_m,
         lake_id=hyd.lake_id, endorheic=hyd.endorheic, lakes=hyd.lakes,

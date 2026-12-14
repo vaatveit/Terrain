@@ -219,6 +219,8 @@ grid, fields, meta = load_native("data/world01/world.npz")
 | `field_flow_peak_month` | uint8 | 0–11 | month of the greatest flow, as a row of the monthly climate fields. Snow waits for the thaw |
 | `field_flow_peak_ratio` | float32 | — | flow in that month over the year's mean; 0 at sea. Lakes are not given credit for evening it out |
 | `field_flow_low_ratio` | float32 | — | flow in the least month over the year's mean; near 0 the river runs dry |
+| `field_wetness_index` | float32 | — | how readily ground stays wet: ln(drainage per metre of width / slope) × P/PET |
+| `field_wetland` | uint8 | — | 1 where that index is above `wetland_wetness`, off lakes and ice |
 | `field_margin_class` | uint8 | code | `0` inland, `1` passive coast, `2` active coast. Re-derived **after** the reflood, on the coastline that ships — the Stage 1 margins describe a coast that no longer exists |
 | `field_plate_id` | int16 | — | which plate the cell rides on |
 | `field_boundary_type` | uint8 | code | `0` not a boundary, `1` convergent, `2` divergent, `3` transform. Set only on cells that touch another plate |
