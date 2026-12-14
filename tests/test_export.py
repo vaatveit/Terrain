@@ -318,3 +318,15 @@ def test_the_renderer_can_rebuild_its_raster_from_the_archive(world):
     # Nearest sampling manufactures nothing: every pixel is some cell's own value.
     assert set(np.unique(z).tolist()).issubset(set(np.unique(res.elevation).tolist()))
     assert codes.issubset(set(biomes.NAMES)), f"invented biome codes: {codes}"
+
+
+def test_the_ice_reaches_the_archive(world, tmp_path):
+    g, crust, res, b, ex, hyd = world
+    ice = crust.land_mask & (np.abs(g.lat) > 70)
+    flux = np.where(ice, 1e-3, 0.0).astype(np.float32)
+    ex2 = export.export_world(tmp_path, g, res.elevation, crust.land_mask, seed=1,
+                              glacier=ice, ice_flux=flux)
+    _, fields, _ = export.load_native(ex2.files["native"], grid=g)
+    assert fields["glacier"].dtype == np.uint8
+    assert np.array_equal(fields["glacier"].astype(bool), ice)
+    assert np.array_equal(fields["ice_flux_km3_per_yr"], flux)

@@ -243,3 +243,15 @@ def test_glacial_erosion_is_reproducible(world):
                           res.climate.precipitation_season, ~crust.land_mask)
     assert np.array_equal(gr.elevation, again.elevation)
     assert np.array_equal(gr.ice_flux, again.ice_flux)
+
+
+def test_ice_cover_works_without_stage_5(world):
+    g, crust, res, _ = world
+    c, ocean = res.climate, ~crust.land_mask
+    ice, flux = glacial.ice_cover(g, res.elevation, c.temperature_season,
+                                  c.precipitation_season, ocean)
+    assert ice.any() and not ice[ocean].any()
+    assert np.isfinite(flux).all() and (flux >= 0).all() and (flux[ocean] == 0).all()
+    warm, _ = glacial.ice_cover(g, res.elevation, c.temperature_season + 60,
+                                c.precipitation_season, ocean)
+    assert not warm.any()

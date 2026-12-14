@@ -281,6 +281,12 @@ def main():
           f"precip median "
           f"{climate._area_median(clim.precipitation_mm, grid.area, land):,.0f} mm")
 
+    # The ice that ships, on the coastline and climate that ship. Stage 5's own mask is of
+    # the ice that did the carving, before the reflood.
+    ice, ice_flux = glacial.ice_cover(grid, z, clim.temperature_season,
+                                      clim.precipitation_season, is_ocean)
+    print(f"    ice on {grid.area[ice].sum() / grid.area[land].sum():.1%} of land")
+
     print("[6] hydrology")
     hyd = hydrology.analyse(grid, z, is_ocean, clim.precipitation_mm, clim.temperature_c)
     endo = sum(1 for L in hyd.lakes if L["endorheic"])
@@ -290,7 +296,7 @@ def main():
 
     print("[7] biomes")
     biome = biomes.classify(clim.temperature_c, clim.precipitation_mm, land, z, grid.lat,
-                            lake_mask=hyd.lake_mask)
+                            lake_mask=hyd.lake_mask, ice_mask=ice)
     shares = biomes.summary(biome, grid.area, land)
     print("    " + ", ".join(f"{n} {s:.0%}" for n, s in shares[:4]))
 
@@ -412,6 +418,7 @@ def main():
         lake_mask=hyd.lake_mask,
         lake_level_m=hyd.lake_level_m, lake_depth_m=hyd.lake_depth_m,
         lake_id=hyd.lake_id, endorheic=hyd.endorheic, lakes=hyd.lakes,
+        glacier=ice, ice_flux=ice_flux,
         temperature_season_c=clim.temperature_season,
         precipitation_season_mm=clim.precipitation_season, months=months,
         export_monthly=args.export_monthly,

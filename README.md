@@ -235,6 +235,8 @@ grid, fields, meta = load_native("data/world01/world.npz")
 | `field_lake_depth_m` | float32 | m | surface minus bed; 0 off-lake |
 | `field_lake_id` | int32 | — | index into `manifest.json` → `lakes`; −1 off-lake |
 | `field_endorheic` | uint8 | — | 1 where the lake is terminal (no outlet to the sea) |
+| `field_glacier` | uint8 | — | 1 where ice stands on the shipped coastline and climate (`glacial.ice_cover`). The ice biome is this mask, except under lakes |
+| `field_ice_flux_km3_per_yr` | float32 | km³/yr | ice passing through the cell; 0 at sea |
 | `_format` | int64 | — | 2; absent in version 1 archives, which stored months and no seasons |
 | `_n` | int64 | — | grid frequency; rebuilds the geometry |
 | `_radius_km` | float64 | km | planet radius (64.927) |

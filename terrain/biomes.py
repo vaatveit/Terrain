@@ -109,8 +109,13 @@ def snowline_m(lat_deg, equatorial_m=4900.0, polar_m=0.0):
 
 
 def classify(temperature_c, precipitation_mm, land_mask, elevation_m=None, lat_deg=None,
-             lake_mask=None):
-    """Whittaker classification, plus permanent ice above the snowline and open water."""
+             lake_mask=None, ice_mask=None):
+    """Whittaker classification, plus permanent ice and open water.
+
+    `ice_mask` is `glacial.ice_cover`, and where it is given it is the only ice there is.
+    Without it, ice is anywhere below -12 C or above the local snowline -- a stand-in for
+    callers with no seasonal climate, which knows nothing about snowfall.
+    """
     t = np.asarray(temperature_c, dtype=np.float64)
     p = np.asarray(precipitation_mm, dtype=np.float64)
     out = np.full(t.shape, OCEAN, dtype=np.uint8)
@@ -144,10 +149,12 @@ def classify(temperature_c, precipitation_mm, land_mask, elevation_m=None, lat_d
 
     out[frigid] = TUNDRA
 
-    # Permanent ice: hard temperature floor, or anything above the local snowline.
-    ice = t < -12.0
-    if elevation_m is not None and lat_deg is not None:
-        ice |= np.asarray(elevation_m) > snowline_m(np.asarray(lat_deg))
+    if ice_mask is not None:
+        ice = np.asarray(ice_mask, dtype=bool)
+    else:
+        ice = t < -12.0
+        if elevation_m is not None and lat_deg is not None:
+            ice |= np.asarray(elevation_m) > snowline_m(np.asarray(lat_deg))
     out[ice] = ICE
 
     out[~np.asarray(land_mask)] = OCEAN

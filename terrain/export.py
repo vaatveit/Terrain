@@ -91,7 +91,7 @@ def export_world(out_dir, grid, elevation, land_mask, seed, *, slope=None,
                  biome=None, koppen=None, flow_receiver=None, discharge=None,
                  river_width_m=None, margin_class=None,
                  lake_mask=None, lake_level_m=None, lake_depth_m=None, lake_id=None,
-                 endorheic=None, lakes=None,
+                 endorheic=None, lakes=None, glacier=None, ice_flux=None,
                  temperature_season_c=None, precipitation_season_mm=None, months=None,
                  export_monthly=False,
                  plate_id=None, boundary_type=None, boundary_stress=None,
@@ -161,6 +161,9 @@ def export_world(out_dir, grid, elevation, land_mask, seed, *, slope=None,
                       ("lake_depth_m", lake_depth_m),
                       ("lake_id", lake_id),
                       ("endorheic", as_flag(endorheic)),
+                      # Standing ice, `glacial.ice_cover`; the ICE biome is this mask.
+                      ("glacier", as_flag(glacier)),
+                      ("ice_flux_km3_per_yr", ice_flux),
                       # The year, not just its mean: (4, N), one row per solved season.
                       # float32 on purpose -- these do not compress, and at n=785 they are
                       # the bulk of the archive. The months are interpolated from them with

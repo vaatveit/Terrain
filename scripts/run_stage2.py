@@ -115,7 +115,7 @@ def main():
 
     land = crust.land_mask
     if args.coupled:
-        from terrain import climate, coupled
+        from terrain import climate, coupled, glacial
         per_pass = max(1, args.steps // args.coupled)
         print(f"  stage 4: {args.coupled} coupled passes x {per_pass} steps")
         cres = coupled.run(grid, crust.elevation, uplift, is_ocean, p,
@@ -133,7 +133,6 @@ def main():
         print(f"  temperature {cres.climate.temperature_c[land].mean():.1f} C mean on land")
 
         if args.glacial:
-            from terrain import glacial
             gres = glacial.erode(grid, z, cres.climate.temperature_season,
                                  cres.climate.precipitation_season, is_ocean, verbose=True)
             iced = land & gres.glaciated
@@ -145,8 +144,10 @@ def main():
             z = gres.elevation
 
         from terrain import biomes
+        ice, _ = glacial.ice_cover(grid, z, cres.climate.temperature_season,
+                                   cres.climate.precipitation_season, is_ocean)
         biome = biomes.classify(cres.climate.temperature_c, cres.climate.precipitation_mm,
-                                land, z, grid.lat)
+                                land, z, grid.lat, ice_mask=ice)
         print("  biomes, share of land:")
         for name, share in biomes.summary(biome, grid.area, land):
             print(f"    {name:28s} {share:6.1%}")

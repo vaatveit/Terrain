@@ -176,3 +176,13 @@ def test_a_plausible_variety_of_biomes_appears(world):
 
 def test_every_biome_has_a_colour():
     assert set(biomes.COLOURS) == set(biomes.NAMES)
+
+
+def test_the_ice_mask_is_the_only_ice_rule():
+    """The biome map's ice and Stage 5's glaciers were two unrelated definitions."""
+    t, p, land = np.array([-20.0, 3.0]), np.array([10.0, 900.0]), np.ones(2, bool)
+    b = biomes.classify(t, p, land, ice_mask=np.array([False, True]))
+    assert b[0] != biomes.ICE and b[1] == biomes.ICE
+    # A frozen lake is still a lake.
+    assert biomes.classify(t, p, land, lake_mask=np.array([False, True]),
+                           ice_mask=np.array([False, True]))[1] == biomes.LAKE

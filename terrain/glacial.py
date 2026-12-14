@@ -170,6 +170,28 @@ def accumulate_ice(order, rec, balance, area_km2, flux):
     return flux
 
 
+def ice_cover(grid, z, temperature_season, precipitation_season, is_ocean,
+              params: GlacialParams = None):
+    """Where ice stands on a finished world: (mask, ice flux in km^3/yr).
+
+    One routing of the same balance Stage 5 erodes with, and no erosion, so it answers for
+    the coastline and climate that ship whether or not Stage 5 ran. This is the model's one
+    definition of ice; the biome map and the exported `glacier` field are both it.
+    """
+    p = params or GlacialParams()
+    is_ocean = np.ascontiguousarray(is_ocean, dtype=np.bool_)
+    fr = flow.route(np.ascontiguousarray(z, dtype=np.float32),
+                    np.ascontiguousarray(grid.neighbours),
+                    np.ascontiguousarray(grid.arc_dist), np.ascontiguousarray(grid.area),
+                    is_ocean, metrics=False, slope=False)
+    flux = np.empty(grid.cell_count, dtype=np.float64)
+    accumulate_ice(fr.order, fr.rec,
+                   mass_balance(temperature_season, precipitation_season, p),
+                   np.ascontiguousarray(grid.area), flux)
+    flux[is_ocean] = 0.0
+    return flux >= p.min_flux_km3_per_yr, flux.astype(np.float32)
+
+
 @njit(cache=True)
 def abrade(z, order, rec, driving_slope, flux, is_fixed, K, m, n, dt_yr, min_flux,
            max_incision, out):

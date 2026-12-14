@@ -372,7 +372,7 @@ def test_a_hot_summer_melts_a_cold_years_snow():
 - `biomes.classify(..., ice_mask=None)`: when given, it is the only ice rule. When `None`, the old rule stands, so saved-world callers are unaffected.
 - Exported fields `glacier` (u8) and `ice_flux_km3_per_yr` (f32).
 
-- [ ] **Step 1: Failing tests**
+- [x] **Step 1: Failing tests**
 
 ```python
 def test_the_ice_mask_is_the_only_ice_rule():
@@ -389,7 +389,7 @@ def test_ice_cover_works_without_stage_5(world):
     assert not warm.any()
 ```
 
-- [ ] **Step 2:** Implement; run the three test files; run `generate_world.py --n 64 --no-glacial` to the end. Note `ice_share`; Earth's is about 10% of land, and Task 30 judges it at n=785. Commit.
+- [x] **Step 2:** Implement; run the three test files; run `generate_world.py --n 64 --no-glacial` to the end. Note `ice_share`; Earth's is about 10% of land, and Task 30 judges it at n=785. Commit.
 
 ### Task 14: Lakes lose water to the air (error 5)
 
