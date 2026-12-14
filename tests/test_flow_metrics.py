@@ -267,7 +267,10 @@ def test_reused_buffers_give_the_same_routing():
     for options in ({}, {"metrics": False}, {"metrics": False, "slope": False}):
         a = flow.route(second, nbr, arc, g.area, sink, **options)
         b = flow.route(second, nbr, arc, g.area, sink, buffers=buf, **options)
+        used = a.don_ptr[-1]       # `don` has a slot per cell and outlets donate to nobody
+        assert np.array_equal(a.don[:used], b.don[:used])
         for f in dataclasses.fields(flow.FlowResult):
-            assert np.array_equal(getattr(a, f.name), getattr(b, f.name)), (f.name, options)
+            if f.name != "don":
+                assert np.array_equal(getattr(a, f.name), getattr(b, f.name)), (f.name, options)
         assert b.filled is buf.filled and b.order is buf.order
     assert b.slope is None
