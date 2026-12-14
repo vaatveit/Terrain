@@ -405,7 +405,7 @@ def test_ice_cover_works_without_stage_5(world):
 
 Each entry of `lakes` gains `evaporation_km3_per_yr` and `outflow_km3_per_yr`.
 
-- [ ] **Step 1: Failing tests** (extend the constructed-basin helper with a river valley from the spill point to the sea)
+- [x] **Step 1: Failing tests** (extend the constructed-basin helper with a river valley from the spill point to the sea)
 
 ```python
 def test_nothing_flows_out_of_an_endorheic_lake():
@@ -424,8 +424,8 @@ def test_a_world_without_lakes_is_unchanged():      # a cone draining to the sea
     assert cone_hydrology().lakes == []
 ```
 
-- [ ] **Step 2:** Run; expect failures. Implement; accumulate `discharge` in float64 and store f32. The per-lake loop must gather cells from one sort of the labels, not one `flatnonzero` per label.
-- [ ] **Step 3:** Run `tests/test_hydrology.py tests/test_export.py`; commit. `coupled.routed_discharge`, the erosion weight, is left alone on purpose.
+- [x] **Step 2:** Run; expect failures. Implement; accumulate `discharge` in float64 and store f32. The per-lake loop must gather cells from one sort of the labels, not one `flatnonzero` per label.
+- [x] **Step 3:** Run `tests/test_hydrology.py tests/test_export.py`; commit. `coupled.routed_discharge`, the erosion weight, is left alone on purpose.
 
 ### Task 15: Subduction polarity (error 3, G1; mineral-plan Step 0)
 

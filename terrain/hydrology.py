@@ -76,9 +76,10 @@ class Hydrology:
     lake_id: np.ndarray        # (N,) i32, -1 off-lake
     endorheic: np.ndarray      # (N,) bool, cells belonging to a terminal lake
     runoff_mm: np.ndarray      # (N,) f32, precipitation minus evapotranspiration
-    discharge: np.ndarray      # (N,) f32, km^3/yr accumulated downstream
+    discharge: np.ndarray      # (N,) f32, km^3/yr accumulated downstream, less lake losses
     river_width_m: np.ndarray  # (N,) f32, 0 where there is no river
-    lakes: list                # per lake: dict of id, area, level, spill, endorheic
+    lakes: list                # per lake: id, area, level, spill, endorheic, water balance
+    evaporated_km3_per_yr: float = 0.0   # taken by lakes and closed basins together
 
 
 def potential_evapotranspiration(temperature_c, p: HydrologyParams):
@@ -115,33 +116,70 @@ def runoff_mm(precipitation_mm, temperature_c, p: HydrologyParams):
     return np.maximum(pr - pr / np.sqrt(1.0 + ratio * ratio), 0.0)
 
 
+# Two flooded cells side by side are one lake when their water stands within this of level.
+# The fill tilts a lake surface by float32 round-off a cell so that it drains, about 1e-4 m;
+# real steps from one depression down into the next are far larger.
+SAME_LEVEL_M = 0.01
+
+
 @njit(cache=True)
-def _label_depressions(filled, z, nbr, tol, labels, stack):
-    """Connected components of cells the fill had to raise."""
-    n = filled.shape[0]
-    k = nbr.shape[1]
-    for i in range(n):
-        labels[i] = -1
+def _label_depressions(raised, filled, nbr, labels, stack):
+    """Connected cells the fill had to raise, to one water level.
+
+    Connectivity alone is not enough: a depression that spills straight into a lower one
+    touches it, and the two are different lakes.
+    """
+    n = raised.shape[0]
+    labels[:] = -1
     n_lab = 0
     for seed in range(n):
-        if labels[seed] >= 0 or filled[seed] <= z[seed] + tol:
+        if labels[seed] >= 0 or not raised[seed]:
             continue
         labels[seed] = n_lab
-        sp = 0
-        stack[sp] = seed
-        sp += 1
+        stack[0] = seed
+        sp = 1
         while sp > 0:
             sp -= 1
             c = stack[sp]
-            for s in range(k):
+            for s in range(nbr.shape[1]):
                 j = nbr[c, s]
-                if j < 0 or labels[j] >= 0 or filled[j] <= z[j] + tol:
-                    continue
-                labels[j] = n_lab
-                stack[sp] = j
-                sp += 1
+                if (j >= 0 and raised[j] and labels[j] < 0
+                        and abs(filled[j] - filled[c]) < SAME_LEVEL_M):
+                    labels[j] = n_lab
+                    stack[sp] = j
+                    sp += 1
         n_lab += 1
     return n_lab
+
+
+@njit(cache=True)
+def _take_from_river(rec, start, amount, discharge):
+    """Remove `amount` from the river at `start` and everywhere below it."""
+    i = start
+    while True:
+        discharge[i] = max(discharge[i] - amount, 0.0)
+        if rec[i] == i:
+            return
+        i = rec[i]
+
+
+@njit(cache=True)
+def _stop_at_lake(cells, rec, labels, wet, discharge, absorbed):
+    """In a basin that never fills, take what its lake swallowed off the dry ground beyond.
+
+    `cells` is the depression, donors first. The receivers lead to the spill, so past the
+    lake they still carry water that in fact stayed in it.
+    """
+    for c in cells:
+        absorbed[c] = 0.0
+    for c in cells:
+        passed_on = discharge[c] if wet[c] else absorbed[c]
+        r = rec[c]
+        if labels[r] == labels[c]:
+            absorbed[r] += passed_on
+    for c in cells:
+        if not wet[c]:
+            discharge[c] = max(discharge[c] - absorbed[c], 0.0)
 
 
 def analyse(grid, z, is_ocean, precipitation_mm, temperature_c,
@@ -160,43 +198,56 @@ def analyse(grid, z, is_ocean, precipitation_mm, temperature_c,
     local_volume = (r_mm * 1e-6) * area
 
     fr = flow.route(z, nbr, arc, area, is_ocean, metrics=False)
-    discharge = np.empty(n, dtype=np.float32)
-    flow.flow_accumulate(fr.order, fr.rec, local_volume.astype(np.float32), discharge)
+    # float64: losses are subtracted from this all the way to the sea.
+    discharge = np.empty(n, dtype=np.float64)
+    flow.flow_accumulate(fr.order, fr.rec, local_volume.astype(np.float64), discharge)
 
+    raised = np.ascontiguousarray(fr.raised & ~is_ocean)
     labels = np.empty(n, dtype=np.int32)
-    stack = np.empty(n, dtype=np.int32)
-    n_lab = _label_depressions(fr.filled, z, nbr, np.float32(1e-3), labels, stack)
+    n_lab = _label_depressions(raised, fr.filled, nbr, labels, np.empty(n, dtype=np.int32))
 
-    pet = potential_evapotranspiration(temperature_c, p)
+    # What standing water takes BEYOND what the ground under it was already charged: runoff
+    # is rain less AET, so a lake surface owes PET - AET. Charging it PET in full counted the
+    # AET twice and closed basins that get more rain than they can evaporate.
+    aet = np.asarray(precipitation_mm, dtype=np.float64) - r_mm
+    deficit = np.maximum(potential_evapotranspiration(temperature_c, p) - aet, 0.0)
+    lake_loss = deficit * 1e-6 * area                 # km^3/yr if the cell is under water
+
     lake_level = np.full(n, np.nan, dtype=np.float32)
     lake_mask = np.zeros(n, dtype=bool)
     endorheic = np.zeros(n, dtype=bool)
+    closed = np.zeros(n, dtype=bool)                  # depressions that never overflow
     lake_id = np.full(n, -1, dtype=np.int32)
+    absorbed = np.empty(n, dtype=np.float64)
+    evaporated = 0.0
     lakes = []
 
-    for lab in range(n_lab):
-        cells = np.flatnonzero(labels == lab)
-        if cells.size == 0:
-            continue
-        spill = float(fr.filled[cells].max())
-        basin_area = float(area[cells].sum())
-        if basin_area < p.min_lake_area_km2:
-            continue
+    # Every depression's cells, donors first, from one sort rather than a search per label.
+    rank = np.empty(n, dtype=np.int64)
+    rank[fr.order] = np.arange(n)
+    members = np.flatnonzero(raised)
+    members = members[np.lexsort((-rank[members], labels[members]))]
+    start = np.searchsorted(labels[members], np.arange(n_lab + 1))
+    basin_km2 = np.bincount(labels[members], weights=area[members], minlength=n_lab)
 
-        # Inflow is everything the catchment delivers. The depression's outlet carries the
-        # accumulated discharge of everything upstream of it, which is exactly that.
-        inflow = float(discharge[cells].max())
+    # Highest water first. Water only ever moves to a lower level, so each lake is reached
+    # after everything above it has taken its share.
+    candidates = [] if n_lab == 0 else np.flatnonzero(basin_km2 >= p.min_lake_area_km2)
+    spills = np.array([fr.filled[members[start[k]:start[k + 1]]].max() for k in candidates])
+    for at in np.argsort(-spills, kind="stable"):
+        lab, spill = candidates[at], float(spills[at])
+        cells = members[start[lab]:start[lab + 1]]
 
-        # Equilibrium level: raise the water until the lake surface evaporates as much as
+        # Everything the catchment delivers, which is what would go over the spill.
+        exits = cells[labels[fr.rec[cells]] != lab]
+        inflow = float(discharge[exits].sum())
+
+        # Equilibrium level: raise the water until the lake surface loses as much as
         # arrives. Cells are sorted by bed elevation, so the surface at level L covers the
-        # cells below L and its area is the running total.
-        order = np.argsort(z[cells])
-        beds = z[cells][order]
-        cum_area = np.cumsum(area[cells][order])
-        pet_lake = float(np.mean(pet[cells]))
-        evap = cum_area * pet_lake * 1e-6           # km^3/yr at each candidate level
-
-        idx = int(np.searchsorted(evap, inflow))
+        # cells below L and its loss is the running total.
+        by_bed = cells[np.argsort(z[cells], kind="stable")]
+        beds = z[by_bed]
+        idx = int(np.searchsorted(np.cumsum(lake_loss[by_bed]), inflow))
         if idx >= beds.size:
             level, is_endo = spill, False           # evaporation never catches up: overflows
         else:
@@ -207,25 +258,43 @@ def analyse(grid, z, is_ocean, precipitation_mm, temperature_c,
                 is_endo = True
 
         wet = cells[z[cells] < level]
-        if wet.size == 0 or float(area[wet].sum()) < p.min_lake_area_km2:
+        # A closed basin keeps all it is given, with or without a lake worth recording.
+        loss = inflow if is_endo else min(inflow, float(lake_loss[wet].sum()))
+        has_lake = wet.size > 0 and float(area[wet].sum()) >= p.min_lake_area_km2
+        if not (has_lake or is_endo):
             continue
-        lake_mask[wet] = True
-        lake_level[wet] = level
-        lake_id[wet] = len(lakes)
-        endorheic[wet] = is_endo
-        lakes.append({"id": len(lakes), "cells": int(wet.size),
-                      "area_km2": float(area[wet].sum()), "level_m": level,
-                      "spill_m": spill, "endorheic": is_endo,
-                      "inflow_km3_per_yr": inflow})
+        if inflow > 0.0:
+            for c, q in zip(exits, discharge[exits] * (loss / inflow)):
+                _take_from_river(fr.rec, fr.rec[c], q, discharge)
+        evaporated += loss
+        if has_lake:
+            lake_mask[wet] = True
+            lake_level[wet] = level
+            lake_id[wet] = len(lakes)
+            endorheic[wet] = is_endo
+            lakes.append({"id": len(lakes), "cells": int(wet.size),
+                          "area_km2": float(area[wet].sum()), "level_m": level,
+                          "spill_m": spill, "endorheic": is_endo,
+                          "inflow_km3_per_yr": inflow,
+                          "evaporation_km3_per_yr": loss,
+                          "outflow_km3_per_yr": inflow - loss})
+        if is_endo:
+            closed[cells] = True
+            _stop_at_lake(cells, fr.rec, labels, lake_mask, discharge, absorbed)
 
     depth = np.zeros(n, dtype=np.float32)
     depth[lake_mask] = lake_level[lake_mask] - z[lake_mask]
 
-    river = (discharge >= p.channel_threshold_km3_per_yr) & ~is_ocean & ~lake_mask
+    # In a basin that never fills, a cell whose receiver stands above it is on the way to the
+    # spill, and no river runs there.
+    climbing = closed & (z[fr.rec] > z)
+    river = ((discharge >= p.channel_threshold_km3_per_yr) & ~is_ocean & ~lake_mask
+             & ~climbing)
     width = np.zeros(n, dtype=np.float32)
     width[river] = flow.channel_width_m(discharge[river])
 
     return Hydrology(lake_mask=lake_mask, lake_level_m=lake_level, lake_depth_m=depth,
                      lake_id=lake_id, endorheic=endorheic,
-                     runoff_mm=r_mm.astype(np.float32), discharge=discharge,
-                     river_width_m=width, lakes=lakes)
+                     runoff_mm=r_mm.astype(np.float32),
+                     discharge=discharge.astype(np.float32), river_width_m=width,
+                     lakes=lakes, evaporated_km3_per_yr=evaporated)

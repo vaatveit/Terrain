@@ -109,12 +109,12 @@ def test_a_wet_basin_fills_to_its_spill_point():
 def test_an_arid_basin_settles_below_its_spill_point():
     """The Caspian case: evaporation balances inflow before the water reaches the rim.
 
-    Note the climate has to be chosen with care. Push the temperature too high and land
-    runoff drops to exactly zero -- PET exceeds rainfall, nothing reaches the basin, and
-    the answer is 'no lake' rather than 'endorheic lake'. The endorheic window needs
-    positive runoff that lake-surface evaporation can still outpace, roughly P < 2*PET.
+    It takes P < PET. Open water then loses more than falls on it, and the lake settles
+    where that deficit over its surface equals the runoff of the rest of the basin. This
+    test used 900 mm against a PET of 600, which came out endorheic only because the water
+    evapotranspiration had already taken was charged to the lake a second time.
     """
-    g, z, is_ocean, rain, temp = _bowl_world(rain_mm=900.0, temp_c=10.0)
+    g, z, is_ocean, rain, temp = _bowl_world(rain_mm=400.0, temp_c=10.0)
     h = hydrology.analyse(g, z, is_ocean, rain, temp,
                           hydrology.HydrologyParams(min_lake_area_km2=100.0))
     assert h.lakes, "no lake found in a constructed depression"
@@ -135,17 +135,85 @@ def test_a_desert_basin_holds_no_lake_at_all():
 def test_warming_the_same_basin_switches_it_from_exorheic_to_endorheic():
     """Same geometry, same rainfall, only the temperature differs."""
     params = hydrology.HydrologyParams(min_lake_area_km2=100.0)
-    g, z, is_ocean, rain, _ = _bowl_world(rain_mm=1200.0)
+    g, z, is_ocean, rain, _ = _bowl_world(rain_mm=500.0)
 
     cool = hydrology.analyse(g, z, is_ocean, rain,
                              np.full(g.cell_count, 2.0, dtype=np.float32), params)
     warm = hydrology.analyse(g, z, is_ocean, rain,
-                             np.full(g.cell_count, 12.0, dtype=np.float32), params)
+                             np.full(g.cell_count, 20.0, dtype=np.float32), params)
     cool_lake = max(cool.lakes, key=lambda L: L["area_km2"])
     warm_lake = max(warm.lakes, key=lambda L: L["area_km2"])
     assert not cool_lake["endorheic"]
     assert warm_lake["endorheic"]
     assert warm_lake["area_km2"] < cool_lake["area_km2"]
+
+
+def _basin_catchment(g, z, is_ocean):
+    """Cells whose water passes through a filled depression, and the depression itself."""
+    fr = flow.route(z, g.neighbours, g.arc_dist, g.area, is_ocean, metrics=False)
+    through = np.zeros(z.size, dtype=bool)
+    for i in fr.order:
+        through[i] = fr.raised[i] or (fr.rec[i] != i and through[fr.rec[i]])
+    return through, fr
+
+
+def test_nothing_flows_out_of_an_endorheic_lake():
+    g, z, is_ocean, rain, temp = _bowl_world(rain_mm=400.0, temp_c=10.0)
+    h = hydrology.analyse(g, z, is_ocean, rain, temp,
+                          hydrology.HydrologyParams(min_lake_area_km2=100.0))
+    through, fr = _basin_catchment(g, z, is_ocean)
+    lake, = h.lakes
+    local = h.runoff_mm.astype(np.float64) * 1e-6 * g.area
+    assert lake["endorheic"] and lake["outflow_km3_per_yr"] == 0.0
+    assert lake["evaporation_km3_per_yr"] == pytest.approx(local[through].sum(), rel=1e-5)
+    # What reaches the sea is the runoff of the ground that never drained to the lake.
+    assert h.discharge[is_ocean].sum() == pytest.approx(local[~through].sum(), rel=1e-5)
+    # The route from the lake to the spill climbs, and no river is drawn up it.
+    dry = fr.raised & ~h.lake_mask
+    assert dry.any()
+    assert (h.river_width_m[dry & (z[fr.rec] > z)] == 0).all()
+
+
+def test_an_overflowing_lake_passes_on_what_it_does_not_evaporate():
+    """The lake surface loses PET where the ground under it was charged only AET, so what it
+    takes from the river is the difference over its area."""
+    g, z, is_ocean, rain, temp = _bowl_world(rain_mm=700.0, temp_c=10.0)
+    h = hydrology.analyse(g, z, is_ocean, rain, temp,
+                          hydrology.HydrologyParams(min_lake_area_km2=100.0))
+    lake, = h.lakes
+    aet = 700.0 - h.runoff_mm[~is_ocean].max()
+    assert not lake["endorheic"]
+    assert lake["evaporation_km3_per_yr"] == pytest.approx(
+        lake["area_km2"] * (600.0 - aet) * 1e-6, rel=1e-3)
+    assert lake["outflow_km3_per_yr"] == pytest.approx(
+        lake["inflow_km3_per_yr"] - lake["evaporation_km3_per_yr"])
+
+
+def test_one_lake_is_not_split_by_the_cells_around_its_spill():
+    g, z, is_ocean, rain, temp = _bowl_world(rain_mm=3000.0, temp_c=5.0)
+    h = hydrology.analyse(g, z, is_ocean, rain, temp,
+                          hydrology.HydrologyParams(min_lake_area_km2=0.0))
+    assert len(h.lakes) == 1
+
+
+def test_a_river_into_a_closed_desert_basin_ends_there():
+    """Too dry to hold a lake worth the name, and still no way for the water to climb out."""
+    g, z, is_ocean, rain, temp = _bowl_world(rain_mm=200.0, temp_c=28.0)
+    h = hydrology.analyse(g, z, is_ocean, rain, temp,
+                          hydrology.HydrologyParams(min_lake_area_km2=100.0))
+    through, _ = _basin_catchment(g, z, is_ocean)
+    local = h.runoff_mm.astype(np.float64) * 1e-6 * g.area
+    assert not h.lakes
+    assert h.evaporated_km3_per_yr == pytest.approx(local[through].sum(), rel=1e-5)
+    assert h.discharge[is_ocean].sum() == pytest.approx(local[~through].sum(), rel=1e-5)
+
+
+def test_a_world_without_basins_has_no_lakes():
+    g, z, is_ocean, rain, temp = _bowl_world(rain_mm=3000.0, temp_c=5.0)
+    cone = np.arange(z.size, dtype=np.float32)        # drains to cell 0
+    h = hydrology.analyse(g, cone, is_ocean, rain, temp)
+    assert h.lakes == [] and h.evaporated_km3_per_yr == 0.0
+    assert (h.lake_id == -1).all()
 
 
 def test_lake_depth_is_never_negative():
@@ -193,13 +261,31 @@ def test_rivers_follow_discharge_not_area(world):
 
 def test_zero_width_means_no_river_and_nothing_else(world):
     """Width IS the encoding -- there is no separate boolean to disagree with it. So the
-    thing to pin is that zero is reached only the three ways it is supposed to be: below
-    the channel threshold, under a lake, or at sea."""
+    thing to pin is that zero is reached only the ways it is supposed to be: below
+    the channel threshold, under a lake, at sea, or climbing out of a basin that never fills."""
     g, crust, res, h = world
     p = hydrology.HydrologyParams()
     dry = h.river_width_m == 0
-    assert (dry == ((h.discharge < p.channel_threshold_km3_per_yr)
-                    | h.lake_mask | ~crust.land_mask)).all()
+    expected = ((h.discharge < p.channel_threshold_km3_per_yr) | h.lake_mask
+                | ~crust.land_mask)
+    assert dry[expected].all()
+    # The rest lie between an endorheic lake and the spill it never reaches.
+    fr = flow.route(res.elevation, g.neighbours, g.arc_dist, g.area, ~crust.land_mask,
+                    metrics=False)
+    extra = dry & ~expected
+    assert fr.raised[extra].all()
+    assert (res.elevation[fr.rec[extra]] > res.elevation[extra]).all()
+
+
+def test_water_is_conserved_through_lakes(world):
+    """Rain that runs off reaches the sea or evaporates from a closed basin or a lake."""
+    g, crust, res, h = world
+    local = float((h.runoff_mm.astype(np.float64) * 1e-6 * g.area).sum())
+    to_sea = float(h.discharge[~crust.land_mask].astype(np.float64).sum())
+    assert h.lakes and h.evaporated_km3_per_yr > 0
+    assert to_sea + h.evaporated_km3_per_yr == pytest.approx(local, rel=1e-4)
+    assert (sum(L["evaporation_km3_per_yr"] for L in h.lakes)
+            <= h.evaporated_km3_per_yr * (1 + 1e-9))
 
 
 def test_rivers_do_not_run_through_lakes_or_ocean(world):
