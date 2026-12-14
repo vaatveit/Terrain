@@ -330,6 +330,9 @@ class ClimateParams:
     # obviously along the equator. Real cells meander by tens of degrees of longitude.
     meander_deg: float = 7.0
     meander_frequency: float = 1.8
+    # Which meander. The scripts pass the world seed; left at one value, every world had the
+    # same standing wave in its winds, and the wet and dry sectors sat at the same longitudes.
+    wind_seed: int = 0
     # How far the circulation follows the subsolar point. 0.4 of a 23.44 degree declination
     # gives the ITCZ a 9.4 degree excursion each way, matching Earth's zonal mean.
     itcz_follow: float = 0.4
@@ -686,13 +689,13 @@ def band_shift_deg(lat_deg, decl_deg, p: ClimateParams):
     return p.itcz_follow * float(decl_deg) * taper
 
 
-def _meander(grid, p: ClimateParams, seed=0):
+def _meander(grid, p: ClimateParams):
     """The wobble of the circulation bands, in units of `meander_deg`. None when it is off."""
     if p.meander_deg <= 0.0:
         return None
     from terrain import noise
     out = np.empty(grid.cell_count, dtype=np.float64)
-    noise.fbm(np.ascontiguousarray(grid.xyz), noise.permutation(noise.sub_seed("wind", seed)),
+    noise.fbm(np.ascontiguousarray(grid.xyz), noise.permutation(noise.sub_seed("wind", p.wind_seed)),
               noise.GRAD3, 3, p.meander_frequency, 2.0, 0.5, out)
     return out
 

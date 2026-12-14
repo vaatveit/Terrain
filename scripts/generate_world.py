@@ -205,6 +205,10 @@ def main():
     plate_params = plate_params_for(pick("plate_count"), pick("plate_separation_deg"),
                                     pick("belt_width"))
 
+    # One set of climate parameters for the coupled loop, the re-solve on the final coastline,
+    # the month labels and the provenance record.
+    clim_params = climate.ClimateParams(wind_seed=args.seed)
+
     out_dir = pathlib.Path(args.out or (ROOT / "data" / f"world_n{args.n}_s{args.seed}"))
     t_start = time.perf_counter()
 
@@ -228,7 +232,8 @@ def main():
     print(f"[2-4] landscape evolution, {args.passes} passes coupled with climate")
     per_pass = max(1, args.steps // args.passes)
     cres = coupled.run(grid, crust.elevation, crust.uplift, is_ocean,
-                       passes=args.passes, steps_per_pass=per_pass, verbose=True)
+                       passes=args.passes, steps_per_pass=per_pass, clim=clim_params,
+                       verbose=True)
     z, clim = cres.elevation, cres.climate
     print(f"    {cres.seconds:.0f} s, peaks {z[land].max():,.0f} m")
 
@@ -270,7 +275,7 @@ def main():
     # rivers, which is the drier world the whole of item 2c was about.
     print("[5c] climate on the new coastline")
     q = coupled.routed_discharge(grid, z, cres.discharge_weight, is_ocean)
-    clim = climate.compute_seasons(grid, z, land, discharge=q)
+    clim = climate.compute_seasons(grid, z, land, clim_params, discharge=q)
     print(f"    land mean {clim.temperature_c[land].mean():.1f} C, "
           f"precip median "
           f"{climate._area_median(clim.precipitation_mm, grid.area, land):,.0f} mm")
@@ -293,10 +298,10 @@ def main():
         # Month k sits at k/12 of the year, on the same clock as SEASON_PHASE. The
         # declination is the lagged one the climate was solved with, so its sign is which
         # hemisphere is having summer in that row.
-        cp = climate.ClimateParams()
         frac = np.arange(12) / 12.0
         months = {"year_fraction": frac.tolist(),
-                  "declination_deg": [float(climate.declination_deg(f * cp.days_per_year, cp))
+                  "declination_deg": [float(climate.declination_deg(
+                                         f * clim_params.days_per_year, clim_params))
                                       for f in frac]}
         kop = koppen.classify(clim.temperature_season, clim.precipitation_season, land,
                               grid.lat, annual_precip_mm=clim.precipitation_mm)
@@ -388,7 +393,7 @@ def main():
         # Plates likewise: they were a fresh default here until the plate flags existed.
         "preset": args.preset,
         "crust": crust_params.__dict__, "plates": plate_params.__dict__,
-        "lem": stage2.LemParams().__dict__, "climate": climate.ClimateParams().__dict__,
+        "lem": stage2.LemParams().__dict__, "climate": clim_params.__dict__,
         "glacial": None if args.no_glacial else glacial.GlacialParams().__dict__,
         "hydrology": hydrology.HydrologyParams().__dict__,
         "minerals": minerals.MineralParams().__dict__,

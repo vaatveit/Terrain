@@ -115,11 +115,12 @@ def main():
 
     land = crust.land_mask
     if args.coupled:
-        from terrain import coupled
+        from terrain import climate, coupled
         per_pass = max(1, args.steps // args.coupled)
         print(f"  stage 4: {args.coupled} coupled passes x {per_pass} steps")
         cres = coupled.run(grid, crust.elevation, uplift, is_ocean, p,
-                           passes=args.coupled, steps_per_pass=per_pass, verbose=True)
+                           passes=args.coupled, steps_per_pass=per_pass, verbose=True,
+                           clim=climate.ClimateParams(wind_seed=args.seed))
         z = cres.elevation
         print(f"  coupled in {cres.seconds:.1f} s")
         cp = cres.climate.precipitation_mm

@@ -894,3 +894,10 @@ def test_the_anomalies_are_converged_whatever_their_reach(world):
     for got, exact in zip(anomalies(1e-3), anomalies(1e-7)):
         assert np.abs(exact).max() > 0.5
         assert np.abs(got - exact).max() < 2e-3
+
+
+def test_worlds_do_not_share_one_wind_meander(world):
+    g, z, land, _ = world
+    a, b = (climate.wind_field(g, climate.ClimateParams(wind_seed=s)) for s in (1, 2))
+    assert np.abs(a - b).max() > 0.1
+    assert np.array_equal(a, climate.wind_field(g, climate.ClimateParams(wind_seed=1)))

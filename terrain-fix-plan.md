@@ -267,7 +267,7 @@ Replace `current_iterations` and `maritime_iterations` with `anomaly_tol_c: floa
 
 **Files:** Modify `terrain/climate.py` (`ClimateParams`, `ClimateSetup`, `_effective_lat`), `scripts/generate_world.py`, `scripts/run_stage2.py`. Test `tests/test_climate.py`.
 
-- [ ] **Step 1: Failing test**
+- [x] **Step 1: Failing test**
 
 ```python
 def test_worlds_do_not_share_one_wind_meander(world):
@@ -277,8 +277,8 @@ def test_worlds_do_not_share_one_wind_meander(world):
     assert np.array_equal(a, climate.wind_field(g, climate.ClimateParams(wind_seed=1)))
 ```
 
-- [ ] **Step 2:** Add `wind_seed: int = 0`. In both scripts build `clim_params = climate.ClimateParams(wind_seed=args.seed)` once and pass it to `coupled.run(clim=...)`, to the `[5c]` re-solve, to the month labels and to the exported `params["climate"]`. Today `[5c]` and the export each make a fresh default.
-- [ ] **Step 3:** Run `tests/test_climate.py tests/test_coupled.py`; commit.
+- [x] **Step 2:** Add `wind_seed: int = 0`. In both scripts build `clim_params = climate.ClimateParams(wind_seed=args.seed)` once and pass it to `coupled.run(clim=...)`, to the `[5c]` re-solve, to the month labels and to the exported `params["climate"]`. Today `[5c]` and the export each make a fresh default.
+- [x] **Step 3:** Run `tests/test_climate.py tests/test_coupled.py`; commit.
 
 ### Task 9: Monsoon wind reads sea-level temperature (error 6)
 
