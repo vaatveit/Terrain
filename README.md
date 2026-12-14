@@ -234,6 +234,7 @@ grid, fields, meta = load_native("data/world01/world.npz")
 | `field_fossil_subduction` | float32 | 0–1 | how far that old belt subducted rather than collided |
 | `field_craton` | uint8 | — | 1 on old quiet continent: the 30% of continental crust farthest from any closing or opening boundary, present or fossil |
 | `field_rock` | uint8 | code | rock at the surface: `0` sea, `1` shield, `2` metamorphic, `3` granite, `4` volcanic, `5` carbonate, `6` clastic sediment, `7` basin fill, `8` ophiolite. Rivers cut each at its own rate. See `terrain/lithology.py` |
+| `field_soil` | uint8 | code | `0` water or ice, `1` peat, `2` alluvium, `3` thin upland, `4` volcanic, `5` desert, `6` calcareous, `7` laterite, `8` podzol, `9` loam; the first rule that matches wins. See `terrain/soil.py` |
 | `field_sediment_m` | float32 | m | sediment rivers laid down and have not yet carried off. Ground under 10 m or more of it is rock `7` |
 | `field_paleolatitude_100myr_deg` | float32 | ° | latitude the cell's plate carried it through 100 Myr ago |
 | `field_boundary_dist_km` | float32 | km | great-circle distance to the nearest boundary cell. Beyond the uplift reach (0.35 R) it is a sentinel of 10× the reach, not a distance |

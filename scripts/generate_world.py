@@ -20,7 +20,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from terrain import (  # noqa: E402
     biomes, climate, coupled, export, flow, glacial, hydrology, koppen, lithology, metrics,
-    minerals, plates, stage1, stage2,
+    minerals, plates, soil, stage1, stage2,
 )
 from terrain.grid import Grid, build_goldberg, radius_for_cell_km  # noqa: E402
 
@@ -329,6 +329,12 @@ def main():
     shares = biomes.summary(biome, grid.area, land)
     print("    " + ", ".join(f"{n} {s:.0%}" for n, s in shares[:4]))
 
+    ground = soil.classify(land, hyd.lake_mask, ice, wetland, rock, sediment, fr.slope,
+                           clim.temperature_c, clim.precipitation_mm)
+    print("    soil: " + ", ".join(
+        f"{soil.NAMES[k]} {grid.area[land & (ground == k)].sum() / grid.area[land].sum():.0%}"
+        for k in soil.NAMES if (land & (ground == k)).any()))
+
     kop = months = None
     if clim.temperature_season is not None:
         # Month k sits at k/12 of the year, on the same clock as SEASON_PHASE. The
@@ -469,6 +475,7 @@ def main():
         fossil_belt_dist_km=crust.fossil.belt_dist_km,
         fossil_subduction=crust.fossil.subduction, craton=crust.fossil.craton,
         rock=np.where(land, rock, lithology.WATER).astype(np.uint8),
+        soil=ground,
         sediment_m=np.where(land, sediment, 0.0).astype(np.float32),
         paleolatitude_100myr_deg=plates.paleolatitude(
             grid.xyz, crust.plates, 100.0).astype(np.float32),

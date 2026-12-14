@@ -713,8 +713,8 @@ Add `WETLAND 15` and `RIPARIAN 16` with names and colours. `classify(..., wetlan
 
 All limits are *judgement*.
 
-- [ ] **Step 1: Failing tests:** one parametrised case per row, each built to match its own row and the next matching one, to prove the order; every land cell off ice gets a code above 0.
-- [ ] **Step 2:** Implement with `NAMES` and `COLOURS`; export `soil` (u8); run; commit. Phase gate: whole suite.
+- [x] **Step 1: Failing tests:** one parametrised case per row, each built to match its own row and the next matching one, to prove the order; every land cell off ice gets a code above 0.
+- [x] **Step 2:** Implement with `NAMES` and `COLOURS`; export `soil` (u8); run; commit. Phase gate: whole suite.
 
 ---
 
