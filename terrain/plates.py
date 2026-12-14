@@ -17,6 +17,7 @@ and uplift -- see stage1.generate_crust_tectonic.
 from __future__ import annotations
 
 import dataclasses
+import itertools
 
 import numpy as np
 from numba import njit
@@ -141,6 +142,13 @@ class PlateParams:
     # deliberate trade. The correction goes the unhelpful way -- the budget is 2.5x more
     # spent than the old comment claimed, not less.
     u_max_m_per_myr: float = 100.0
+    # Closing (or opening) rate that gives full uplift. An absolute rate, so a world of slow
+    # plates has low mountains. It replaces each world's own 90th percentile of boundary
+    # stress, which made the fastest boundary of every world equally strong whatever the
+    # plates were doing. 50 is where that percentile sat: mean 51.1 mm/yr over seeds 1-12 at
+    # n=96 on the defaults and 49.3 on `continents`, ranging 38 to 61. So the average world
+    # keeps its uplift and individual worlds move by up to a quarter either way.
+    full_uplift_rate_mm_per_yr: float = 50.0
     craton_floor_m_per_myr: float = 2.0
 
     def for_radius(self, radius_km):
@@ -202,7 +210,7 @@ def seed_plates(grid, params: PlateParams, seed=0):
     min_dot = np.cos(np.radians(params.min_separation_deg))
     sites = []
     separation = min_dot
-    for attempt in range(20000):
+    for attempt in itertools.count():
         p = rng.standard_normal(3)
         p /= np.linalg.norm(p)
         if not sites or np.max(np.asarray(sites) @ p) < separation:
@@ -210,7 +218,7 @@ def seed_plates(grid, params: PlateParams, seed=0):
             if len(sites) == params.plate_count:
                 break
         if attempt % 2000 == 1999:
-            separation = 1.0 - (1.0 - separation) * 1.3  # relax if we are stuck
+            separation = 1.0 - (1.0 - separation) / 1.3  # relax if we are stuck
     sites = np.asarray(sites)
 
     # Lloyd: move each seed to the area-weighted centroid of the cells it owns.
@@ -587,6 +595,23 @@ def build_plates(grid, params: PlateParams = None, seed=0) -> Plates:
 # --------------------------------------------------------------------------------------
 
 
+def boundary_strength(plates: Plates, params: PlateParams = None):
+    """(type, strength) of each cell's nearest boundary.
+
+    Strength is the closing or opening rate there over `full_uplift_rate_mm_per_yr`, capped
+    at 1.5. NONE and 0 beyond the uplift reach.
+    """
+    p = params or PlateParams()
+    src = plates.nearest_boundary
+    valid = src >= 0
+    near_type = np.zeros(src.shape[0], dtype=np.uint8)
+    strength = np.zeros(src.shape[0], dtype=np.float64)
+    near_type[valid] = plates.boundary_type[src[valid]]
+    strength[valid] = np.clip(np.abs(plates.boundary_stress[src[valid]].astype(np.float64))
+                              / p.full_uplift_rate_mm_per_yr, 0.0, 1.5)
+    return near_type, strength
+
+
 def derive_uplift(plates: Plates, is_continental, land_mask, params: PlateParams = None,
                   contrast_cap=None):
     """Uplift from boundary type, stress and distance. A separate operator on purpose.
@@ -609,17 +634,7 @@ def derive_uplift(plates: Plates, is_continental, land_mask, params: PlateParams
     if plates.radius_km:  # 0.0 means a Plates built without one; leave params alone
         p = p.for_radius(plates.radius_km)
     d = plates.boundary_dist_km
-    src = plates.nearest_boundary
-    valid = src >= 0
-
-    near_type = np.zeros(d.shape[0], dtype=np.uint8)
-    near_stress = np.zeros(d.shape[0], dtype=np.float32)
-    near_type[valid] = plates.boundary_type[src[valid]]
-    near_stress[valid] = plates.boundary_stress[src[valid]]
-
-    # Normalise stress to 0..1 so magnitudes stay in the 500-5000 m/Myr band.
-    scale = np.percentile(np.abs(plates.boundary_stress[plates.boundary_type != NONE]), 90)
-    strength = np.clip(np.abs(near_stress) / max(scale, 1e-6), 0.0, 1.5)
+    near_type, strength = boundary_strength(plates, p)
 
     u = np.zeros(d.shape[0], dtype=np.float64)
 

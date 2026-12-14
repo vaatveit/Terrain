@@ -351,15 +351,7 @@ def generate_crust_tectonic(grid, params: CrustParams = None,
     log(f"{pl.sites.shape[0]} plates, {n_bound:,} boundary cells")
 
     # 7. Crustal root under orogens; thinning at rifts.
-    conv = pl.boundary_type != plates_mod.NONE
-    scale = np.percentile(np.abs(pl.boundary_stress[conv]), 90) if conv.any() else 1.0
-    near = pl.nearest_boundary
-    near_type = np.zeros(n, dtype=np.uint8)
-    near_stress = np.zeros(n, dtype=np.float32)
-    ok = near >= 0
-    near_type[ok] = pl.boundary_type[near[ok]]
-    near_stress[ok] = pl.boundary_stress[near[ok]]
-    strength = np.clip(np.abs(near_stress) / max(scale, 1e-6), 0.0, 1.5)
+    near_type, strength = plates_mod.boundary_strength(pl, pp)
     # Same world-scale rescale derive_uplift does; see PlateParams.for_radius.
     decay_km = pp.for_radius(pl.radius_km).orogen_decay_km if pl.radius_km \
         else pp.orogen_decay_km

@@ -308,7 +308,7 @@ def test_a_mountain_does_not_make_its_own_monsoon(world):
 
 50 is measured: the 90th percentile it replaces averaged 51.1 mm/yr on the default preset and 49.3 on `continents`, over seeds 1–12 at n=96 (range 38 to 61). So the average world keeps its uplift and slow-plate worlds become quieter.
 
-- [ ] **Step 1: Failing tests**
+- [x] **Step 1: Failing tests**
 
 ```python
 def test_slower_plates_build_lower_mountains(g):
@@ -322,8 +322,8 @@ def test_the_plate_count_asked_for_is_the_count_returned(g):
     assert plates.seed_plates(g, p, 1).shape[0] == 120      # gave 76
 ```
 
-- [ ] **Step 2:** Implement. In `seed_plates`, loop until the count is met, and change the relaxing line to `separation = 1.0 - (1.0 - separation) / 1.3`: it multiplies now, which tightens the spacing. Dividing gives all 120 in 6,034 attempts. The presets never reach that line (at most 44 attempts). Assert that for the default preset, seeds 1–12, the sites equal those from `git show worlds-v1:terrain/plates.py`.
-- [ ] **Step 3:** Run `tests/test_plates.py tests/test_noise_stage1.py`; commit.
+- [x] **Step 2:** Implement. In `seed_plates`, loop until the count is met, and change the relaxing line to `separation = 1.0 - (1.0 - separation) / 1.3`: it multiplies now, which tightens the spacing. Dividing gives all 120 in 6,034 attempts. The presets never reach that line (at most 44 attempts). Assert that for the default preset, seeds 1–12, the sites equal those from `git show worlds-v1:terrain/plates.py`.
+- [x] **Step 3:** Run `tests/test_plates.py tests/test_noise_stage1.py`; commit.
 
 ### Task 11: One river-width law (error 10)
 

@@ -406,3 +406,28 @@ def test_tectonic_generation_is_reproducible(g):
     assert np.array_equal(a.elevation, b.elevation)
     assert np.array_equal(a.uplift, b.uplift)
     assert not np.array_equal(a.elevation, c.elevation)
+
+
+def test_slower_plates_build_lower_mountains(g):
+    """Strength used to be normalised by the world's own 90th percentile, so halving every
+    plate speed changed nothing at all."""
+    everywhere = np.ones(g.cell_count, bool)
+    fast, slow = (plates.derive_uplift(plates.build_plates(g, p, 1), everywhere, everywhere, p)
+                  for p in (plates.PlateParams(), plates.PlateParams(max_speed_mm_per_yr=20.0)))
+    assert slow.mean() < 0.6 * fast.mean()
+
+
+def test_the_crust_and_the_uplift_read_the_same_strength(g, pl):
+    near_type, strength = plates.boundary_strength(pl, plates.PlateParams())
+    off = pl.nearest_boundary < 0
+    assert (near_type[off] == plates.NONE).all() and (strength[off] == 0).all()
+    stress = np.abs(pl.boundary_stress)
+    b = pl.boundary_type != plates.NONE
+    assert np.allclose(strength[b], np.minimum(stress[b] / 50.0, 1.5))
+
+
+def test_the_plate_count_asked_for_is_the_count_returned(g):
+    """Relaxing the spacing when stuck has to loosen it. It tightened it, and asking for 120
+    plates at 18 degrees returned 76."""
+    p = plates.PlateParams(plate_count=120, min_separation_deg=18.0)
+    assert plates.seed_plates(g, p, 1).shape[0] == 120
