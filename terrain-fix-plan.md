@@ -689,8 +689,8 @@ Limits are *judgement*, from how dry-season length separates forest from savanna
 
 Add `WETLAND 15` and `RIPARIAN 16` with names and colours. `classify(..., wetland=None, river_width_m=None, neighbours=None)`. Riparian is a river cell, or a neighbour of one, where the climate class is a desert, savanna or temperate grassland and the river is at least 2 m wide (*judgement*). Priority, highest first: ocean, lake, ice, wetland, riparian, climate class.
 
-- [ ] **Step 1: Failing tests** `test_surface_classes_win_in_order` (one cell per pair in the priority list) and `test_a_desert_river_has_green_banks` (river in desert: river and neighbours riparian, two cells away desert; the same river in forest adds none).
-- [ ] **Step 2:** Implement; run; commit.
+- [x] **Step 1: Failing tests** `test_surface_classes_win_in_order` (one cell per pair in the priority list) and `test_a_desert_river_has_green_banks` (river in desert: river and neighbours riparian, two cells away desert; the same river in forest adds none).
+- [x] **Step 2:** Implement; run; commit.
 
 ### Task 29: Soil (L3)
 

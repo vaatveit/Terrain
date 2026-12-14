@@ -243,3 +243,36 @@ def test_classify_reads_the_seasons_when_it_has_them():
     even = biomes.classify(t, p, land, temperature_season=np.full((4, 1), 26.0),
                            precipitation_season=np.full((4, 1), 1200.0))
     assert even[0] in (biomes.TROPICAL_RAINFOREST, biomes.TROPICAL_SEASONAL_FOREST)
+
+
+# --------------------------------------------------------------------------------------
+# Surfaces
+# --------------------------------------------------------------------------------------
+
+
+def test_surface_classes_win_in_order():
+    """Ocean, lake, ice, wetland, riparian, climate: cell k has every surface from k down."""
+    n = 6
+    cell = np.arange(n)
+    b = biomes.classify(np.full(n, 26.0), np.full(n, 100.0), cell != 0,
+                        lake_mask=(cell <= 1) & (cell != 0), ice_mask=cell <= 2,
+                        wetland=cell <= 3, river_width_m=np.where(cell <= 4, 5.0, 0.0),
+                        neighbours=np.full((n, 6), -1))
+    assert b.tolist() == [biomes.OCEAN, biomes.LAKE, biomes.ICE, biomes.WETLAND,
+                          biomes.RIPARIAN, biomes.SUBTROPICAL_DESERT]
+    assert (biomes.WETLAND, biomes.RIPARIAN) == (15, 16)
+
+
+def test_a_desert_river_has_green_banks():
+    n = 7                                                  # a line of cells, river at 3
+    cell = np.arange(n)
+    nbr = np.stack([cell - 1, np.where(cell + 1 < n, cell + 1, -1)], axis=1)
+    river = np.where(cell == 3, 5.0, 0.0)
+    run = lambda rain, width: biomes.classify(
+        np.full(n, 26.0), np.full(n, rain), np.ones(n, bool), river_width_m=width,
+        neighbours=nbr)
+    desert = run(100.0, river)
+    assert (desert[2:5] == biomes.RIPARIAN).all()
+    assert (desert[[0, 1, 5, 6]] == biomes.SUBTROPICAL_DESERT).all()
+    assert not (run(3000.0, river) == biomes.RIPARIAN).any()
+    assert not (run(100.0, river * 0.3) == biomes.RIPARIAN).any(), "1.5 m is a stream"

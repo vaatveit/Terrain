@@ -47,6 +47,11 @@ COLD_DESERT = 13
 # to be told apart by anything reading the map, and elevation cannot do it: an inland basin
 # floor sits below sea level just as the abyssal plain does.
 LAKE = 14
+# Surfaces too: ground that stays wet, and the green strip along a river in dry country.
+WETLAND = 15
+RIPARIAN = 16
+RIPARIAN_WIDTH_M = 2.0   # JUDGEMENT: narrower streams water no strip of their own
+_DRY = (SUBTROPICAL_DESERT, TEMPERATE_DESERT, COLD_DESERT, SAVANNA, TEMPERATE_GRASSLAND)
 
 NAMES = {
     OCEAN: "ocean", ICE: "ice", TUNDRA: "tundra", BOREAL_FOREST: "boreal forest",
@@ -56,7 +61,7 @@ NAMES = {
     SAVANNA: "savanna", TROPICAL_SEASONAL_FOREST: "tropical seasonal forest",
     TROPICAL_RAINFOREST: "tropical rainforest",
     TEMPERATE_DESERT: "temperate desert", COLD_DESERT: "cold desert",
-    LAKE: "lake",
+    LAKE: "lake", WETLAND: "wetland", RIPARIAN: "riparian",
 }
 
 # Map colours, roughly the conventional ones so the render reads without a legend.
@@ -76,6 +81,7 @@ COLOURS = {
     # Deliberately lighter and cooler than OCEAN's navy: the two are adjacent on the map and
     # the whole point of the class is that you can tell them apart at a glance.
     LAKE: (0.29, 0.53, 0.75),
+    WETLAND: (0.33, 0.50, 0.47), RIPARIAN: (0.46, 0.66, 0.27),
 }
 
 
@@ -152,11 +158,15 @@ def _from_seasons(temperature_season, precipitation_season):
 
 def classify(temperature_c, precipitation_mm, land_mask, elevation_m=None, lat_deg=None,
              lake_mask=None, ice_mask=None, temperature_season=None,
-             precipitation_season=None):
+             precipitation_season=None, wetland=None, river_width_m=None,
+             neighbours=None):
     """Whittaker classification, plus permanent ice and open water.
 
     With the (4, N) seasons the climate class comes from `from_months`; without them, from
     the annual means.
+
+    Surfaces then cover it, highest first: ocean, lake, ice, `wetland`, riparian. Riparian
+    is a river at least `RIPARIAN_WIDTH_M` wide, and the cells beside it, in dry country.
 
     `ice_mask` is `glacial.ice_cover`, and where it is given it is the only ice there is.
     Without it, ice is anywhere below -12 C or above the local snowline -- a stand-in for
@@ -197,6 +207,16 @@ def classify(temperature_c, precipitation_mm, land_mask, elevation_m=None, lat_d
 
     if temperature_season is not None and precipitation_season is not None:
         out = _from_seasons(temperature_season, precipitation_season)
+
+    if river_width_m is not None:
+        river = np.asarray(river_width_m) >= RIPARIAN_WIDTH_M
+        bank = river
+        if neighbours is not None:
+            nbr = np.asarray(neighbours)
+            bank = river | (river[nbr] & (nbr >= 0)).any(axis=1)
+        out[bank & np.isin(out, _DRY)] = RIPARIAN
+    if wetland is not None:
+        out[np.asarray(wetland, dtype=bool)] = WETLAND
 
     if ice_mask is not None:
         ice = np.asarray(ice_mask, dtype=bool)
