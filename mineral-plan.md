@@ -137,7 +137,7 @@ Pre-industrial output to base it on, tonnes a year. These are amounts mined, not
 |---|---|---|
 | Gold | about 18 | c. 1800 |
 | Silver | about 880 | c. 1800. About 32 times gold by weight over 1493–1850 (Soetbeer's table, *Encyclopaedia Britannica*, 9th ed., vol. 16, p. 757); 22 to 50 times after 1740 |
-| Mercury | over 600 | *Nriagu* 1994. Counts only what Spanish American silver mining lost, so a minimum |
+| Mercury | about 1,150 | 1751–1800; 980 over 1801–50 (*Hylander & Meili* 2003, *Science of the Total Environment* 304, 13–27, Table 1). About 1.3 times silver and 60 times gold. China and Russia are unknown before the 1880s, so a minimum, probably close. Almadén gave 57%, Idrija 26% and Huancavelica 17%: three districts supplied the world. About 1.5 kg of mercury was used per kg of silver in Spanish American mining (1571–1660), which is why the two track each other |
 | Tin | about 4,000 | c. 1800, from a weak secondary source |
 | Copper | about 10,000 | Start of the Industrial Revolution (*Hong et al.* 1996) |
 | Lead | about 100,000 | c. 1680 (*Settle & Patterson* 1980, *Science* 207, 1167, p. 1169); about 100 times silver |
