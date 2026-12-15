@@ -250,9 +250,7 @@ grid, fields, meta = load_native("data/world01/world.npz")
 | `field_crust_thickness` | float32 | km | Stage 1 crust, after tectonic thickening and thinning |
 | `field_uplift` | float32 | m/Myr | the uplift erosion ran on; negative in rift grabens, 0 over the Stage 1 ocean |
 | `field_is_continental` | uint8 | — | 1 = continental crust, 0 = oceanic. Not the land mask: continental crust is 40% of the surface and the excess drowns as shelf |
-| `field_resource_copper` | uint8 | 0–255 | prospectivity for copper, 255 = 1.0. See [Mineral prospectivity](#mineral-prospectivity) |
-| `field_resource_iron` | uint8 | 0–255 | the same for iron. Rests on **invented** iron-formation provinces; see below |
-| `field_resource_gold` | uint8 | 0–255 | the same for gold |
+| `field_resource_<mineral>` | uint16 | 0–65535 | prospectivity, 65535 = 1.0, for each of copper, iron, gold, silver, tin, lead, mercury, flint, nitrate and coal. Iron rests partly on **invented** iron-formation provinces. See [Mineral prospectivity](#mineral-prospectivity) |
 | `field_lake_mask` | uint8 | — | 1 where a lake stands |
 | `field_lake_level_m` | float32 | m | water surface elevation; NaN off-lake |
 | `field_lake_depth_m` | float32 | m | surface minus bed; 0 off-lake |
@@ -298,15 +296,22 @@ shore.
 
 ### Mineral prospectivity
 
-The three `field_resource_*` fields say where a sim should look for copper, iron and gold.
+The ten `field_resource_*` fields say where a sim should look for copper, iron, gold, silver,
+tin, lead, mercury, flint, nitrate and coal, as they were worked before industry.
 Each is a **score, not a deposit**: it marks a belt or a district, and a single deposit is far
 smaller than one cell. To place resources, sample cells in proportion to the field times cell
 area, with the sim's own seed:
 
 ```python
-w = fields["resource_gold"] / 255.0 * grid.area
+w = fields["resource_gold"] / 65535.0 * grid.area
 cells = rng.choice(grid.cell_count, size=20, replace=False, p=w / w.sum())
 ```
+
+Each field is scaled on its own, so it says where, not how much. `manifest.json` →
+`resources.<mineral>.amount` says how much: field times amount, summed over land with each cell
+counted as its fraction of the land, is that mineral's output c. 1800 in tonnes a year on an
+average world. It is the same factor for every world, so one world is rich in silver and another
+poor in gold. Flint and nitrate have none.
 
 Scores are absolute, not rescaled per world, so a field can be zero everywhere: a world with
 no continental rift has no rift copper. Check `w.sum() > 0` before sampling.
@@ -319,8 +324,8 @@ Which parts of a craton hold iron formation, 15% of it, is drawn from noise by
 most of its copper only near a craton margin, and where salts formed at the latitude it stood
 at 100 million years ago. Gold owes nothing to the cratons.
 
-`minerals.score_world` also scores tin, mercury, lead, flint, coal, nitrate, bog iron and sea-floor
-copper, and `minerals.resources` also gives silver. They have no field of their own yet; [mineral-plan.md](mineral-plan.md) says what is still to come.
+[mineral-plan.md](mineral-plan.md) holds the deposit types behind each mineral, their shares and
+sources, and what is still weak: nitrate wants warm deserts the climate rarely makes.
 
 They are a post-process on the tectonic fields above, so a saved world can be re-scored
 without regenerating it. That draws its plates again from the seed, to know where they once
@@ -330,8 +335,8 @@ build. `manifest.json` → `params.minerals` records the weights that were used.
 
 Those weights are tuned, not chosen: `scripts/tune_mineral_weights.py` measures how much
 ground each deposit type covers on production worlds and sets each weight so the type is
-sampled as often as intended. A weight is therefore not a share. Placer gold is weighted 0.55
-to be picked 15% of the time, because it covers so little ground. Re-run the script on
+sampled as often as intended. A weight is therefore not a share. Placer gold is weighted 0.91
+to be picked 55% of the time, because it covers so little ground. Re-run the script on
 production worlds only; the result does not transfer from small ones.
 
 ```python

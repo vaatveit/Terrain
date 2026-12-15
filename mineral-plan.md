@@ -1,7 +1,7 @@
 # A unified plan for ten minerals
 
-**Status: building. Steps 0 to 5 are done.** Every type below is scored by
-`minerals.score_world`. Gold now draws on old belts, and rift copper on old rifts and past latitude. The new minerals get their own fields in step 6. Written 2026-12-13, revised for [seven papers](#what-the-seven-papers-changed), and
+**Status: built. Steps 0 to 6 are done.** Every type below is scored by
+`minerals.score_world`, and all ten minerals ship as `field_resource_*` at 16 bits, tuned to pre-industrial shares, with a factor for how much of each there is. Written 2026-12-13, revised for [seven papers](#what-the-seven-papers-changed), and
 revised again 2026-12-14 for the terrain as it stands at commit `ba81c5f`. Every measured figure
 was taken on three full-size worlds made that day, `world_42_v3`, `world_1_v3` and `world_149_v3`,
 unless it says otherwise.
@@ -84,7 +84,7 @@ tin's, which is sourced, and mercury's and silver's, which are estimated.
 | | `margin_lead`, `rift_lead`, `carbonate_lead` | Silver from the other lead types | 5 / 5 / 2 |
 | | `sediment_copper` | Silver from copper ore; `porphyry` is left out | 4 |
 | | `seafloor_copper` | Silver from sea-floor sulfides | 4 |
-| **Lead** | **`margin_lead`** | Within about 2 km of a passive coast; near a craton edge; better at a past latitude where salts form; low uplift | 20 |
+| **Lead** | **`margin_lead`** | Within about 2 km of a passive coast; on sediment; near a craton edge, which it needs; 0.15 strength at a past latitude without salts; low uplift | 20 |
 | | **`rift_lead`** | Present or old rift, at twice the copper width; near a craton edge; better at a past latitude where salts form | 15 |
 | | **`carbonate_lead`** | Limestone × foreland, of present and old belts | 25 |
 | | **`vein_lead`** | Outer arc, centred 2.3 km from the boundary, half the arc's width; shallow and mid depth. Present and old belts | 40 |
@@ -127,9 +127,13 @@ is judgement.
 
 Each `field_resource_*` is scaled on its own, so it says where a mineral is, not how much. The
 minerals should also stand in set amounts to each other, held **on average across worlds**, so one
-world can be rich in silver and another poor in gold. The method is not designed yet. The proposal is
-one fixed factor per mineral, set on the tuning worlds together, shipped with every world (in the
-manifest, say) and never rescaled per world; the sim multiplies each map by it.
+world can be rich in silver and another poor in gold. **Built in step 6:** one fixed factor per mineral,
+`MineralParams.amount`, set on the three tuning worlds together and shipped in every world's manifest
+(`resources.<name>.amount`); it is never rescaled per world. Summed over a world's land, each cell counted
+as the fraction of land it is, field times factor is the output below on the average tuning world. On
+single worlds gold comes to 15 to 23 t, silver 810 to 970 and iron 405,000 to 605,000. Iron uses 500,000
+and coal 15 million (J, approved). Flint and nitrate have no factor (approved): their maps ship, and the
+sim decides how much.
 
 Pre-industrial output to base it on, tonnes a year. These are amounts mined, not what is in the ground:
 
@@ -359,7 +363,7 @@ tin, and correcting back-arc stretching moved the epithermal types and hot-sprin
 |---|---|---|
 | `tin_granite` / `placer_tin` | 0.4–0.7% / 0.03–0.06% | Before clustering, 5.1–5.9% and 0.1–0.3%. Placer tin is now only about 5 to 9 km² a world. Overlaps porphyry by only 0.01–0.04 |
 | `vein_lead` | 15–16% | Broadest metal type, even after halving the band, which had covered 32–35% |
-| `margin_lead` | 15–17% | Broad and weak; its peak is 0.35 |
+| `margin_lead` | 2.3–3.4% | Was 15–17% and outlined every passive coast. Now on sediment near a craton edge only, and mostly where salts formed |
 | `rift_lead` | 0.8–1.3% | |
 | `carbonate_lead` | 2.5–3.2% | |
 | `epithermal_ls` / `epithermal_hs` | 1.7–2.2% / 2.6–5.9% | Before the stretching was corrected, 2.5–4.3% and 2.3–5.0% |
@@ -390,7 +394,8 @@ few, so expect a wider spread on others.
 placers can outscore a broad, weak one. The broad one is then squeezed into a few steps out of
 255: the weakest type peaks at 1 in silver, under 1 in gold (`epithermal_hs`, at 2%) and 4 to 5 in copper
 and iron. Most of their
-ground would round to zero. Store these fields in 16 bits, or export the deposit types separately.
+ground would round to zero. **Done in step 6:** the fields are 16 bits. The weakest type, `epithermal_hs`
+in gold, now peaks at 119 steps of 65,535. The ten fields add 11 MB to a 380 MB archive, compressed.
 
 ---
 
@@ -495,7 +500,7 @@ the surface.
 
 ## Build order
 
-Steps 0 (the belt width) to 5 are done. Step 6 is next.
+Steps 0 (the belt width) to 6 are done.
 
 | Step | Work | Effort | Done when |
 |---|---|---|---|
@@ -504,7 +509,7 @@ Steps 0 (the belt width) to 5 are done. Step 6 is next.
 | 3. Boundary metals | Tin (both) and its provinces, mercury (both), `vein_lead`, `seafloor_copper`, back-arc stretching; old belts added to `orogenic_gold`, and so to its placers. **Done 2026-12-14** | Medium | Tin peaks 3.1 km inland of porphyry; four provinces hold 85% of it; mercury is zero on high-uplift ground; nothing from an arc on the lower plate |
 | 4. Sedimentary types | `rift_lead`, `margin_lead`, `carbonate_lead`, `flint`, `coal`, `bog_iron`; rift copper moved to past latitude and old rifts. **Done 2026-12-14** | Medium | Flint and `carbonate_lead` never score off limestone; coal is zero at past latitudes of 15–40° and above 75°; bog iron is zero off `wetland` |
 | 5. Nitrates and silver | `nitrate`; silver from existing and lead types. **Done 2026-12-14** | Small | Nitrate is zero above 15 mm and on ice |
-| 6. Tune and export | One re-tune of all types to the pre-industrial shares; seven new `field_resource_*` fields, all ten at 16 bits; one factor per mineral for the [amounts between them](#amounts-between-minerals); weights, manifest, viewer check, README | Medium | Each type within 10 points of its share on every tuning world |
+| 6. Tune and export | One re-tune of all types to the pre-industrial shares; seven new `field_resource_*` fields, all ten at 16 bits; one factor per mineral for the [amounts between them](#amounts-between-minerals); weights, manifest, viewer check, README. **Done 2026-12-14** | Medium | Each type within 10 points of its share on every tuning world |
 
 **Step 3 on the three worlds:** four provinces hold 85% of the tin, mercury is zero where uplift is at its
 maximum, and no arc ore stands on a lower plate. With uplift and rock held the same, tin peaks 3.1 km inland
@@ -520,13 +525,28 @@ copper was re-tuned to its modern shares too. Rift copper is now steadier, at 17
 
 **First look at the maps.** Coal fills broad basins, lead follows rifts and coasts, and flint follows low
 limestone. Old belts were drawn as smooth ovals, and are now bent and patchy ([above](#1-ore-in-old-belts-and-old-rifts));
-gold and copper were re-tuned again for that. Still to settle in step 6: `margin_lead` outlines most of the
-world's passive coasts.
+gold and copper were re-tuned again for that. `margin_lead` outlined most of the world's passive coasts; that
+was fixed after step 6 (below).
 
 **Step 5 on the three worlds:** nitrate is zero wherever rain reaches 15 mm, and on ice, lakes and rivers.
 It covers 0.1 to 0.8% of land, and warm ground holds 13 to 34% of it. Silver is a fourth resource in
 `minerals.resources`, tuned to its shares: no type strays more than 3 points. It is not exported yet,
 because `margin_lead` peaks under one step of a byte.
+
+**Step 6 on the three worlds:** every type is within 8.3 points of its pre-industrial share on every
+world; copper's rift and supergene ore stray most (7.6) and mercury was set by hand to get under 10. Porphyry
+and iron oxide gold are gone from gold. The viewer has no resource modes, so the check was made on maps
+drawn from the fields of `world_42_v3`.
+
+**Lead along the coasts, fixed after step 6.** Weak `margin_lead` outlined most passive coasts: it scored
+above 0.01 on half the land, because continents here are only tens of kilometres across. It now takes the
+two limits the sources give outright, where rift lead takes them as shares. It needs a craton edge, since
+every giant sediment-hosted deposit is within 200 km of thick lithosphere, and it keeps 0.15 without salts,
+since over 85% of the younger clastic ores formed where evaporation is high (*Leach*). It must also be on
+sediment. That leaves broken stretches of coast, on 16% of land above 0.01 and 2.3 to 3.4% above 0.1.
+Lead and silver were re-tuned: lead strays at most 4.1 points, silver 3.0. What remains broad in the lead map
+is the lead veins. Gathering coastal lead further into a few invented basins was tried and left out: it cut
+it to 4% of land on noise alone.
 
 **The new worlds are as good as the `_cal` ones, and miss the same targets.** They were made because
 the `_cal` worlds predate the whole-run sinking limit, the savanna rule and the salt flats. They use

@@ -483,8 +483,7 @@ def main():
         paleolatitude_100myr_deg=plates.paleolatitude(
             grid.xyz, crust.plates, 100.0).astype(np.float32),
         crust_thickness=crust.crust_thickness,
-        resource_copper=ore["copper"], resource_iron=ore["iron"],
-        resource_gold=ore["gold"],
+        resources=ore, resource_amounts=minerals.MineralParams().amount,
         params=params, metrics_summary=summary)
     for name, path in res.files.items():
         size = pathlib.Path(path).stat().st_size / 1e6

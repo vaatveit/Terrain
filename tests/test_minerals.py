@@ -554,19 +554,35 @@ def test_rift_lead_reaches_twice_as_far_as_rift_copper():
     assert reach("rift_lead") == pytest.approx(2.0 * reach("sediment_copper"), abs=0.02)
 
 
-@pytest.mark.parametrize("name, where", [
-    ("rift_lead", dict(fossil_rift_dist_km=0.0)), ("margin_lead", dict(passive_coast_km=0.0))])
-def test_clastic_lead_wants_a_craton_edge_and_old_salts(name, where):
-    best = at(name, craton_margin_km=0.0, **where)
+def test_rift_lead_wants_a_craton_edge_and_old_salts():
+    where = dict(fossil_rift_dist_km=0.0)
+    best = at("rift_lead", craton_margin_km=0.0, **where)
     assert best > 0.3
-    assert at(name, craton_margin_km=1e3, **where) == pytest.approx(0.15 * best)
-    assert at(name, craton_margin_km=0.0, past_latitude=60.0, **where) == pytest.approx(
+    assert at("rift_lead", craton_margin_km=1e3, **where) == pytest.approx(0.15 * best)
+    assert at("rift_lead", craton_margin_km=0.0, past_latitude=60.0, **where) == pytest.approx(
         0.5 * best)
+
+
+def test_margin_lead_needs_a_craton_edge_sediment_and_mostly_old_salts():
+    """Every giant sediment-hosted deposit is within 200 km of thick lithosphere, and over
+    85% of the younger clastic ores formed where evaporation is high. Without these it
+    outlined every passive coast of the world."""
+    where = dict(passive_coast_km=0.0, rock=lithology.CLASTIC)
+    best = at("margin_lead", craton_margin_km=0.0, **where)
+    assert best == pytest.approx(0.35)
+    assert at("margin_lead", craton_margin_km=1e3, **where) == pytest.approx(0.0, abs=1e-12)
+    assert at("margin_lead", craton_margin_km=0.0, past_latitude=60.0, **where) \
+        == pytest.approx(0.15 * best)
+    assert at("margin_lead", craton_margin_km=0.0, **dict(where, rock=lithology.BASIN_FILL)) \
+        == pytest.approx(best)
+    for rock in (lithology.GRANITE, lithology.CARBONATE, lithology.SHIELD):
+        assert at("margin_lead", craton_margin_km=0.0, **dict(where, rock=rock)) == 0.0
 
 
 def test_margin_lead_lies_within_200_km_of_a_passive_coast():
     reach_km = 200.0 / (6371.0 / R_WORLD_KM)
-    shore, inland, far = (at("margin_lead", craton_margin_km=0.0, passive_coast_km=km)
+    shore, inland, far = (at("margin_lead", craton_margin_km=0.0, passive_coast_km=km,
+                             rock=lithology.CLASTIC)
                           for km in (0.0, reach_km, 1e30))
     assert shore == pytest.approx(0.35) and far == 0.0
     assert inland == pytest.approx(0.35 * np.exp(-1.0))
@@ -722,14 +738,45 @@ def test_plate_types_need_a_boundary_in_reach_and_motion_on_it(off):
             assert np.all(s[name] == 0.0), f"{name} scored with {off}"
 
 
+RESOURCES = ("copper", "iron", "gold", "silver", "tin", "lead", "mercury", "flint",
+             "nitrate", "coal")
+
+
+@pytest.mark.parametrize("name, types", [
+    ("copper", {"supergene_copper", "sediment_copper", "seafloor_copper", "porphyry", "iocg"}),
+    ("gold", {"placer_gold", "orogenic_gold", "epithermal_ls", "epithermal_hs"}),
+    ("iron", {"bog_iron", "enriched_iron", "kiruna_iron", "bif_iron", "channel_iron"}),
+    ("tin", {"tin_granite", "placer_tin"}),
+    ("lead", {"vein_lead", "carbonate_lead", "margin_lead", "rift_lead"}),
+    ("mercury", {"hot_spring_mercury", "silica_carbonate_mercury"}),
+    ("flint", {"flint"}), ("nitrate", {"nitrate"}), ("coal", {"coal"})])
+def test_each_resource_takes_the_types_hand_miners_worked(name, types):
+    """Gold has lost porphyry and iron oxide ore: 0.1 g/t is not worth crushing by hand."""
+    assert set(getattr(minerals.MineralParams(), name)) == types
+
+
+def test_every_resource_but_flint_and_nitrate_has_an_amount():
+    """Nothing was found for how much flint or nitrate was dug before industry."""
+    amount = minerals.MineralParams().amount
+    assert set(amount) == set(RESOURCES) - {"flint", "nitrate"}
+    assert all(v > 0.0 for v in amount.values())
+
+
+def test_amounts_turn_output_into_a_factor_on_a_field():
+    """Summed over a world's land, field times factor gives the output it was set from."""
+    assert minerals.amounts_for_output({"gold": 0.002, "lead": 0.5},
+                                       {"gold": 18.0, "lead": 1e5}) == pytest.approx(
+        {"gold": 9000.0, "lead": 2e5})
+
+
 def test_resources_are_the_weighted_sum_of_the_deposit_types():
     world = belt([0.0, 0.4, ARC_KM, FAR_KM], speed=60.0, slip=30.0)
     p = minerals.MineralParams()
     s = minerals.deposit_scores(**world)
     r = minerals.resources(s)
-    assert set(r) == {"copper", "iron", "gold", "silver"}
-    for name, weights in (("copper", p.copper), ("iron", p.iron), ("gold", p.gold),
-                          ("silver", p.silver)):
+    assert set(r) == set(RESOURCES)
+    for name in RESOURCES:
+        weights = getattr(p, name)
         assert np.allclose(r[name], sum(w * s[t] for t, w in weights.items()))
         assert r[name].dtype == np.float32
         assert sum(weights.values()) <= 1.0 + 1e-9, "a field could exceed 1"
@@ -823,7 +870,8 @@ def test_a_generated_world_has_every_resource(world, scores):
         # Present, not merely non-zero. How high a field peaks is set by the tuned weights
         # and by which types this fixture's flat 300 mm climate lets score, so the bar is
         # deliberately low: it is here to catch a resource going missing.
-        assert field.max() > 0.05, f"no {name} anywhere"
+        # Nowhere in that climate is dry enough for nitrate.
+        assert (field.max() > 0.05) == (name != "nitrate"), f"no {name} anywhere"
 
 
 def test_every_type_turns_up_on_a_generated_world_and_only_on_its_land(world, scores):
@@ -971,16 +1019,19 @@ def test_weights_for_shares_make_each_type_carry_its_share_by_area():
     assert w["reach"] > w["belt"] > w["broad"]
 
 
-def test_resource_fields_ship_as_bytes(tmp_path):
-    """Three fields at a byte each, not three floats: the archive is already large."""
+def test_resource_fields_ship_at_16_bits_with_their_amounts(tmp_path):
+    """A byte left the weakest types a step or less of 255. Ten fields at two bytes."""
     g = build_goldberg(24)
     land = g.lat > 0
     score = np.linspace(0.0, 1.0, g.cell_count).astype(np.float32)
     ex = export.export_world(tmp_path, g, np.zeros(g.cell_count, np.float32), land, seed=1,
-                             resource_copper=score, resource_iron=score * 0.5,
-                             resource_gold=score[::-1])
-    _, fields, _ = export.load_native(ex.files["native"], grid=g)
-    for name in ("resource_copper", "resource_iron", "resource_gold"):
-        assert fields[name].dtype == np.uint8
-    assert np.array_equal(fields["resource_copper"], np.round(score * 255))
-    assert fields["resource_copper"].max() == 255 and fields["resource_iron"].max() == 128
+                             resources={"copper": score, "flint": score[::-1] * 0.5},
+                             resource_amounts={"copper": 2.5, "flint": None})
+    _, fields, meta = export.load_native(ex.files["native"], grid=g)
+    for name in ("resource_copper", "resource_flint"):
+        assert fields[name].dtype == np.uint16
+    assert np.array_equal(fields["resource_copper"], np.round(score * 65535))
+    assert fields["resource_flint"].max() == 32768
+    assert ex.manifest["resources"] == {
+        "copper": {"field": "field_resource_copper", "full_scale": 65535, "amount": 2.5},
+        "flint": {"field": "field_resource_flint", "full_scale": 65535, "amount": None}}

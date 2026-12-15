@@ -303,6 +303,11 @@ def test_a_generated_world_ships_the_plate_fields_its_seed_gives(tmp_path):
                         ("fossil_rift_dist_km", old.rift_dist_km)):
         assert np.array_equal(fields[name], again), name
         assert np.ptp(fields[name]) > 0, f"{name} is the same everywhere"
+    resources = json.loads((tmp_path / "manifest.json").read_text())["resources"]
+    assert len(resources) == 10
+    for name, entry in resources.items():
+        assert fields[f"resource_{name}"].dtype == np.uint16, name
+        assert (entry["amount"] is None) == (name in ("flint", "nitrate")), name
 
 
 def test_native_archive_rebuilds_the_grid_rather_than_storing_it(world):

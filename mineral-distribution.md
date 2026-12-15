@@ -2,7 +2,9 @@
 
 **Status: the build order is implemented, all seven items.** `world.npz` carries
 `field_resource_copper`, `field_resource_iron` and `field_resource_gold`. What follows is the
-research they rest on and a record of what was measured, dropped and left to tune. Written
+research they rest on and a record of what was measured, dropped and left to tune. Since
+2026-12-14 those fields are 16 bits and there are ten of them, with pre-industrial weights: see
+[mineral-plan.md](mineral-plan.md). Written
 2026-10-05 from a literature search plus a read of the code as it stood at commit `3231ff2`;
 [What the pipeline lacks](#what-the-pipeline-lacks) describes that commit, and the build
 order marks what has changed since.

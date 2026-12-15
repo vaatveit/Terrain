@@ -104,7 +104,7 @@ def export_world(out_dir, grid, elevation, land_mask, seed, *, slope=None,
                  fossil_rift_dist_km=None, craton=None,
                  rock=None, sediment_m=None, soil=None, paleolatitude_100myr_deg=None,
                  crust_thickness=None, uplift=None, is_continental=None,
-                 resource_copper=None, resource_iron=None, resource_gold=None,
+                 resources=None, resource_amounts=None,
                  params=None, metrics_summary=None) -> ExportResult:
     """Write the native archive and the manifest."""
     out_dir = pathlib.Path(out_dir)
@@ -116,10 +116,10 @@ def export_world(out_dir, grid, elevation, land_mask, seed, *, slope=None,
         # convention rather than two.
         return None if arr is None else np.asarray(arr).astype(np.uint8)
 
-    def as_byte(score):
-        # A 0..1 score at 1/255 resolution. A prospectivity score has no more precision
-        # than that to lose, and three float32 fields would be 74 MB at n=785 against 18.
-        return None if score is None else np.round(np.asarray(score) * 255.0).astype(np.uint8)
+    def as_u16(score):
+        # A 0..1 score at 1/65535. A byte was too coarse: the weakest deposit types peak at
+        # a step or less of 255 once tuned. Ten float32 fields would be twice the size.
+        return np.round(np.asarray(score) * 65535.0).astype(np.uint16)
 
     fields = {"elevation": elevation, "land_mask": land_mask.astype(np.uint8)}
     for name, arr in (("temperature_c", temperature_c),
@@ -179,11 +179,6 @@ def export_world(out_dir, grid, elevation, land_mask, seed, *, slope=None,
                       ("crust_thickness", crust_thickness),
                       ("uplift", uplift),
                       ("is_continental", as_flag(is_continental)),
-                      # Where a sim should look for each resource: `minerals.resources`,
-                      # 0..255 for 0..1. A score, not a deposit; see terrain/minerals.py.
-                      ("resource_copper", as_byte(resource_copper)),
-                      ("resource_iron", as_byte(resource_iron)),
-                      ("resource_gold", as_byte(resource_gold)),
                       ("lake_mask", as_flag(lake_mask)),
                       ("lake_level_m", lake_level_m),
                       ("lake_depth_m", lake_depth_m),
@@ -202,6 +197,10 @@ def export_world(out_dir, grid, elevation, land_mask, seed, *, slope=None,
                        else np.asarray(precipitation_season_mm, dtype=np.float32))):
         if arr is not None:
             fields[name] = arr
+    # Where a sim should look for each resource: `minerals.resources`, 0..65535 for 0..1.
+    # A score, not a deposit; see terrain/minerals.py.
+    for name, score in (resources or {}).items():
+        fields[f"resource_{name}"] = as_u16(score)
     if export_monthly:
         _rebuild_months(fields)
     files["native"] = str(save_native(out_dir / "world.npz", grid, fields, seed, params))
@@ -218,6 +217,12 @@ def export_world(out_dir, grid, elevation, land_mask, seed, *, slope=None,
         "metrics": metrics_summary or {},
         "files": files,
     }
+    if resources:
+        # What each resource field holds, and the factor that says how much of it there is
+        # against the others: `MineralParams.amount`. None where nothing sets one.
+        manifest["resources"] = {
+            name: {"field": f"field_resource_{name}", "full_scale": 65535,
+                   "amount": (resource_amounts or {}).get(name)} for name in resources}
     if lakes is not None:
         # field_lake_id indexes this table. Without it the ids are bare labels and the
         # per-lake quantities -- spill point, inflow, whether it is terminal -- are lost.

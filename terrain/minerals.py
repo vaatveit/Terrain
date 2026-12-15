@@ -90,7 +90,7 @@ Those and the rest of the sedimentary types take their ground from the rock map 
 basins:
 
     rift_lead        rifts, present and old, twice as far out as their copper
-    margin_lead      low ground by a passive coast
+    margin_lead      sediment by a passive coast, near a craton edge
     carbonate_lead   limestone in a foreland, present or old
     flint            the lowest of the limestone, for the deepest water
     coal             sediment in a foreland or rift, or on the plain a higher sea drowned
@@ -122,6 +122,11 @@ from terrain import flow, fossil, lithology, noise, plates
 from terrain.stage1 import area_quantile, label_components
 
 
+# The resource fields `resources` makes, in the order they are exported.
+RESOURCES = ("copper", "iron", "gold", "silver", "tin", "lead", "mercury", "flint", "nitrate",
+             "coal")
+
+
 @dataclasses.dataclass
 class MineralParams:
     # Closing or opening rate at which a boundary counts as fully active, mm/yr. Below it
@@ -134,51 +139,70 @@ class MineralParams:
     # over the ground it covers; the shares, and which of them are sourced, are in that
     # script. Each dict sums to at most 1, so a field cannot exceed 1.
     #
-    # Tuned on three production worlds, n=785, seeds 42 / 1 / 149. Share each type then
-    # carries, against its target:
+    # The shares are pre-industrial: what hand miners worked, not what is mined now. Tuned
+    # on three production worlds, n=785, seeds 42 / 1 / 149, where each type then carries:
     #
-    #     copper   porphyry      40%   38 / 37 / 44      gold   orogenic      40%   40 / 46 / 34
-    #              supergene     20%   20 / 16 / 23             placer        15%   14 / 19 / 11
-    #              sediment      23%   24 / 29 / 18             epithermal_hs 15%   15 / 10 / 20
-    #              iocg          17%   17 / 18 / 16             epithermal_ls 15%   16 / 13 / 17
-    #     iron     enriched      50%   48 / 50 / 52             porphyry      10%   10 /  8 / 13
-    #              formation     35%   40 / 33 / 32             iocg           5%    5 /  5 /  5
-    #              kiruna        10%    8 / 13 /  9
-    #              channel        5%    4 /  5 /  6
+    #   copper  supergene  35%  34 / 27 / 42   gold    placer     55%  54 / 59 / 50
+    #           sediment   30%  30 / 37 / 24           orogenic   35%  36 / 34 / 36
+    #           sea floor  15%  17 / 16 / 13           epi. ls     8%   8 /  6 / 11
+    #           porphyry   10%   9 /  9 / 11           epi. hs     2%   2 /  1 /  3
+    #           iocg       10%  10 / 11 / 10   tin     granite    50%  55 / 44 / 52
+    #   iron    bog        40%  38 / 35 / 46           placer     50%  45 / 56 / 48
+    #           enriched   35%  36 / 37 / 33   lead    veins      40%  39 / 43 / 39
+    #           kiruna     10%   9 / 13 /  8           limestone  25%  26 / 21 / 28
+    #           formation  10%  12 / 10 /  8           margin     20%  22 / 18 / 20
+    #           channel     5%   4 /  5 /  6           rift       15%  14 / 19 / 13
+    #   mercury hot spring 40%  36 / 48 / 32   silver: see the script; none strays over 3
+    #           silica-c.  60%  64 / 52 / 68
     #
-    # Before tuning the weights WERE the shares, and the worlds did not agree: porphyry
-    # carried 67-78% of the copper, placers 1.0-1.4% of the gold and iron formation 72-79%
-    # of the iron. What moved most is what covers least ground. Placer gold needs 0.55 to
-    # be picked 15% of the time, so a placer reach now outscores the lode beside it.
-    #
-    # Gold was tuned again when old belts and stretched arcs joined it, copper when old
-    # rifts and past latitude did, and both when old belts were bent and made patchy. The
-    # shares stayed the same.
+    # No type strays more than 8.3 points. What moved most is what covers least ground:
+    # placer gold needs 0.91 to be picked 55% of the time, and porphyry gold and iron oxide
+    # gold are gone, since hand miners could not work ore that poor.
     #
     # Do not re-tune on a small world. The routed and the climatic types do not transfer:
     # see the script.
     copper: dict = dataclasses.field(default_factory=lambda: {
-        "porphyry": 0.1566, "supergene_copper": 0.2480, "sediment_copper": 0.4457,
-        "iocg": 0.1495})
+        "supergene_copper": 0.3581, "sediment_copper": 0.4797, "seafloor_copper": 0.0572,
+        "porphyry": 0.0323, "iocg": 0.0726})
     gold: dict = dataclasses.field(default_factory=lambda: {
-        "orogenic_gold": 0.1373, "placer_gold": 0.5514, "epithermal_hs": 0.0793,
-        "epithermal_ls": 0.1316, "porphyry": 0.0471, "iocg": 0.0529})
+        "placer_gold": 0.9095, "orogenic_gold": 0.0540, "epithermal_ls": 0.0315,
+        "epithermal_hs": 0.0047})
     iron: dict = dataclasses.field(default_factory=lambda: {
-        "enriched_iron": 0.3054, "bif_iron": 0.0777, "kiruna_iron": 0.2320,
-        "channel_iron": 0.3847})
-    # Silver is not exported yet: it waits for 16-bit fields, since `margin_lead` peaks
-    # under one step of a byte here. Its shares are already the pre-industrial ones, from
-    # past output by deposit type: see the tuning script. On the same three worlds:
-    #
-    #     silver   epithermal_ls 46%   45 / 44 / 49      margin_lead    5%    5 /  5 /  5
-    #              epithermal_hs  4%    4 /  3 /  5      rift_lead      5%    5 /  6 /  4
-    #              vein_lead     20%   21 / 21 / 18      carbonate_lead 2%    2 /  2 /  2
-    #              tin_granite   10%   10 / 10 / 10      sediment_cu    4%    4 /  5 /  3
-    #                                                    seafloor_cu    4%    4 /  4 /  4
+        "bog_iron": 0.2546, "enriched_iron": 0.1874, "kiruna_iron": 0.2033,
+        "bif_iron": 0.0194, "channel_iron": 0.3351})
     silver: dict = dataclasses.field(default_factory=lambda: {
-        "epithermal_ls": 0.4910, "epithermal_hs": 0.0257, "vein_lead": 0.0300,
-        "tin_granite": 0.2423, "margin_lead": 0.0076, "rift_lead": 0.0508,
-        "carbonate_lead": 0.0116, "sediment_copper": 0.1135, "seafloor_copper": 0.0270})
+        "epithermal_ls": 0.4796, "epithermal_hs": 0.0251, "vein_lead": 0.0293,
+        "tin_granite": 0.2367, "margin_lead": 0.0308, "rift_lead": 0.0496,
+        "carbonate_lead": 0.0113, "sediment_copper": 0.1108, "seafloor_copper": 0.0264})
+    tin: dict = dataclasses.field(default_factory=lambda: {
+        "tin_granite": 0.0734, "placer_tin": 0.9265})
+    lead: dict = dataclasses.field(default_factory=lambda: {
+        "vein_lead": 0.1242, "carbonate_lead": 0.2997, "margin_lead": 0.2608,
+        "rift_lead": 0.3151})
+    # Set by hand below the script's 0.0790, which left world 1 ten points over. This one
+    # weight balances the worst world on each side instead of the average.
+    mercury: dict = dataclasses.field(default_factory=lambda: {
+        "hot_spring_mercury": 0.0742, "silica_carbonate_mercury": 0.9258})
+    flint: dict = dataclasses.field(default_factory=lambda: {"flint": 1.0})
+    nitrate: dict = dataclasses.field(default_factory=lambda: {"nitrate": 1.0})
+    coal: dict = dataclasses.field(default_factory=lambda: {"coal": 1.0})
+    # How much of each mineral there is against the others. Each field is scaled on its own,
+    # to say where a mineral is; a sim multiplies it by this to say how much. Summed over a
+    # world's land, as field times the fraction of land each cell is, field times amount is
+    # the mineral's output c. 1800 in tonnes a year, on the average tuning world. One world
+    # can be richer than that in one mineral and poorer in another: the factor is fixed and
+    # never set per world. The outputs and their sources are in the tuning script. There is
+    # none for flint or nitrate.
+    #
+    # On the three worlds the outputs then come to, in tonnes a year:
+    #
+    #     gold      15 / 23 / 15            copper   9,000 / 9,500 / 11,500
+    #     silver   810 / 860 / 970          lead    97,000 / 98,000 / 105,000
+    #     mercury 1,010 / 1,150 / 1,290     iron   405,000 / 490,000 / 605,000
+    #     tin     3,380 / 4,470 / 4,150     coal   14.1 / 15.4 / 15.6 million
+    amount: dict = dataclasses.field(default_factory=lambda: {
+        "copper": 2.674e6, "iron": 6.415e7, "gold": 7338.0, "silver": 1.358e5,
+        "tin": 9.946e6, "lead": 7.292e6, "mercury": 3.591e5, "coal": 2.347e8})
 
     # How far a river carries what it picks up, as a fraction of the sphere's radius:
     # 100 km on Earth, the distance fine gold is known to travel. The load a cell passes
@@ -211,8 +235,13 @@ class MineralParams:
     lead_share_without_evaporites: float = 0.5
 
     # Margin lead is broad and poor, and lies within 200 km of a passive coast. JUDGEMENT.
+    # Unlike rift lead it needs the craton edge outright and keeps little without salts:
+    # every giant sediment-hosted deposit is within 200 km of thick lithosphere, and over
+    # 85% of the younger clastic ores formed where evaporation is high (Leach). With rift
+    # lead's softer terms it outlined every passive coast, on half the land.
     margin_lead_peak: float = 0.35
     margin_lead_reach_r: float = 200.0 / 6371.0
+    margin_lead_share_without_evaporites: float = 0.15
     # Flint is full on the lowest of the limestone, by area, and gone above the second
     # share: JUDGEMENT, low ground standing for what was laid down in deep water.
     flint_heights: tuple = (0.3, 0.9)
@@ -664,6 +693,7 @@ def deposit_scores(*, land_mask, is_continental, boundary_stress, boundary_speed
                         / (p.margin_lead_reach_r * radius_km)) ** 2)
     sunk = np.where(np.asarray(uplift) < p.coal_max_uplift, 1.0, 0.0) * np.maximum(
         wide_rift, p.drowned_coal_share * (ground & np.asarray(drowned, dtype=bool)))
+    on_sediment = np.isin(rock, (lithology.CLASTIC, lithology.BASIN_FILL))
     bog = ground & np.asarray(wetland, dtype=bool)
     open_ground = ground & ~np.asarray(glacier, dtype=bool) & ~np.asarray(lake_mask, dtype=bool) \
         & ~(np.asarray(river_width_m) > 0.0)
@@ -692,7 +722,8 @@ def deposit_scores(*, land_mask, is_continental, boundary_stress, boundary_speed
                                     * by_ophiolite,
         "seafloor_copper": ground & (rock == lithology.OPHIOLITE),
         "rift_lead": wide_rift * clastic_lead,
-        "margin_lead": p.margin_lead_peak * quiet * by_coast * clastic_lead,
+        "margin_lead": p.margin_lead_peak * quiet * by_coast * on_sediment * near_margin
+                       * share(p.margin_lead_share_without_evaporites, salty),
         "carbonate_lead": (rock == lithology.CARBONATE) * np.maximum(trough, b.old_foreland),
         "flint": np.where(ground, low_limestone, 0.0),
         "coal": np.isin(rock, (lithology.CLASTIC, lithology.BASIN_FILL)) * np.maximum(
@@ -805,6 +836,16 @@ def score_world(grid, seed, fields, plate_params: plates.PlateParams,
         **score_inputs(grid, seed, fields, plate_params, params, drawn))
 
 
+def amounts_for_output(mass, output):
+    """The factor on each resource field that turns it into its output.
+
+    `mass` is each field summed over a world's land, each cell counted as the fraction of
+    land it is, and `output` the tonnes a year it should stand for. Used by
+    scripts/tune_mineral_weights.py, which is where `MineralParams.amount` comes from.
+    """
+    return {name: output[name] / mass[name] for name in output}
+
+
 def weights_for_shares(mass, shares):
     """Weights under which each deposit type carries its share of a resource, by area.
 
@@ -823,13 +864,11 @@ def weights_for_shares(mass, shares):
 
 
 def resources(scores, params: MineralParams = None):
-    """The resource fields, each (N,) float32 in 0..1: copper, iron, gold and silver.
+    """The ten resource fields, each (N,) float32 in 0..1, by name: see `RESOURCES`.
 
     Each is the weighted sum of the deposit types in `scores` that yield it; see
-    `MineralParams`. The types no resource takes yet wait for their own fields, and silver
-    is not exported yet.
+    `MineralParams`. How much of each there is against the others is `MineralParams.amount`.
     """
     p = params or MineralParams()
-    return {name: sum(w * scores[t] for t, w in weights.items()).astype(np.float32)
-            for name, weights in (("copper", p.copper), ("iron", p.iron), ("gold", p.gold),
-                                  ("silver", p.silver))}
+    return {name: sum(w * scores[t] for t, w in getattr(p, name).items()).astype(np.float32)
+            for name in RESOURCES}
