@@ -8,6 +8,11 @@ The generator has changed since: uplift, climate, ice, lakes and sediment, and
 numbers; for that, use commit `1056f0c`. The exception is
 [Rerun on the present generator](#rerun-on-the-present-generator), made on 2026-12-15.
 
+> **Superseded advice.** On 2026-12-15 the owner decided to move Terrain to Earth scale, so the
+> recommendation below no longer applies. The draft design is
+> [docs/superpowers/specs/2026-12-15-earth-scale-terrain-design.md](docs/superpowers/specs/2026-12-15-earth-scale-terrain-design.md).
+> The measurements stand.
+
 **Question:** the world fixes its cell size at 100 m, which gives a radius of 64.9 km at
 n=785. What if the radius is Earth's instead? What has to be retuned, and what happens to
 relief and rivers?
