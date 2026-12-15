@@ -9,7 +9,7 @@ numbers; for that, use commit `1056f0c`. The exception is
 [Rerun on the present generator](#rerun-on-the-present-generator), made on 2026-12-15.
 
 > **Superseded advice.** On 2026-12-15 the owner decided to move Terrain to Earth scale, so the
-> recommendation below no longer applies. The draft design is
+> recommendation below no longer applies. The approved design is
 > [docs/superpowers/specs/2026-12-15-earth-scale-terrain-design.md](docs/superpowers/specs/2026-12-15-earth-scale-terrain-design.md).
 > The measurements stand.
 

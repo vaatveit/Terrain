@@ -1,6 +1,6 @@
 # Earth-scale terrain with land shares inside each cell (design)
 
-Status: **draft, waiting for the owner's approval.** Nothing here is built.
+Status: approved by the owner, 2026-12-15. Nothing here is built yet.
 
 It replaces Part 1, and the land-share half of Part 2, of BotWorld5's
 `2026-12-13-earth-terrain-land-shares-design.md`. That was approved before the owner decided that Terrain itself
