@@ -316,19 +316,21 @@ infers those: `terrain/fossil.py` lays a second, older set of plates over the sa
 and the cratons are the 30% of continental crust that no boundary of either set came near.
 Which parts of a craton hold iron formation, 15% of it, is drawn from noise by
 `minerals.invent_cratons`, because nothing here says where the old seas stood. A rift keeps
-most of its copper only near a craton margin. Gold owes nothing to them.
+most of its copper only near a craton margin, and where salts formed at the latitude it stood
+at 100 million years ago. Gold owes nothing to the cratons.
 
-`minerals.score_world` also scores tin, mercury, lead veins and sea-floor copper. They have no
-field of their own yet; [mineral-plan.md](mineral-plan.md) says what is still to come.
+`minerals.score_world` also scores tin, mercury, lead, flint, coal, bog iron and sea-floor copper.
+They have no field of their own yet; [mineral-plan.md](mineral-plan.md) says what is still to come.
 
 They are a post-process on the tectonic fields above, so a saved world can be re-scored
-without regenerating it. `terrain/minerals.py` explains how each belt is scored, and
+without regenerating it. That draws its plates again from the seed, to know where they once
+stood, and stops with an error if the generator has since changed them. `terrain/minerals.py` explains how each belt is scored, and
 [mineral-distribution.md](mineral-distribution.md) holds the research and what is still to
 build. `manifest.json` → `params.minerals` records the weights that were used.
 
 Those weights are tuned, not chosen: `scripts/tune_mineral_weights.py` measures how much
 ground each deposit type covers on production worlds and sets each weight so the type is
-sampled as often as intended. A weight is therefore not a share. Placer gold is weighted 0.51
+sampled as often as intended. A weight is therefore not a share. Placer gold is weighted 0.55
 to be picked 15% of the time, because it covers so little ground. Re-run the script on
 production worlds only; the result does not transfer from small ones.
 

@@ -1,7 +1,7 @@
 # A unified plan for ten minerals
 
-**Status: building. Steps 0 to 3 are done.** Tin, mercury, lead veins and sea-floor copper are scored by
-`minerals.score_world`, and gold now draws on old belts. The new minerals get their own fields in step 6. Written 2026-12-13, revised for [seven papers](#what-the-seven-papers-changed), and
+**Status: building. Steps 0 to 4 are done.** Every type below but nitrates is scored by
+`minerals.score_world`. Gold now draws on old belts, and rift copper on old rifts and past latitude. The new minerals get their own fields in step 6. Written 2026-12-13, revised for [seven papers](#what-the-seven-papers-changed), and
 revised again 2026-12-14 for the terrain as it stands at commit `ba81c5f`. Every measured figure
 was taken on three full-size worlds made that day, `world_42_v3`, `world_1_v3` and `world_149_v3`,
 unless it says otherwise.
@@ -73,7 +73,7 @@ tin's, which is sourced, and mercury's and silver's, which are estimated.
 |---|---|---|---|
 | **Copper** | `supergene_copper`, `sediment_copper`, `porphyry`, `iocg` | As built, but rift copper also uses old rifts, and reads past latitude instead of today's rain | 35 / 30 / 10 / 10 (now 20 / 23 / 40 / 17) |
 | | **`seafloor_copper`** | Rock class `ophiolite`: slivers of old sea floor, as in Cyprus | 15 |
-| **Gold** | `placer_gold`, `orogenic_gold`, `epithermal_ls`, `epithermal_hs` | As built, with old belts added to `orogenic_gold`; `porphyry` and `iocg` dropped | 50 / 30 / 12 / 8 (now 15 / 40 / 15 / 15, and 10 / 5) |
+| **Gold** | `placer_gold`, `orogenic_gold`, `epithermal_ls`, `epithermal_hs` | As built, with old belts added to `orogenic_gold`; `porphyry` and `iocg` dropped | 55 / 35 / 8 / 2 (now 15 / 40 / 15 / 15, and 10 / 5); the 90 of rivers and belts together is sourced, the rest judgement |
 | **Iron** | **`bog_iron`** | `wetland` ground, full from 3 to 18 °C, gone below −2 and above 24 | 40 |
 | | `enriched_iron`, `kiruna_iron`, `bif_iron`, `channel_iron` | As built | 35 / 10 / 10 / 5 (now 50 / 10 / 35 / 5) |
 | **Tin** | **`tin_granite`** | Back-arc band, centred 4.6 km from the boundary, 3.1 km behind the arc; stronger in collisions and with more slip; mid depth. Present and old belts. 0.3 strength off granite and metamorphic rock (J). Clustered into a few rich provinces (invented) | 50 |
@@ -105,7 +105,7 @@ silver's**, which come from a published table less the deposits that hand miners
 |---|---|---|
 | Silver | Porphyry goes to zero; veins rise | Porphyry ore holds about 2 g/t silver and 0.5% copper (*Cox & Singer*). Before 1900, copper came from [high-grade veins](https://historytogo.utah.gov/copper-mining-oquirrh/); open-pit porphyry mining began about 1905 |
 | | Lead veins outrank other lead | Most early silver was refined from lead, and galena typically carries [0.1 to 0.5% silver](https://consensus.app/papers/details/w:199dd368-ea6a-4946-89fd-027fb4ee7589/?utm_source=claude_desktop). By my arithmetic, veins and replacements give about 0.35 to 1%, and the clastic and limestone deposits that report silver about 0.13 to 0.14% |
-| Gold | Placers lead; porphyry and iron oxide types drop out | Free gold needs no crushing, so placers [dominated early production](https://consensus.app/papers/details/w:f8f80186-f5e3-4e2b-9e68-672c6bb3081f/?utm_source=claude_desktop) in most Australian goldfields. Porphyry ore holds 0.1 g/t |
+| Gold | Placers lead; porphyry and iron oxide types drop out | Placers gave 87 to 88% of the world's gold in 1848–75 (*De Launay*); see [Amounts between minerals](#amounts-between-minerals). Free gold needs no crushing, so placers [dominated early production](https://consensus.app/papers/details/w:f8f80186-f5e3-4e2b-9e68-672c6bb3081f/?utm_source=claude_desktop) in most Australian goldfields. Porphyry ore holds 0.1 g/t |
 | Copper | Weathered and sediment-hosted ore lead | Bronze Age smelters in the Urals and Kazakhstan used [weathered ore and copper sandstone](https://consensus.app/papers/details/w:4113895f-cb62-4456-8c87-c9520ca54eda/?utm_source=claude_desktop) |
 | | Sea-floor ore added | Such bodies have been worked [since prehistoric times](https://consensus.app/papers/details/w:a89972bf-e27f-48c7-ab7a-dbcf7530bc4d/?utm_source=claude_desktop). Its 15% is a judgement |
 | Iron | Bog iron added; raw iron formation falls | Bog ore was widely worked in early [Central European](https://consensus.app/papers/details/w:82f3a092-c9ad-47e2-b7d6-dcd0151488ec/?utm_source=claude_desktop) smelting and reaches 45% iron. Raw iron formation is hard and poor (general knowledge, unsourced) |
@@ -114,6 +114,39 @@ silver's**, which come from a published table less the deposits that hand miners
 
 Tin, mercury, flint and coal keep their rules. Deep coal would be out of reach, but the model has
 no depth for seams.
+
+**Gold's shares rest on output figures.** Placers gave 87 to 88% of the world's gold in 1848–75
+(*De Launay* 1908, p. 95, as cited by Spurr 1925). Most United States gold came from placers until
+1873; California to 1965 was 64% placer (68.2 of 106.1 million ounces) and the Yukon basin about 98%
+(*Koschmann & Bergendahl* 1968). Russia over its whole history is about 75% placer (*Kuznetsov et al.*
+2022). Early miners worked mostly near the source, which the model scores as mountain-belt gold, so the
+90% of placers is split 55 to rivers and 35 to belts. That split, and the 8 / 2 between the vein types,
+is judgement.
+
+### Amounts between minerals
+
+Each `field_resource_*` is scaled on its own, so it says where a mineral is, not how much. The
+minerals should also stand in set amounts to each other, held **on average across worlds**, so one
+world can be rich in silver and another poor in gold. The method is not designed yet. The proposal is
+one fixed factor per mineral, set on the tuning worlds together, shipped with every world (in the
+manifest, say) and never rescaled per world; the sim multiplies each map by it.
+
+Pre-industrial output to base it on, tonnes a year. These are amounts mined, not what is in the ground:
+
+| Mineral | Output | When, and source |
+|---|---|---|
+| Gold | about 18 | c. 1800 |
+| Silver | about 880 | c. 1800. About 32 times gold by weight over 1493–1850 (Soetbeer's table, *Encyclopaedia Britannica*, 9th ed., vol. 16, p. 757); 22 to 50 times after 1740 |
+| Mercury | over 600 | *Nriagu* 1994. Counts only what Spanish American silver mining lost, so a minimum |
+| Tin | about 4,000 | c. 1800, from a weak secondary source |
+| Copper | about 10,000 | Start of the Industrial Revolution (*Hong et al.* 1996) |
+| Lead | about 100,000 | c. 1680 (*Settle & Patterson* 1980, *Science* 207, 1167, p. 1169); about 100 times silver |
+| Iron | several hundred thousand | c. 1800; rough |
+| Coal | 10 to 15 million | Britain alone, c. 1800 |
+| Flint, nitrates | none found | |
+
+These figures and the gold sources above came from a side chat. I have not checked them against the
+originals.
 
 ### Why, and how far to trust each
 
@@ -136,7 +169,7 @@ An earlier draft said tin needs old, weathered sediment as a source, which the m
 see. *Lehmann* argues that tin-enriched source rock has never been shown to be necessary: how
 far the granite evolved matters more. Other authors disagree, so that gap matters less than I
 first said.
-The rock map now helps: 55 to 68% of tin's score falls on granite or metamorphic rock. On the `_cal`
+The rock map now helps: 58 to 77% of tin's score falls on granite or metamorphic rock. On the `_cal`
 worlds, before clustering, the rock term alone raised it from 21–28% to 47–56%.
 
 What the belt does miss is patchiness: four regions gave about 85% of all tin. You chose to copy
@@ -147,8 +180,8 @@ that, so each world gets **four tin provinces holding 85% of its tin**:
   held only 31 to 71%.
 - Tin elsewhere is dimmed until the four hold 85%, which leaves it about a fiftieth of its
   strength. That is below the 0.1 mark everywhere, so most belts will look empty of tin.
-- The four cover 3.7 to 5.3% of land, and the nearest two are 39 to 66 km apart. The richest
-  holds 29 to 38% of the tin and the fourth 9 to 14%.
+- The four cover 3.1 to 5.5% of land, and the nearest two are 12 to 46 km apart. The richest
+  holds 33 to 41% of the tin and the fourth 9 to 13%.
 - I chose the patch size (J). Larger patches gave uneven worlds: at half this noise frequency,
   the four covered anything from 10 to 25% of land.
 
@@ -219,7 +252,7 @@ two families.
   [within 200 km of the edge of thick lithosphere](https://spiral.imperial.ac.uk/handle/10044/1/80518),
   hence the craton term. Those cratons rest on invented old belts.
 - *Limestone-hosted*, inland of mountain belts. It needs both limestone and a
-  foreland, and the model now has both. It covers 3.9 to 4.8% of land. *Leach* confirms the setting, and that
+  foreland, and the model now has both. It covers 2.5 to 3.2% of land. *Leach* confirms the setting, and that
   the kind of mountain belt does not matter much. Single deposits hold 48 Mt of lead, or
   roughly 65 to 75 with the districts reported only as totals, against about 140 to 160 for
   clastic. Veins, replacements and skarns add about a fifth of all lead in *Cox & Singer*.
@@ -288,11 +321,11 @@ that sinks slowly, [0.1 to 0.2 mm a year and not over 0.5](https://consensus.app
 which is typical of forelands. Sinking must nearly match peat growth: the limit is 1.18 times it
 (*Bohacs & Suter*). Passive margins, forelands and rifts can all meet that. The same paper calls
 coastal plains the most important coal-forming areas, and shows the sea controlling the water
-table at least 40 km inland. So the once-flooded plain scores 0.6. Forelands of old belts carry 39 to 46% of
+table at least 40 km inland. So the once-flooded plain scores 0.6. Forelands of old belts add 22 to 28% of
 coal, so inland coalfields appear.
 Earth's coal records where each plate sat 50 to 300 million years ago, so the rule asks whether
-the ground was wet *then*, not today: 38 to 42% of coal lies on ground with under 500 mm of rain now.
-It covers 18 to 19% of land, which may be too much; tighten it in the viewer check. Peat, a separate
+the ground was wet *then*, not today: 34 to 41% of coal lies on ground with under 500 mm of rain now.
+It covers 14 to 15% of land, which may still be too much; tighten it in the viewer check. Peat, a separate
 fuel, is now mapped in `soil`, on 1 to 3% of land.
 
 ---
@@ -324,17 +357,17 @@ tin, and correcting back-arc stretching moved the epithermal types and hot-sprin
 
 | Type | Land scoring above 0.1 | Note |
 |---|---|---|
-| `tin_granite` / `placer_tin` | 0.5–0.9% / 0.03–0.05% | Before clustering, 5.1–5.9% and 0.1–0.3%. Placer tin is now only about 5 to 9 km² a world. Overlaps porphyry by only 0.01–0.04 |
-| `vein_lead` | 19–21% | Broadest metal type, even after halving the band, which had covered 32–35% |
+| `tin_granite` / `placer_tin` | 0.4–0.7% / 0.03–0.06% | Before clustering, 5.1–5.9% and 0.1–0.3%. Placer tin is now only about 5 to 9 km² a world. Overlaps porphyry by only 0.01–0.04 |
+| `vein_lead` | 15–16% | Broadest metal type, even after halving the band, which had covered 32–35% |
 | `margin_lead` | 15–17% | Broad and weak; its peak is 0.35 |
-| `rift_lead` | 1.7–2.1% | |
-| `carbonate_lead` | 3.9–4.8% | |
+| `rift_lead` | 0.8–1.3% | |
+| `carbonate_lead` | 2.5–3.2% | |
 | `epithermal_ls` / `epithermal_hs` | 1.7–2.2% / 2.6–5.9% | Before the stretching was corrected, 2.5–4.3% and 2.3–5.0% |
 | `seafloor_copper` | 1.0% | The area is set by the rock map |
 | `hot_spring_mercury` / `silica_carbonate_mercury` | 3.6–6.7% / 0.3–0.7% | |
-| `bog_iron` | 1.3–2.5% | |
+| `bog_iron` | 1.3–2.4% | |
 | `flint` | 13.6–13.8% | |
-| `coal` | 18–19% | |
+| `coal` | 14–15% | 18–19% before the drowned plain was held to exactly a fifth of the land and old belts were made patchy |
 | `nitrate` | 0.1–0.8% | |
 
 Every type appeared on every world. One set of weights per resource was fitted to all three, and
@@ -342,12 +375,12 @@ this is the furthest any type then strays from its share:
 
 | Resource | Worst stray, points | Which |
 |---|---|---|
-| Lead | 2.8 | `carbonate_lead` |
-| Tin | 4.5 | Both |
-| Iron | 6.3 | `bog_iron` |
-| Silver | 3.8 | `epithermal_ls` |
-| Copper | 8.2 | `supergene_copper`, then `sediment_copper` |
-| Gold | 6.1 | `placer_gold` |
+| Lead | 4.5 | `carbonate_lead` |
+| Tin | 6.1 | Both |
+| Iron | 6.1 | `bog_iron` |
+| Silver | 3.1 | `epithermal_ls` |
+| Copper | 7.5 | `supergene_copper` |
+| Gold | 4.7 | `placer_gold`, on the approved 55 / 35 / 8 / 2 |
 | Mercury | 9.8 | Both; the limit is 10 |
 
 Clustering tin barely touches silver: tin ore still carries 10% of it on each world. Three worlds are
@@ -355,7 +388,8 @@ few, so expect a wider spread on others.
 
 **One byte is too coarse for some mixes.** Weights are set so that a small, rich type such as
 placers can outscore a broad, weak one. The broad one is then squeezed into a few steps out of
-255: the weakest type peaks at 1 in silver, 2 in gold and 5 in copper and iron. Most of their
+255: the weakest type peaks at 1 in silver, under 1 in gold (`epithermal_hs`, at 2%) and 4 to 5 in copper
+and iron. Most of their
 ground would round to zero. Store these fields in 16 bits, or export the deposit types separately.
 
 ---
@@ -392,10 +426,19 @@ deeply worn, so they keep tin, lead veins, orogenic gold and coal forelands, and
 porphyry or mercury ore. Old rifts keep rift copper and rift lead.
 
 Old tin and lead veins score 0.35 of present ones, and old gold half of that (J). Old belts then
-carry 23 to 33% of tin (45 to 49% before clustering), 34 to 46% of lead veins, and 67 to 73% of orogenic gold. **The gold figure
-looks high**; lower its factor if the map looks wrong.
+carry 8 to 20% of tin, 22 to 33% of lead veins, and 52 to 56% of orogenic gold.
 
-**Built for tin, lead veins and orogenic gold;** rift copper, rift lead and coal follow in step 4. `minerals.belts` draws the old belts' axis, back-arc and vein bands and the old
+**An old belt is known only by where it ran,** so on distance alone a short one scored as a smooth oval
+ringed by lead veins. Two pieces of invented noise now break that up (J):
+
+- **A bend.** Each cell reads the old belts from a point about 1 km away (100 km on Earth), moving smoothly
+  across the world. Rough noise, or a bend as wide as the belts, shredded the old rifts, which are under
+  1 km wide. The ore then stands up to a bend away from the old belt's granite; that cost 1 to 3 points of
+  the old ore lying on granite.
+- **Strength along the belt,** half on average, gone in places and full in others, as rate does along a
+  present belt. This is what cut old belts' share of gold from 67–73% to 52–56%.
+
+**Built.** `minerals.belts` draws the old belts' axis, back-arc and vein bands and the old
 rifts. New worlds export what it needs: `fossil_overriding` and `fossil_rift_dist_km`. The `_v3` worlds were made just
 before, but both can be drawn again from the seed; everything that can be compared matches exactly.
 
@@ -418,6 +461,9 @@ across both sides of a boundary, which face opposite ways, and 44% of them ended
 their own plate. Now the motions of the two plates add up to the closing rate, and a test checks it.
 
 ### 3. Past wet and salty belts
+
+**Built,** from `plates.paleolatitude`. The poles the plates turn about are not exported, so scoring a saved
+world draws its plates again from the seed, and refuses if the generator has since changed them.
 
 - **Coal** scores where past latitude was wet: below about 15°, or 40 to 75°. Coal older than
   250 million years formed [near 25 °C with 1,300 mm of rain](https://consensus.app/papers/details/w:25dec7f1-0ba7-45c1-95b8-f971f0109428/?utm_source=claude_desktop),
@@ -449,16 +495,16 @@ the surface.
 
 ## Build order
 
-Steps 0 (the belt width) to 3 are done. Step 4 is next.
+Steps 0 (the belt width) to 4 are done. Step 5 is next.
 
 | Step | Work | Effort | Done when |
 |---|---|---|---|
 | 1. New worlds | Generate three at n=785 with the current generator, one at a time. **Done 2026-12-14** | Machine time | The terrain is no worse than on the `_cal` worlds (below) |
 | 2. Inputs | Pass the old belts' upper side, old rifts and upper-plate motion to the scoring, and export them; back-arc, vein and fault bands. **Done 2026-12-14** | Small | Values rebuilt from a saved seed match the exported ones |
 | 3. Boundary metals | Tin (both) and its provinces, mercury (both), `vein_lead`, `seafloor_copper`, back-arc stretching; old belts added to `orogenic_gold`, and so to its placers. **Done 2026-12-14** | Medium | Tin peaks 3.1 km inland of porphyry; four provinces hold 85% of it; mercury is zero on high-uplift ground; nothing from an arc on the lower plate |
-| 4. Sedimentary types | `rift_lead`, `margin_lead`, `carbonate_lead`, `flint`, `coal`, `bog_iron`; rift copper moved to past latitude and old rifts | Medium | Flint and `carbonate_lead` never score off limestone; coal is zero at past latitudes of 15–40° and above 75°; bog iron is zero off `wetland` |
+| 4. Sedimentary types | `rift_lead`, `margin_lead`, `carbonate_lead`, `flint`, `coal`, `bog_iron`; rift copper moved to past latitude and old rifts. **Done 2026-12-14** | Medium | Flint and `carbonate_lead` never score off limestone; coal is zero at past latitudes of 15–40° and above 75°; bog iron is zero off `wetland` |
 | 5. Nitrates and silver | `nitrate`; silver from existing and lead types | Small | Nitrate is zero above 15 mm and on ice |
-| 6. Tune and export | One re-tune of all types to the pre-industrial shares; seven new `field_resource_*` fields, all ten at 16 bits; weights, manifest, viewer check, README | Medium | Each type within 10 points of its share on every tuning world |
+| 6. Tune and export | One re-tune of all types to the pre-industrial shares; seven new `field_resource_*` fields, all ten at 16 bits; one factor per mineral for the [amounts between them](#amounts-between-minerals); weights, manifest, viewer check, README | Medium | Each type within 10 points of its share on every tuning world |
 
 **Step 3 on the three worlds:** four provinces hold 85% of the tin, mercury is zero where uplift is at its
 maximum, and no arc ore stands on a lower plate. With uplift and rock held the same, tin peaks 3.1 km inland
@@ -467,6 +513,15 @@ of porphyry. On the worlds it averages 2.0 to 2.8 km, since uplift, rock and the
 **Step 3 changed the shipped gold map,** and step 6 will change copper, iron and gold again. With the old
 weights, old belts would have pushed orogenic gold to 58 to 67% of the map, so gold was re-tuned to the same
 modern shares. The pre-industrial ones still wait for step 6.
+
+**Step 4 on the three worlds** meets all its conditions, and the types cover what the prototype said they would.
+It changed the shipped copper map: old rifts and past latitude raised rift copper to 32 to 47% of it, so
+copper was re-tuned to its modern shares too. Rift copper is now steadier, at 17 to 27% of copper against 15 to 35%.
+
+**First look at the maps.** Coal fills broad basins, lead follows rifts and coasts, and flint follows low
+limestone. Old belts were drawn as smooth ovals, and are now bent and patchy ([above](#1-ore-in-old-belts-and-old-rifts));
+gold and copper were re-tuned again for that. Still to settle in step 6: `margin_lead` outlines most of the
+world's passive coasts.
 
 **The new worlds are as good as the `_cal` ones, and miss the same targets.** They were made because
 the `_cal` worlds predate the whole-run sinking limit, the savanna rule and the salt flats. They use
@@ -636,7 +691,7 @@ Citations were checked against Crossref.
 
 ## Decisions taken
 
-All six were yours, on 2026-12-14.
+All were yours, on 2026-12-14.
 
 | # | Question | Decision |
 |---|---|---|
@@ -646,6 +701,8 @@ All six were yours, on 2026-12-14.
 | 4 | Cluster tin into a few rich provinces, as on Earth? | **Yes**, against my default. The provinces are invented; their number and 85% share copy *Lehmann* |
 | 5 | Accept ore belts on flat ground? | Yes. Old belts stay invisible in the terrain |
 | 6 | When to make new worlds? | **Before building**, not after as I had proposed, one at a time |
+| 7 | Gold shares | **55 / 35 / 8 / 2** for rivers, mountain belts, and the two vein types, approved in a side chat. They replace my 50 / 30 / 12 / 8 |
+| 8 | Should the minerals have amounts relative to each other? | **Yes**, from research, holding on average across worlds, not exactly in each. The method is still to design: see [Amounts between minerals](#amounts-between-minerals) |
 
 ## Evidence quality
 

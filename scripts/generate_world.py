@@ -435,11 +435,13 @@ def main():
     # Where iron formation lies inside the cratons, and which tin belts are rich, is invented,
     # from noise on sub-seeds of the world seed. See terrain/minerals.py.
     ore = minerals.resources(minerals.score_world(grid, args.seed, dict(
-        tectonics, land_mask=land,
+        tectonics, land_mask=land, elevation=z, margin_class=margin,
+        foreland=crust.foreland, wetland=wetland,
         # The climate that ships, solved on the reflooded coastline.
         precipitation_mm=clim.precipitation_mm, temperature_c=clim.temperature_c,
         # The rivers that ship, for what they carry off a lode and drop downstream.
-        flow_receiver=fr.rec, slope=slope, river_width_m=hyd.river_width_m), plate_params))
+        flow_receiver=fr.rec, slope=slope, river_width_m=hyd.river_width_m), plate_params,
+        drawn=crust.plates))
     print("    " + ", ".join(
         f"{name} on {grid.area[land & (score > 0.1)].sum() / grid.area[land].sum():.1%} "
         f"of land (peak {score.max():.2f})" for name, score in ore.items()))

@@ -352,7 +352,9 @@ anything was measured; where an item below reports a measurement, the item is ri
      so iron formation covers 4.3 to 4.5% of land regardless of seed, while copper and gold
      move with the plates. Making it vary would mean drawing the shares themselves from the
      seed.
-6. **Climate overlay (S). Done.** Three types now read the shipped rainfall and temperature,
+6. **Climate overlay (S). Done, then changed for rift copper.** It now reads the latitude the
+   rift stood at 100 million years ago instead of today's rain, and old rifts carry it too; see
+   [mineral-plan.md](mineral-plan.md). What follows is the first version. Three types read the shipped rainfall and temperature,
    and each only scales a type the plates or the cratons already put there:
 
    - `supergene_copper` is a porphyry with rain enough to leach it and not enough to erode
