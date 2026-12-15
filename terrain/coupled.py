@@ -170,7 +170,7 @@ def routed_discharge(grid, z, weight, is_ocean):
 def run(grid, z0, uplift_m_per_myr, is_ocean, lem: stage2.LemParams = None,
         clim: climate_mod.ClimateParams = None, passes=3, steps_per_pass=200,
         discharge_floor=DISCHARGE_FLOOR, verbose=False, seasonal=True,
-        erodibility=None) -> CoupledResult:
+        erodibility=None, hydro: hydrology.HydrologyParams = None) -> CoupledResult:
     """Alternate erosion and climate until the pair stops moving.
 
     The loop now runs in both directions. Climate drives erosion through discharge, as it
@@ -185,6 +185,8 @@ def run(grid, z0, uplift_m_per_myr, is_ocean, lem: stage2.LemParams = None,
     differs by 22% at the median cell and correlates only 0.82 in the log. The gap is the
     migrating rain band, which an equinox-only solve never moves -- so a monsoon belt comes
     out permanently dry, and erosion would then be coupled to a year that never happens.
+
+    `hydro` sizes the lakes each pass; None is the stage default.
     """
     lem = lem or stage2.LemParams()
     land_mask = ~np.asarray(is_ocean)
@@ -222,7 +224,7 @@ def run(grid, z0, uplift_m_per_myr, is_ocean, lem: stage2.LemParams = None,
         z, sediment, subsided = res.elevation, res.sediment_m, res.subsided_m
         discharge = routed_discharge(grid, z, weight, is_ocean)
         lakes = hydrology.analyse(grid, z, is_ocean, cl.precipitation_mm,
-                                  cl.temperature_c).lake_mask
+                                  cl.temperature_c, hydro).lake_mask
 
         moved = float(np.abs(z[land_mask] - before[land_mask]).mean())
         convergence.append((p_i, moved, float(z[land_mask].max()),

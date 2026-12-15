@@ -17,7 +17,7 @@ import numpy as np
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
-from terrain import biomes, climate, export, koppen, metrics, plates  # noqa: E402
+from terrain import biomes, climate, export, koppen, metrics, plates, scale  # noqa: E402
 
 # Distances from the coast that count as the coast and as the interior, km. The interior was
 # 16 km, the last band of the table in `climate._annual_anchor_scale`, but that far inland
@@ -109,7 +109,8 @@ def main():
                 print(field_hash({k: d[k] for k in d.files if k.startswith("field_")}), w)
                 continue
             n = int(d["_n"])
-        table[pathlib.Path(w).name] = stats(*export.load_native(path, grid=load_or_build(n),
+        grid = load_or_build(n, scale.small().radius_km)
+        table[pathlib.Path(w).name] = stats(*export.load_native(path, grid=grid,
                                                                      monthly=False))
     if not table:
         return

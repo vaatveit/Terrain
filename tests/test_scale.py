@@ -1,0 +1,93 @@
+"""Planet sizes: the parameter set for each size, and the generator's default size.
+
+Run:  .venv\\Scripts\\python.exe -m pytest tests -q
+"""
+
+import json
+import pathlib
+import subprocess
+import sys
+
+import numpy as np
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+
+from terrain import (  # noqa: E402
+    climate, coupled, glacial, hydrology, minerals, scale, stage1, stage2,
+)
+from terrain.grid import build_goldberg  # noqa: E402
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+
+def test_small_is_the_stage_defaults():
+    s = scale.small()
+    assert s.name == "small"
+    assert s.radius_km is None and s.max_passes == 3 and s.settle_m == 0.0
+    assert s.lem == stage2.LemParams() and s.climate == climate.ClimateParams()
+    assert s.hydrology == hydrology.HydrologyParams() and s.minerals == minerals.MineralParams()
+    assert s.crust == stage1.CrustParams() and s.glacial == glacial.GlacialParams()
+
+
+def test_earth_carries_the_spec_values():
+    e = scale.earth()
+    assert e.name == "earth"
+    assert e.radius_km == 6371.0 and e.max_passes == 6 and e.settle_m == 40.0
+    assert (e.crust.t_continental_km, e.crust.t_oceanic_km, e.crust.relief_km) == (35.0, 7.0, 3.0)
+    assert e.crust.min_island_area_km2 == 1000.0
+    assert (e.plates.convergent_thickening_km, e.plates.divergent_thinning_km) == (15.0, 8.0)
+    assert (e.plates.u_max_m_per_myr, e.plates.craton_floor_m_per_myr) == (1200.0, 20.0)
+    assert (e.lem.n, e.lem.m, e.lem.K, e.lem.D, e.lem.max_subsidence_m) == (2.0, 0.9, 1.14e-8, 0.05, 1500.0)
+    assert e.lem.G == 0.0
+    assert (e.glacial.K, e.glacial.slope_baseline_km) == (2e-2, 120.0)
+    assert (e.glacial.min_flux_km3_per_yr, e.glacial.max_incision_per_step_m) == (1e-2, 25.0)
+    h = e.hydrology
+    assert (h.endorheic_margin_m, h.channel_threshold_km3_per_yr, h.min_lake_area_km2) == (5.0, 0.5, 400.0)
+
+
+def test_get_finds_each_size_by_name():
+    assert scale.get("small") == scale.small() and scale.get("earth") == scale.earth()
+
+
+def test_a_small_world_does_not_record_new_settings(monkeypatch):
+    # No setting is new yet, so list two existing ones to prove the record honours the list.
+    monkeypatch.setitem(scale.NEW_SETTINGS, climate.ClimateParams, ("eddy", "wind_seed"))
+    p = climate.ClimateParams()
+    small, earth = scale.recorded(p, scale.small()), scale.recorded(p, scale.earth())
+    for name in scale.NEW_SETTINGS[climate.ClimateParams]:
+        assert name not in small and name in earth
+    assert earth == p.__dict__
+    assert small == {k: v for k, v in p.__dict__.items() if k not in ("eddy", "wind_seed")}
+    # A type with no new settings is recorded whole on either size.
+    lem = stage2.LemParams()
+    assert scale.recorded(lem, scale.small()) == lem.__dict__
+
+
+def test_the_erosion_loop_uses_the_hydrology_it_is_given(monkeypatch):
+    g = build_goldberg(32)
+    crust = stage1.generate_crust_tectonic(g, seed=1)
+    given = hydrology.HydrologyParams(min_lake_area_km2=0.5)
+    seen = []
+    analyse = hydrology.analyse
+
+    def spy(*args, **kwargs):
+        seen.append(kwargs.get("params", args[5] if len(args) > 5 else None))
+        return analyse(*args, **kwargs)
+
+    monkeypatch.setattr(hydrology, "analyse", spy)
+    coupled.run(g, crust.elevation, crust.uplift, ~crust.land_mask, passes=2,
+                steps_per_pass=2, hydro=given)
+    assert len(seen) == 2 and all(p is given for p in seen)
+
+
+def test_the_default_size_is_earth_and_is_announced(tmp_path):
+    script = ROOT / "scripts" / "generate_world.py"
+    out = subprocess.run([sys.executable, str(script), "--n", "16", "--seed", "1",
+                          "--steps", "2", "--passes", "1", "--out", str(tmp_path)],
+                         check=True, capture_output=True, text=True).stdout
+    assert "Earth size" in out.splitlines()[0]
+    manifest = json.loads((tmp_path / "manifest.json").read_text())
+    assert manifest["grid"]["radius_km"] == 6371.0
+    assert manifest["params"]["size"] == "earth"
+    with np.load(tmp_path / "world.npz") as d:
+        assert json.loads(str(d["_params_json"]))["size"] == "earth"

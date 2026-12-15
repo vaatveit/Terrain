@@ -291,7 +291,8 @@ def test_a_generated_world_ships_the_plate_fields_its_seed_gives(tmp_path):
     fields shipped can still be scored with them."""
     script = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "generate_world.py"
     subprocess.run([sys.executable, str(script), "--n", "32", "--seed", "3", "--steps", "2",
-                    "--passes", "1", "--out", str(tmp_path)], check=True, capture_output=True)
+                    "--passes", "1", "--size", "small", "--out", str(tmp_path)],
+                   check=True, capture_output=True)
     g, fields, meta = export.load_native(tmp_path / "world.npz")
     pp = plates.PlateParams(**meta["params"]["plates"])
     pl = plates.build_plates(g, pp, meta["seed"])

@@ -24,7 +24,7 @@ import numpy as np
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
-from terrain import export, minerals, plates  # noqa: E402
+from terrain import export, minerals, plates, scale  # noqa: E402
 
 from generate_world import load_or_build  # noqa: E402
 
@@ -74,7 +74,7 @@ OUTPUT = {
 def type_mass(world_dir):
     """Each deposit type's score summed over area, per unit of the world's land area."""
     d = np.load(pathlib.Path(world_dir) / "world.npz", allow_pickle=False)
-    grid = load_or_build(int(d["_n"]))
+    grid = load_or_build(int(d["_n"]), scale.small().radius_km)   # the worlds it tunes on
     _, fields, meta = export.load_native(pathlib.Path(world_dir) / "world.npz", grid=grid,
                                          monthly=False)
     # The belts this world was built with; a world may lack the newest parameters.

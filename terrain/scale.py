@@ -1,0 +1,83 @@
+"""Planet sizes: one full set of stage parameters for each.
+
+`small` is the 100 m-cell planet every stage default was tuned on (64.9 km radius at
+n=785), and is exactly those defaults. `earth` is radius 6,371 km. Its values are the
+retuned set in spikes/earth_radius.py, except the stream-power exponents and K, which the
+Earth-scale design changes (docs/superpowers/specs/2026-12-15-earth-scale-terrain-design.md,
+Part 1). The stage defaults stay small, so tests that use them keep their meaning.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+
+from terrain import climate, glacial, hydrology, minerals, plates, stage1, stage2
+from terrain.grid import R_EARTH_KM
+
+
+@dataclasses.dataclass(frozen=True)
+class Scale:
+    name: str                 # "small" or "earth"
+    radius_km: float | None   # None: 100 m cells, so the radius follows n
+    crust: stage1.CrustParams
+    plates: plates.PlateParams
+    lem: stage2.LemParams
+    climate: climate.ClimateParams
+    glacial: glacial.GlacialParams
+    hydrology: hydrology.HydrologyParams
+    minerals: minerals.MineralParams
+    max_passes: int           # most erosion passes; not used by coupled.run yet
+    settle_m: float           # mean |dz| a pass under which erosion counts as settled
+
+
+# Settings added for Earth size. A small world leaves them out of its record, so its
+# files stay as they were before the settings existed.
+NEW_SETTINGS: dict[type, tuple[str, ...]] = {}
+
+
+def small() -> Scale:
+    return Scale(name="small", radius_km=None, crust=stage1.CrustParams(),
+                 plates=plates.PlateParams(), lem=stage2.LemParams(),
+                 climate=climate.ClimateParams(), glacial=glacial.GlacialParams(),
+                 hydrology=hydrology.HydrologyParams(), minerals=minerals.MineralParams(),
+                 max_passes=3, settle_m=0.0)
+
+
+def earth() -> Scale:
+    return Scale(
+        name="earth", radius_km=R_EARTH_KM,
+        # spikes/earth_radius.py: CRUST_THICKNESS and MIN_ISLAND_AREA_KM2.
+        crust=stage1.CrustParams(t_continental_km=35.0, t_oceanic_km=7.0, relief_km=3.0,
+                                 min_island_area_km2=1000.0),
+        # spikes/earth_radius.py: BOUNDARY_THICKNESS and UPLIFT.
+        plates=plates.PlateParams(convergent_thickening_km=15.0, divergent_thinning_km=8.0,
+                                  u_max_m_per_myr=1200.0, craton_floor_m_per_myr=20.0),
+        # D and max_subsidence_m from spikes/earth_radius.py LEM. n, m and K from the design:
+        # slope exponent 2, theta 0.45 kept. G starts at 0, as in the spike; Task 5 tests 0.5.
+        lem=stage2.LemParams(n=2.0, m=0.9, K=1.14e-8, D=0.05, G=0.0, max_subsidence_m=1500.0),
+        climate=climate.ClimateParams(),
+        # spikes/earth_radius.py: GLACIAL.
+        glacial=glacial.GlacialParams(K=2e-2, slope_baseline_km=120.0,
+                                      min_flux_km3_per_yr=1e-2, max_incision_per_step_m=25.0),
+        # spikes/earth_radius.py: HYDROLOGY.
+        hydrology=hydrology.HydrologyParams(endorheic_margin_m=5.0,
+                                            channel_threshold_km3_per_yr=0.5,
+                                            min_lake_area_km2=400.0),
+        minerals=minerals.MineralParams(),
+        max_passes=6, settle_m=40.0)
+
+
+SIZES = {"small": small, "earth": earth}
+
+
+def get(name: str) -> Scale:
+    return SIZES[name]()
+
+
+def recorded(params, scale: Scale) -> dict:
+    """A parameter set as the manifest stores it: every field, less NEW_SETTINGS when small."""
+    out = dict(params.__dict__)
+    if scale.name == "small":
+        for name in NEW_SETTINGS.get(type(params), ()):
+            out.pop(name, None)
+    return out
