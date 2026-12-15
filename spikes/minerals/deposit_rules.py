@@ -71,9 +71,8 @@ for w in ARGS.worlds or WORLDS:
     facts["silica-carbonate mercury within 1 km of ophiolite, %"] = 100 * mass(
         S["silica_carbonate_mercury"] * by_ophiolite) / mass(S["silica_carbonate_mercury"])
 
-    # Nitrate, the one type still to build.
-    open_ground = land & ~ice & ~lake; dry = open_ground * ramp(P, (15, 3)) * shallow
-    S["nitrate"] = dry * np.where(C < 5, .3, 1.)
+    # Nitrate and salt.
+    open_ground = land & ~ice & ~lake
     facts["nitrate score on ground at or above 5 C, %"] = 100 * mass(S["nitrate"] * (C >= 5)) / mass(S["nitrate"])
     hp = hydrology.HydrologyParams()
     salt = hydrology.salt_flat(g, f["flow_receiver"], F("discharge_km3_per_yr"), land, lake, ice, F("sediment_m"), f["slope"], P, C, hp)

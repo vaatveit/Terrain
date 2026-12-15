@@ -42,6 +42,12 @@ SHARES = {
              "epithermal_ls": 0.15, "porphyry": 0.10, "iocg": 0.05},
     "iron": {"enriched_iron": 0.50, "bif_iron": 0.35, "kiruna_iron": 0.10,
              "channel_iron": 0.05},
+    # Silver's are already pre-industrial: past output, reserves and resources by deposit type
+    # (Arribas et al. 2020, Fig. 2), less the giants opened after about 1880, with sea-floor
+    # sulfides cut to 4 and limestone lead given 2. See mineral-plan.md.
+    "silver": {"epithermal_ls": 0.46, "epithermal_hs": 0.04, "vein_lead": 0.20,
+               "tin_granite": 0.10, "margin_lead": 0.05, "rift_lead": 0.05,
+               "carbonate_lead": 0.02, "sediment_copper": 0.04, "seafloor_copper": 0.04},
 }
 
 def type_mass(world_dir):

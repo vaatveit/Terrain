@@ -436,7 +436,7 @@ def main():
     # from noise on sub-seeds of the world seed. See terrain/minerals.py.
     ore = minerals.resources(minerals.score_world(grid, args.seed, dict(
         tectonics, land_mask=land, elevation=z, margin_class=margin,
-        foreland=crust.foreland, wetland=wetland,
+        foreland=crust.foreland, wetland=wetland, glacier=ice, lake_mask=hyd.lake_mask,
         # The climate that ships, solved on the reflooded coastline.
         precipitation_mm=clim.precipitation_mm, temperature_c=clim.temperature_c,
         # The rivers that ship, for what they carry off a lode and drop downstream.

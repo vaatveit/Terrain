@@ -1,6 +1,6 @@
 # A unified plan for ten minerals
 
-**Status: building. Steps 0 to 4 are done.** Every type below but nitrates is scored by
+**Status: building. Steps 0 to 5 are done.** Every type below is scored by
 `minerals.score_world`. Gold now draws on old belts, and rift copper on old rifts and past latitude. The new minerals get their own fields in step 6. Written 2026-12-13, revised for [seven papers](#what-the-seven-papers-changed), and
 revised again 2026-12-14 for the terrain as it stands at commit `ba81c5f`. Every measured figure
 was taken on three full-size worlds made that day, `world_42_v3`, `world_1_v3` and `world_149_v3`,
@@ -495,7 +495,7 @@ the surface.
 
 ## Build order
 
-Steps 0 (the belt width) to 4 are done. Step 5 is next.
+Steps 0 (the belt width) to 5 are done. Step 6 is next.
 
 | Step | Work | Effort | Done when |
 |---|---|---|---|
@@ -503,7 +503,7 @@ Steps 0 (the belt width) to 4 are done. Step 5 is next.
 | 2. Inputs | Pass the old belts' upper side, old rifts and upper-plate motion to the scoring, and export them; back-arc, vein and fault bands. **Done 2026-12-14** | Small | Values rebuilt from a saved seed match the exported ones |
 | 3. Boundary metals | Tin (both) and its provinces, mercury (both), `vein_lead`, `seafloor_copper`, back-arc stretching; old belts added to `orogenic_gold`, and so to its placers. **Done 2026-12-14** | Medium | Tin peaks 3.1 km inland of porphyry; four provinces hold 85% of it; mercury is zero on high-uplift ground; nothing from an arc on the lower plate |
 | 4. Sedimentary types | `rift_lead`, `margin_lead`, `carbonate_lead`, `flint`, `coal`, `bog_iron`; rift copper moved to past latitude and old rifts. **Done 2026-12-14** | Medium | Flint and `carbonate_lead` never score off limestone; coal is zero at past latitudes of 15–40° and above 75°; bog iron is zero off `wetland` |
-| 5. Nitrates and silver | `nitrate`; silver from existing and lead types | Small | Nitrate is zero above 15 mm and on ice |
+| 5. Nitrates and silver | `nitrate`; silver from existing and lead types. **Done 2026-12-14** | Small | Nitrate is zero above 15 mm and on ice |
 | 6. Tune and export | One re-tune of all types to the pre-industrial shares; seven new `field_resource_*` fields, all ten at 16 bits; one factor per mineral for the [amounts between them](#amounts-between-minerals); weights, manifest, viewer check, README | Medium | Each type within 10 points of its share on every tuning world |
 
 **Step 3 on the three worlds:** four provinces hold 85% of the tin, mercury is zero where uplift is at its
@@ -522,6 +522,11 @@ copper was re-tuned to its modern shares too. Rift copper is now steadier, at 17
 limestone. Old belts were drawn as smooth ovals, and are now bent and patchy ([above](#1-ore-in-old-belts-and-old-rifts));
 gold and copper were re-tuned again for that. Still to settle in step 6: `margin_lead` outlines most of the
 world's passive coasts.
+
+**Step 5 on the three worlds:** nitrate is zero wherever rain reaches 15 mm, and on ice, lakes and rivers.
+It covers 0.1 to 0.8% of land, and warm ground holds 13 to 34% of it. Silver is a fourth resource in
+`minerals.resources`, tuned to its shares: no type strays more than 3 points. It is not exported yet,
+because `margin_lead` peaks under one step of a byte.
 
 **The new worlds are as good as the `_cal` ones, and miss the same targets.** They were made because
 the `_cal` worlds predate the whole-run sinking limit, the savanna rule and the salt flats. They use

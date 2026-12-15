@@ -319,8 +319,8 @@ Which parts of a craton hold iron formation, 15% of it, is drawn from noise by
 most of its copper only near a craton margin, and where salts formed at the latitude it stood
 at 100 million years ago. Gold owes nothing to the cratons.
 
-`minerals.score_world` also scores tin, mercury, lead, flint, coal, bog iron and sea-floor copper.
-They have no field of their own yet; [mineral-plan.md](mineral-plan.md) says what is still to come.
+`minerals.score_world` also scores tin, mercury, lead, flint, coal, nitrate, bog iron and sea-floor
+copper, and `minerals.resources` also gives silver. They have no field of their own yet; [mineral-plan.md](mineral-plan.md) says what is still to come.
 
 They are a post-process on the tectonic fields above, so a saved world can be re-scored
 without regenerating it. That draws its plates again from the seed, to know where they once

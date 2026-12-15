@@ -95,6 +95,9 @@ basins:
     flint            the lowest of the limestone, for the deepest water
     coal             sediment in a foreland or rift, or on the plain a higher sea drowned
 
+`nitrate` reads today's climate alone: ground almost without rain, off ice, lakes and rivers,
+and not rising fast enough to wash it away.
+
 RIVERS CARRY THREE TYPES DOWNSTREAM. `placer_gold` is orogenic gold, `channel_iron` is
 enriched iron formation and `placer_tin`, which travels least, is tin. Each is picked up by
 the river below it and dropped where the river slackens. Each cell passes its load to its receiver and loses a little per cell, so what
@@ -163,6 +166,19 @@ class MineralParams:
     iron: dict = dataclasses.field(default_factory=lambda: {
         "enriched_iron": 0.3054, "bif_iron": 0.0777, "kiruna_iron": 0.2320,
         "channel_iron": 0.3847})
+    # Silver is not exported yet: it waits for 16-bit fields, since `margin_lead` peaks
+    # under one step of a byte here. Its shares are already the pre-industrial ones, from
+    # past output by deposit type: see the tuning script. On the same three worlds:
+    #
+    #     silver   epithermal_ls 46%   45 / 44 / 49      margin_lead    5%    5 /  5 /  5
+    #              epithermal_hs  4%    4 /  3 /  5      rift_lead      5%    5 /  6 /  4
+    #              vein_lead     20%   21 / 21 / 18      carbonate_lead 2%    2 /  2 /  2
+    #              tin_granite   10%   10 / 10 / 10      sediment_cu    4%    4 /  5 /  3
+    #                                                    seafloor_cu    4%    4 /  4 /  4
+    silver: dict = dataclasses.field(default_factory=lambda: {
+        "epithermal_ls": 0.4910, "epithermal_hs": 0.0257, "vein_lead": 0.0300,
+        "tin_granite": 0.2423, "margin_lead": 0.0076, "rift_lead": 0.0508,
+        "carbonate_lead": 0.0116, "sediment_copper": 0.1135, "seafloor_copper": 0.0270})
 
     # How far a river carries what it picks up, as a fraction of the sphere's radius:
     # 100 km on Earth, the distance fine gold is known to travel. The load a cell passes
@@ -209,6 +225,13 @@ class MineralParams:
     # Bog iron needs wetland that is neither frozen nor warm enough to rot its peat, C.
     bog_thaw_c: tuple = (-2.0, 3.0)
     bog_warm_c: tuple = (24.0, 18.0)
+    # Nitrate fell from the air onto ground that then stayed rainless. The signature is lost
+    # above about 15 mm a year and the mined districts get under 3 (Reich & Bao 2018). Ground
+    # below 5 C keeps a share: cold deserts hold as much, but the ore that was mined is in a
+    # warm one. JUDGEMENT, both of the last.
+    nitrate_rain_mm: tuple = (15.0, 3.0)
+    nitrate_cold_c: float = 5.0
+    nitrate_cold_share: float = 0.3
 
     # The bands of `belts` that uplift has no use for. Behind the arc, as a fraction of the
     # sphere's radius: 300 km on Earth, between the copper and the tin of the Andes (Lehmann
@@ -557,6 +580,7 @@ def deposit_scores(*, land_mask, is_continental, boundary_stress, boundary_speed
                    fossil_belt_dist_km, fossil_subduction, fossil_overriding,
                    fossil_rift_dist_km, rock, foreland, wetland, ophiolite_km,
                    passive_coast_km, low_limestone, drowned, past_latitude, old_latitude,
+                   glacier, lake_mask,
                    cell_km, radius_km,
                    plate_params: plates.PlateParams, subduction=None, overriding=None,
                    tin_provinces=None, old_strength=None, params: MineralParams = None):
@@ -641,6 +665,8 @@ def deposit_scores(*, land_mask, is_continental, boundary_stress, boundary_speed
     sunk = np.where(np.asarray(uplift) < p.coal_max_uplift, 1.0, 0.0) * np.maximum(
         wide_rift, p.drowned_coal_share * (ground & np.asarray(drowned, dtype=bool)))
     bog = ground & np.asarray(wetland, dtype=bool)
+    open_ground = ground & ~np.asarray(glacier, dtype=bool) & ~np.asarray(lake_mask, dtype=bool) \
+        & ~(np.asarray(river_width_m) > 0.0)
 
     porphyry = arc * head_on * mid
     bif_iron = quiet * np.asarray(iron_formation, dtype=bool)
@@ -673,6 +699,10 @@ def deposit_scores(*, land_mask, is_continental, boundary_stress, boundary_speed
             b.old_foreland * wet_long_ago, np.maximum(trough, sunk) * wet_then),
         "bog_iron": bog * _ramp(temperature_c, p.bog_thaw_c) * _ramp(temperature_c,
                                                                      p.bog_warm_c),
+        # Rain dissolves it, so it is the shallowest ground off ice, lakes and rivers.
+        "nitrate": open_ground * _ramp(precipitation_mm, p.nitrate_rain_mm) * shallow
+                   * np.where(np.asarray(temperature_c) < p.nitrate_cold_c,
+                              p.nitrate_cold_share, 1.0),
     }
 
     # Routed types: what a river carries off a source and drops where it slackens. Each
@@ -706,7 +736,7 @@ _AS_ARCHIVED = ("land_mask", "is_continental", "boundary_type", "boundary_stress
                 "boundary_speed", "boundary_slip", "boundary_dist_km", "nearest_boundary",
                 "uplift", "precipitation_mm", "temperature_c", "flow_receiver", "slope",
                 "river_width_m", "rock", "subduction", "fossil_belt_dist_km",
-                "fossil_subduction", "foreland", "wetland")
+                "fossil_subduction", "foreland", "wetland", "glacier", "lake_mask")
 _REDRAWN = ("plate_advance", "fossil_overriding", "fossil_rift_dist_km")
 
 
@@ -793,11 +823,13 @@ def weights_for_shares(mass, shares):
 
 
 def resources(scores, params: MineralParams = None):
-    """The three resource fields, each (N,) float32 in 0..1: copper, iron, gold.
+    """The resource fields, each (N,) float32 in 0..1: copper, iron, gold and silver.
 
     Each is the weighted sum of the deposit types in `scores` that yield it; see
-    `MineralParams`. The types no resource takes yet wait for their own fields.
+    `MineralParams`. The types no resource takes yet wait for their own fields, and silver
+    is not exported yet.
     """
     p = params or MineralParams()
     return {name: sum(w * scores[t] for t, w in weights.items()).astype(np.float32)
-            for name, weights in (("copper", p.copper), ("iron", p.iron), ("gold", p.gold))}
+            for name, weights in (("copper", p.copper), ("iron", p.iron), ("gold", p.gold),
+                                  ("silver", p.silver))}
