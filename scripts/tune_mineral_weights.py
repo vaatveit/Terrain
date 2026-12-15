@@ -28,25 +28,47 @@ from terrain import export, minerals, plates  # noqa: E402
 
 from generate_world import load_or_build  # noqa: E402
 
-# What each deposit type should carry. Copper's are sourced: porphyry deposits are ~60% of
-# world production, split here as 40 unenriched and 20 enriched, and sediment-hosted ~23%.
-# The rest is a judgement the sources only order:
-#   gold  orogenic first; placers are 15,500 t against 22,000 t of lode gold in the younger
-#         belts and ~24,000 t in the shields, so about a quarter of that family.
-#   iron  high-grade ore in iron formation is the bulk of production, so enrichment leads
-#         the formation it enriches; Kiruna-type and channel iron are minor.
+# What each deposit type should carry, before industry: what hand miners worked, not what
+# is mined now. Why each is what it is, and which are sourced, is in mineral-plan.md.
+#   copper  supergene and sediment ore first; porphyry only where enriched near the top.
+#   gold    55 / 35 / 8 / 2, from placer against lode output to 1873 and California to 1965.
+#   iron    bog ore was the commonest smelted ore in temperate lands.
+#   silver  past output by deposit type (Arribas et al. 2020, Fig. 2), less the giants
+#           opened after about 1880, with sea-floor sulfides cut to 4 and limestone lead 2.
+#   tin     half from stream tin, as in Cornwall and Malaya.
+#   mercury Almaden, Idrija and Huancavelica are hot-spring and silica-carbonate ores.
 SHARES = {
-    "copper": {"porphyry": 0.40, "supergene_copper": 0.20, "sediment_copper": 0.23,
-               "iocg": 0.17},
-    "gold": {"orogenic_gold": 0.40, "placer_gold": 0.15, "epithermal_hs": 0.15,
-             "epithermal_ls": 0.15, "porphyry": 0.10, "iocg": 0.05},
-    "iron": {"enriched_iron": 0.50, "bif_iron": 0.35, "kiruna_iron": 0.10,
+    "copper": {"supergene_copper": 0.35, "sediment_copper": 0.30, "seafloor_copper": 0.15,
+               "porphyry": 0.10, "iocg": 0.10},
+    "gold": {"placer_gold": 0.55, "orogenic_gold": 0.35, "epithermal_ls": 0.08,
+             "epithermal_hs": 0.02},
+    "iron": {"bog_iron": 0.40, "enriched_iron": 0.35, "kiruna_iron": 0.10, "bif_iron": 0.10,
              "channel_iron": 0.05},
+    "silver": {"epithermal_ls": 0.46, "epithermal_hs": 0.04, "vein_lead": 0.20,
+               "tin_granite": 0.10, "margin_lead": 0.05, "rift_lead": 0.05,
+               "carbonate_lead": 0.02, "sediment_copper": 0.04, "seafloor_copper": 0.04},
+    "tin": {"tin_granite": 0.50, "placer_tin": 0.50},
+    "lead": {"vein_lead": 0.40, "carbonate_lead": 0.25, "margin_lead": 0.20, "rift_lead": 0.15},
+    # Its weights are then set by hand: see `MineralParams.mercury`.
+    "mercury": {"hot_spring_mercury": 0.40, "silica_carbonate_mercury": 0.60},
+    "flint": {"flint": 1.0},
+    "nitrate": {"nitrate": 1.0},
+    "coal": {"coal": 1.0},
 }
 
-FIELDS = ("land_mask", "is_continental", "boundary_stress", "boundary_speed",
-          "boundary_slip", "boundary_dist_km", "nearest_boundary", "uplift",
-          "precipitation_mm", "temperature_c", "flow_receiver", "slope", "river_width_m")
+# Each mineral's output c. 1800, tonnes a year: what `MineralParams.amount` makes each field
+# stand for. Amounts mined, not what is in the ground. From mineral-plan.md, where the
+# sources are; iron and coal are judgement within what was found.
+OUTPUT = {
+    "gold": 18.0,          # c. 1800
+    "silver": 880.0,       # c. 1800; about 32 times gold over 1493-1850 (Soetbeer)
+    "mercury": 1150.0,     # 1751-1800 (Hylander & Meili 2003, Table 1)
+    "tin": 4000.0,         # c. 1800, a weak secondary source
+    "copper": 10000.0,     # start of the Industrial Revolution (Hong et al. 1996)
+    "lead": 100000.0,      # c. 1680 (Settle & Patterson 1980)
+    "iron": 500000.0,      # "several hundred thousand", c. 1800: JUDGEMENT within that
+    "coal": 15000000.0,    # Britain's upper figure; it mined most of the world's
+}
 
 
 def type_mass(world_dir):
@@ -55,19 +77,11 @@ def type_mass(world_dir):
     grid = load_or_build(int(d["_n"]))
     _, fields, meta = export.load_native(pathlib.Path(world_dir) / "world.npz", grid=grid,
                                          monthly=False)
-    cratons = minerals.invent_cratons(grid, meta["seed"], fields["is_continental"],
-                                      craton=fields.get("craton"))
-    # The belts this world was built with. An older world lacks the newest parameters, and
-    # one from before subduction was modelled carries neither of its fields.
+    # The belts this world was built with; a world may lack the newest parameters.
     known = {f.name for f in dataclasses.fields(plates.PlateParams)}
     plate_params = plates.PlateParams(**{k: v for k, v in meta["params"]["plates"].items()
                                          if k in known})
-    scores = minerals.deposit_scores(
-        plate_params=plate_params, subduction=fields.get("subduction"),
-        overriding=fields.get("overriding_plate"),
-        radius_km=grid.radius_km, cell_km=float(grid.arc_dist[grid.neighbours >= 0].mean()),
-        craton_margin_km=cratons["craton_margin_km"],
-        iron_formation=cratons["iron_formation"], **{k: fields[k] for k in FIELDS})
+    scores = minerals.score_world(grid, meta["seed"], fields, plate_params)
     land = grid.area[fields["land_mask"].astype(bool)].sum()
     return meta, {t: float((grid.area * s).sum() / land) for t, s in scores.items()}
 
@@ -91,6 +105,7 @@ def main():
 
     now = minerals.MineralParams()
     labels = "  ".join(f"{name:>12s}" for name, _ in runs)
+    amounts = {}
     for resource, shares in SHARES.items():
         tuned = minerals.weights_for_shares({t: mean[t] for t in shares}, shares)
         # Floored, so the printed weights still sum to at most 1.
@@ -106,6 +121,13 @@ def main():
                   + "  ".join(f"{b.get(t, 0.0):12.1%}" for b in before)
                   + f"   ->   {tuned[t]:6.4f}  " + "  ".join(f"{a[t]:12.1%}" for a in after))
         print(f"  {resource}: dict = dataclasses.field(default_factory=lambda: {tuned})")
+        if resource in OUTPUT:
+            # The field's own mass, on the average world: it is fixed across worlds.
+            field = float(np.mean([sum(w * m[t] for t, w in tuned.items()) for _, m in runs]))
+            amounts[resource] = minerals.amounts_for_output({resource: field},
+                                                            {resource: OUTPUT[resource]})[resource]
+    print(f"\n  amount: dict = dataclasses.field(default_factory=lambda: "
+          + "{" + ", ".join(f'"{k}": {v:.4g}' for k, v in amounts.items()) + "})")
 
 
 if __name__ == "__main__":

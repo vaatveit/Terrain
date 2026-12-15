@@ -234,9 +234,12 @@ grid, fields, meta = load_native("data/world01/world.npz")
 | `field_boundary_slip` | float32 | mm/yr | the part of that speed **along** the boundary; 0 off-boundary. `slip / speed` is obliquity: 0 head-on, 1 pure strike-slip |
 | `field_subduction` | float32 | 0–1 | how far the nearest closing boundary is subducting rather than colliding, by how near ocean crust comes to it; 0 elsewhere |
 | `field_overriding_plate` | uint8 | — | 1 where the cell's plate is the upper one at its nearest boundary. Arcs stand on this side only |
+| `field_plate_advance` | float32 | mm/yr | how fast the cell's own plate moves toward its nearest boundary; negative where it draws back, which is where the crust behind an arc stretches. 0 beyond the uplift reach |
 | `field_foreland` | float32 | — | how strongly the load of a mountain belt bends this ground down, 0 to 1.5: the foreland trough. Already inside `field_uplift` |
 | `field_fossil_belt_dist_km` | float32 | km | distance to the nearest mountain belt of an older set of plates, worn flat; `1e30` beyond the uplift reach. See `terrain/fossil.py` |
 | `field_fossil_subduction` | float32 | 0–1 | how far that old belt subducted rather than collided |
+| `field_fossil_overriding` | uint8 | — | 1 where the cell was on that old belt's upper side |
+| `field_fossil_rift_dist_km` | float32 | km | distance to the nearest rift of those older plates; `1e30` beyond the uplift reach |
 | `field_craton` | uint8 | — | 1 on old quiet continent: the 30% of continental crust farthest from any closing or opening boundary, present or fossil |
 | `field_rock` | uint8 | code | rock at the surface: `0` sea, `1` shield, `2` metamorphic, `3` granite, `4` volcanic, `5` carbonate, `6` clastic sediment, `7` basin fill, `8` ophiolite. Rivers cut each at its own rate. See `terrain/lithology.py` |
 | `field_soil` | uint8 | code | `0` water or ice, `1` peat, `2` alluvium, `3` thin upland, `4` volcanic, `5` desert, `6` calcareous, `7` laterite, `8` podzol, `9` loam; the first rule that matches wins. See `terrain/soil.py` |
@@ -247,9 +250,7 @@ grid, fields, meta = load_native("data/world01/world.npz")
 | `field_crust_thickness` | float32 | km | Stage 1 crust, after tectonic thickening and thinning |
 | `field_uplift` | float32 | m/Myr | the uplift erosion ran on; negative in rift grabens, 0 over the Stage 1 ocean |
 | `field_is_continental` | uint8 | — | 1 = continental crust, 0 = oceanic. Not the land mask: continental crust is 40% of the surface and the excess drowns as shelf |
-| `field_resource_copper` | uint8 | 0–255 | prospectivity for copper, 255 = 1.0. See [Mineral prospectivity](#mineral-prospectivity) |
-| `field_resource_iron` | uint8 | 0–255 | the same for iron. Rests on **invented** iron-formation provinces; see below |
-| `field_resource_gold` | uint8 | 0–255 | the same for gold |
+| `field_resource_<mineral>` | uint16 | 0–65535 | prospectivity, 65535 = 1.0, for each of copper, iron, gold, silver, tin, lead, mercury, flint, nitrate and coal. Iron rests partly on **invented** iron-formation provinces. See [Mineral prospectivity](#mineral-prospectivity) |
 | `field_lake_mask` | uint8 | — | 1 where a lake stands |
 | `field_lake_level_m` | float32 | m | water surface elevation; NaN off-lake |
 | `field_lake_depth_m` | float32 | m | surface minus bed; 0 off-lake |
@@ -295,15 +296,22 @@ shore.
 
 ### Mineral prospectivity
 
-The three `field_resource_*` fields say where a sim should look for copper, iron and gold.
+The ten `field_resource_*` fields say where a sim should look for copper, iron, gold, silver,
+tin, lead, mercury, flint, nitrate and coal, as they were worked before industry.
 Each is a **score, not a deposit**: it marks a belt or a district, and a single deposit is far
 smaller than one cell. To place resources, sample cells in proportion to the field times cell
 area, with the sim's own seed:
 
 ```python
-w = fields["resource_gold"] / 255.0 * grid.area
+w = fields["resource_gold"] / 65535.0 * grid.area
 cells = rng.choice(grid.cell_count, size=20, replace=False, p=w / w.sum())
 ```
+
+Each field is scaled on its own, so it says where, not how much. `manifest.json` →
+`resources.<mineral>.amount` says how much: field times amount, summed over land with each cell
+counted as its fraction of the land, is that mineral's output c. 1800 in tonnes a year on an
+average world. It is the same factor for every world, so one world is rich in silver and another
+poor in gold. Flint and nitrate have none.
 
 Scores are absolute, not rescaled per world, so a field can be zero everywhere: a world with
 no continental rift has no rift copper. Check `w.sum() > 0` before sampling.
@@ -313,33 +321,29 @@ infers those: `terrain/fossil.py` lays a second, older set of plates over the sa
 and the cratons are the 30% of continental crust that no boundary of either set came near.
 Which parts of a craton hold iron formation, 15% of it, is drawn from noise by
 `minerals.invent_cratons`, because nothing here says where the old seas stood. A rift keeps
-most of its copper only near a craton margin. Gold owes nothing to them.
+most of its copper only near a craton margin, and where salts formed at the latitude it stood
+at 100 million years ago. Gold owes nothing to the cratons.
+
+[mineral-plan.md](mineral-plan.md) holds the deposit types behind each mineral, their shares and
+sources, and what is still weak: nitrate wants warm deserts the climate rarely makes.
 
 They are a post-process on the tectonic fields above, so a saved world can be re-scored
-without regenerating it. `terrain/minerals.py` explains how each belt is scored, and
+without regenerating it. That draws its plates again from the seed, to know where they once
+stood, and stops with an error if the generator has since changed them. `terrain/minerals.py` explains how each belt is scored, and
 [mineral-distribution.md](mineral-distribution.md) holds the research and what is still to
 build. `manifest.json` → `params.minerals` records the weights that were used.
 
 Those weights are tuned, not chosen: `scripts/tune_mineral_weights.py` measures how much
 ground each deposit type covers on production worlds and sets each weight so the type is
-sampled as often as intended. A weight is therefore not a share. Placer gold is weighted 0.57
-to be picked 15% of the time, because it covers so little ground. Re-run the script on
+sampled as often as intended. A weight is therefore not a share. Placer gold is weighted 0.91
+to be picked 55% of the time, because it covers so little ground. Re-run the script on
 production worlds only; the result does not transfer from small ones.
 
 ```python
 from terrain import minerals, plates
-cratons = minerals.invent_cratons(grid, meta["seed"], fields["is_continental"],
-                                  craton=fields["craton"])
-keys = ("land_mask", "is_continental", "boundary_stress", "boundary_speed", "boundary_slip",
-        "boundary_dist_km", "nearest_boundary", "uplift", "precipitation_mm", "temperature_c",
-        "flow_receiver", "slope", "river_width_m", "subduction")
-ore = minerals.resources(radius_km=grid.radius_km,
-                         cell_km=float(grid.arc_dist[grid.neighbours >= 0].mean()),
-                         craton_margin_km=cratons["craton_margin_km"],
-                         iron_formation=cratons["iron_formation"],
-                         overriding=fields["overriding_plate"],
-                         plate_params=plates.PlateParams(**meta["params"]["plates"]),
-                         **{k: fields[k] for k in keys})
+scores = minerals.score_world(grid, meta["seed"], fields,
+                              plates.PlateParams(**meta["params"]["plates"]))
+ore = minerals.resources(scores)
 ```
 
 ### `manifest.json`

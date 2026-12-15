@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT))
 from terrain import plates                    # noqa: E402
 from terrain.grid import Grid                 # noqa: E402
 
-WORLDS = ["world_42_cal", "world_1_cal", "world_149_cal"]
+WORLDS = ["world_42_v3", "world_1_v3", "world_149_v3"]
 _ap = argparse.ArgumentParser()
 _ap.add_argument("worlds", nargs="*")
 _ap.add_argument("--data", default=r"C:\Projects\Data", help="folder holding the saved worlds")

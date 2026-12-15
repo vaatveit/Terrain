@@ -11,7 +11,7 @@ import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
-from terrain import export, flow, minerals, plates, stage1  # noqa: E402
+from terrain import export, flow, lithology, minerals, plates, stage1  # noqa: E402
 from terrain.grid import R_WORLD_KM, build_goldberg  # noqa: E402
 
 # The authored lengths, which is what a production-radius world sees.
@@ -22,20 +22,43 @@ FAR_KM = 6.0  # several arc widths and decay lengths out
 def belt(dist_km, *, speed=40.0, slip=0.0, closing=True, uplift=50.0,
          continental=True, land=True, reached=True, craton_margin_km=1e3,
          iron_formation=False, precipitation_mm=200.0, temperature_c=25.0,
-         downstream=False, slope=0.1, river=False, plate_params=plates.PlateParams()):
+         downstream=False, slope=0.1, river=False, plate_params=plates.PlateParams(),
+         kind=None, rock=lithology.GRANITE, ophiolite_km=0.0, plate_advance=0.0,
+         fossil_belt_dist_km=1e30, fossil_subduction=0.0, fossil_overriding=False,
+         fossil_rift_dist_km=1e30, foreland=0.0, wetland=False, drowned=False,
+         low_limestone=0.0, passive_coast_km=1e30, past_latitude=25.0, old_latitude=25.0,
+         glacier=False, lake=False):
     """Cells at the given distances from ONE boundary cell, which is cell 0.
 
     Every cell takes its plate motion from that boundary cell, exactly as a world's cells
     take theirs through `nearest_boundary`. Defaults: closing head-on at 40 mm/yr, which is
     full rate, with uplift at half its ceiling, far from any craton, in a hot dry climate,
-    with no water flowing between the cells. `downstream=True` strings them into one river
+    with no water flowing between the cells, on granite beside an ophiolite, with no old
+    belt, coast, foreland, wetland, ice or lake within reach, and always at 25 degrees of latitude,
+    where salts form and coal does not. `downstream=True` strings them into one river
     course, each cell draining to the next and the last to nowhere.
     """
     d = np.asarray(dist_km, dtype=np.float32)
     n = d.size
     on_boundary = np.zeros(n, dtype=np.float32)
     on_boundary[0] = 1.0
+    each = lambda v, dtype: np.broadcast_to(np.asarray(v, dtype=dtype), (n,)).copy()
+    boundary_type = np.zeros(n, dtype=np.uint8)
+    boundary_type[0] = kind or (plates.CONVERGENT if closing else plates.DIVERGENT)
     return dict(
+        boundary_type=boundary_type, rock=each(rock, np.uint8),
+        ophiolite_km=each(ophiolite_km, np.float32),
+        plate_advance=each(plate_advance, np.float32),
+        fossil_belt_dist_km=each(fossil_belt_dist_km, np.float32),
+        fossil_subduction=each(fossil_subduction, np.float32),
+        fossil_overriding=each(fossil_overriding, bool),
+        fossil_rift_dist_km=each(fossil_rift_dist_km, np.float32),
+        foreland=each(foreland, np.float32), wetland=each(wetland, bool),
+        drowned=each(drowned, bool), low_limestone=each(low_limestone, np.float32),
+        glacier=each(glacier, bool), lake_mask=each(lake, bool),
+        passive_coast_km=each(passive_coast_km, np.float32),
+        past_latitude=each(past_latitude, np.float64),
+        old_latitude=each(old_latitude, np.float64),
         land_mask=np.full(n, land), is_continental=np.full(n, continental),
         boundary_stress=on_boundary * (1.0 if closing else -1.0),
         boundary_speed=on_boundary * speed, boundary_slip=on_boundary * slip,
@@ -130,6 +153,244 @@ def test_wider_belts_score_a_wider_arc():
     assert wide[2] > narrow[2]
 
 
+# --------------------------------------------------------------------------------------
+# Shared layers
+# --------------------------------------------------------------------------------------
+
+OUT_KM = np.linspace(0.0, 12.0, 1201)
+BACK_ARC_KM = ARC_KM + 300.0 / 6371.0 * R_WORLD_KM     # 300 km behind the arc, on Earth
+
+
+def layers(dist_km=OUT_KM, *, subduction=1.0, overriding=True, kind=plates.CONVERGENT, **kw):
+    """`minerals.belts` beside one boundary, on the upper plate of a subduction zone."""
+    extra = {k: kw.pop(k) for k in list(kw) if k.startswith("fossil_") or k in ("plate_advance", "old_strength")}
+    f = belt(dist_km, **kw)
+    n = f["land_mask"].size
+    full = lambda v: np.broadcast_to(np.asarray(v), (n,)).copy()
+    boundary_type = np.zeros(n, dtype=np.uint8)
+    boundary_type[0] = kind
+    keep = ("land_mask", "is_continental", "boundary_stress", "boundary_speed",
+            "boundary_slip", "boundary_dist_km", "nearest_boundary", "uplift", "radius_km",
+            "plate_params")
+    return minerals.belts(**{k: f[k] for k in keep}, boundary_type=boundary_type,
+                          subduction=full(np.float32(subduction)), overriding=full(overriding),
+                          **{k: full(v) for k, v in extra.items()})
+
+
+@pytest.mark.parametrize("name, km", [("arc", ARC_KM), ("back_arc", BACK_ARC_KM),
+                                      ("vein", 1.5 * ARC_KM)])
+def test_each_band_stands_at_its_own_distance_inland(name, km):
+    band = getattr(layers(), name)
+    assert band.max() == pytest.approx(1.0, abs=1e-3)
+    assert OUT_KM[band.argmax()] == pytest.approx(km, abs=0.011)
+
+
+def test_the_vein_band_is_half_as_wide_as_the_arc():
+    width = lambda band: (band > 0.5).sum()
+    b = layers()
+    assert width(b.vein) == pytest.approx(0.5 * width(b.arc), rel=0.02)
+
+
+def test_veins_follow_collisions_and_arcs_but_not_the_plate_going_down():
+    arc, collision, lower = (layers(subduction=s, overriding=o).vein.max()
+                             for s, o in ((1.0, True), (0.0, True), (1.0, False)))
+    assert arc == pytest.approx(1.0, abs=1e-3) and collision == pytest.approx(1.0, abs=1e-3)
+    assert lower == 0.0
+
+
+def test_faults_run_along_boundaries_that_slide():
+    sliding = layers(kind=plates.TRANSFORM, speed=40.0, slip=40.0).fault
+    assert sliding[0] == pytest.approx(1.0)
+    assert (np.diff(sliding) < 0).all() and sliding[-1] < 1e-4
+    assert layers().fault.max() == 0.0
+    assert layers(kind=plates.TRANSFORM, speed=20.0, slip=20.0).fault[0] == pytest.approx(0.5)
+
+
+def test_an_arc_stretches_where_its_plate_draws_back_from_the_trench():
+    stretch = lambda **kw: layers(**kw).stretch.max()
+    assert stretch(plate_advance=-40.0) == pytest.approx(1.0)
+    assert stretch(plate_advance=-20.0) == pytest.approx(0.5)
+    assert stretch(plate_advance=20.0) == 0.0
+    assert stretch(plate_advance=-40.0, overriding=False) == 0.0
+    assert stretch(plate_advance=-40.0, subduction=0.0) == 0.0
+    assert stretch(plate_advance=-40.0, closing=False) == 0.0
+
+
+def old(**kw):
+    """Quiet ground far from any present boundary, at `OUT_KM` from an old belt and rift."""
+    given = dict(fossil_belt_dist_km=OUT_KM.astype(np.float32), fossil_subduction=1.0,
+                 fossil_overriding=True, fossil_rift_dist_km=OUT_KM.astype(np.float32),
+                 uplift=2.0, reached=False)
+    return layers(np.full(OUT_KM.size, 100.0), **{**given, **kw})
+
+
+@pytest.mark.parametrize("name, km", [("old_back_arc", BACK_ARC_KM),
+                                      ("old_vein", 1.5 * ARC_KM), ("old_rift", 0.0)])
+def test_old_belts_carry_the_same_bands(name, km):
+    band = getattr(old(), name)
+    assert band.max() == pytest.approx(1.0, abs=1e-3)
+    assert OUT_KM[band.argmax()] == pytest.approx(km, abs=0.011)
+
+
+def test_the_axis_of_an_old_belt_is_where_it_collided():
+    assert old(fossil_subduction=0.0).old_axis[0] == pytest.approx(1.0)
+    assert old(fossil_overriding=False).old_axis[0] == 0.0
+    assert old(fossil_overriding=False).old_vein.max() == 0.0
+
+
+@pytest.mark.parametrize("off", [
+    dict(uplift=40.0), dict(land=False), dict(continental=False),
+    dict(fossil_belt_dist_km=np.float32(1e30), fossil_rift_dist_km=np.float32(1e30))])
+def test_old_belts_show_only_on_quiet_continent_within_reach(off):
+    """Ground thrown up since has lost what an old belt left near its surface."""
+    b = old(**off)
+    for name in ("old_axis", "old_back_arc", "old_vein", "old_rift"):
+        assert getattr(b, name).max() == 0.0, name
+
+
+def test_old_belts_are_dimmed_by_their_own_strength_and_present_ones_are_not():
+    strength = np.linspace(0.0, 1.0, OUT_KM.size)
+    full, patchy = old(), old(old_strength=strength)
+    for name in ("old_axis", "old_back_arc", "old_vein", "old_rift", "old_wide_rift",
+                 "old_foreland"):
+        assert np.allclose(getattr(patchy, name), getattr(full, name) * strength), name
+    here = layers(old_strength=np.zeros(OUT_KM.size))
+    assert np.array_equal(here.arc, layers().arc)
+
+
+def test_a_layer_whose_fields_are_missing_is_none():
+    """So that a type scored against it fails on an older world instead of finding nothing."""
+    b = layers()
+    assert b.stretch is None and b.old_vein is None and b.old_rift is None
+
+
+# --------------------------------------------------------------------------------------
+# Tin, mercury, lead veins and sea-floor copper
+# --------------------------------------------------------------------------------------
+
+
+def on_plate(dist_km, *, subduction=1.0, overriding=True, **kw):
+    f = belt(dist_km, **kw)
+    n = f["land_mask"].size
+    return minerals.deposit_scores(**f, subduction=np.full(n, subduction, np.float32),
+                                   overriding=np.full(n, overriding))
+
+
+OLD_BELT = dict(fossil_belt_dist_km=OUT_KM, uplift=2.0, reached=False)
+QUIET_KM = np.full(OUT_KM.size, 100.0)
+
+
+def test_tin_stands_300_km_behind_the_copper():
+    """The distance between the two belts in the Andes, which is 3.1 km here."""
+    s = on_plate(OUT_KM)
+    copper, tin = (OUT_KM[s[t].argmax()] for t in ("porphyry", "tin_granite"))
+    assert copper == pytest.approx(ARC_KM, abs=0.011)
+    assert tin - copper == pytest.approx(3.06, abs=0.02)
+
+
+def test_tin_is_richest_where_continents_collide_and_absent_from_the_plate_going_down():
+    collision, arc, lower = (on_plate([0.0, BACK_ARC_KM], subduction=s, overriding=o)
+                             ["tin_granite"][1]
+                             for s, o in ((0.0, True), (1.0, True), (1.0, False)))
+    assert collision > arc > 0.0 and lower == 0.0
+
+
+def test_tin_keeps_to_granite_and_metamorphic_rock():
+    tin = lambda rock: on_plate([0.0, BACK_ARC_KM], rock=rock)["tin_granite"][1]
+    assert tin(lithology.METAMORPHIC) == tin(lithology.GRANITE) > 0
+    assert tin(lithology.CLASTIC) == pytest.approx(0.3 * tin(lithology.GRANITE))
+
+
+def test_old_belts_keep_tin_lead_and_a_little_gold():
+    """Worn deep, they hold what formed deep. What forms near the surface is gone."""
+    s = minerals.deposit_scores(**belt(QUIET_KM, **OLD_BELT))
+    assert s["tin_granite"].max() == pytest.approx(0.35, rel=1e-3)
+    assert s["vein_lead"].max() == pytest.approx(0.35, rel=1e-3)
+    assert s["orogenic_gold"].max() == pytest.approx(0.175, rel=1e-3)
+    assert OUT_KM[s["orogenic_gold"].argmax()] == 0.0
+    for name in ("porphyry", "epithermal_hs", "epithermal_ls", "hot_spring_mercury",
+                 "silica_carbonate_mercury"):
+        assert s[name].max() == 0.0, name
+
+
+def test_gold_from_an_old_belt_reaches_the_rivers_below_it():
+    s = minerals.deposit_scores(**belt(
+        [100.0, 100.0], fossil_belt_dist_km=[0.0, 1e30], uplift=2.0, reached=False,
+        slope=[0.2, 0.0], downstream=True, river=True))
+    assert s["placer_gold"][1] > 0.05
+
+
+def test_placer_tin_stays_closer_to_its_lode_than_gold():
+    """Within a few kilometres on Earth, against about 100 for fine gold."""
+    below = lambda n: minerals.deposit_scores(**belt(
+        [100.0] * (n + 1), fossil_belt_dist_km=[BACK_ARC_KM] + [1e30] * n, uplift=2.0,
+        reached=False, slope=[0.2] * n + [0.0], downstream=True, river=True))["placer_tin"][-1]
+    lode, keep = 0.35, KEEP ** (1 / 0.3)
+    assert below(1) == pytest.approx(keep * lode / (1 + keep), rel=1e-2)
+    weight = sum(keep ** k for k in range(11))
+    assert below(10) == pytest.approx(keep ** 10 * lode / weight, rel=1e-2)
+
+
+def test_hot_spring_mercury_is_the_first_to_erode_away():
+    at = lambda u: {k: v[1] for k, v in on_plate([0.0, ARC_KM], uplift=u).items()}
+    low, some, high = at(0.0), at(50.0), at(100.0)
+    lost = lambda name: some[name] / low[name]
+    assert lost("hot_spring_mercury") == pytest.approx(lost("epithermal_hs") ** 2)
+    assert low["hot_spring_mercury"] > 0.25 and high["hot_spring_mercury"] == 0.0
+
+
+def test_hot_spring_mercury_favours_stretched_ground():
+    at_arc = lambda **kw: on_plate([0.0, ARC_KM], uplift=0.0, **kw)["hot_spring_mercury"][1]
+    assert at_arc() == pytest.approx(0.3)
+    assert at_arc(plate_advance=-40.0) == pytest.approx(1.0)
+    rift = minerals.deposit_scores(**belt([0.0], closing=False, uplift=0.0))
+    assert rift["hot_spring_mercury"][0] == pytest.approx(0.5)
+
+
+def test_silica_carbonate_mercury_lies_between_the_trench_and_the_arc():
+    s = on_plate(OUT_KM, uplift=0.0)["silica_carbonate_mercury"]
+    assert s[0] == pytest.approx(1.0) and (np.diff(s) <= 0).all()
+    assert s[np.searchsorted(OUT_KM, ARC_KM)] < 0.05
+    assert on_plate([0.0], uplift=0.0, overriding=False)["silica_carbonate_mercury"][0] == 0.0
+
+
+def test_silica_carbonate_mercury_needs_serpentinite_and_allows_a_little_on_faults():
+    near, far = (on_plate([0.0], uplift=0.0, ophiolite_km=km)["silica_carbonate_mercury"][0]
+                 for km in (0.5, 1.5))
+    assert far == pytest.approx(0.3 * near)
+    fault = minerals.deposit_scores(**belt([0.0], uplift=0.0, speed=40.0, slip=40.0,
+                                           kind=plates.TRANSFORM))
+    assert fault["silica_carbonate_mercury"][0] == pytest.approx(0.1, rel=1e-3)
+
+
+def test_lead_veins_ring_the_arc():
+    s = on_plate(OUT_KM)["vein_lead"]
+    assert OUT_KM[s.argmax()] == pytest.approx(1.5 * ARC_KM, abs=0.011)
+    assert s.max() == pytest.approx(0.7 * 0.75, rel=1e-3)      # shallow and mid windows
+
+
+def test_sea_floor_copper_is_the_ophiolites():
+    s = minerals.deposit_scores(**belt(
+        [FAR_KM] * 3, rock=[lithology.OPHIOLITE, lithology.VOLCANIC, lithology.GRANITE]))
+    assert list(s["seafloor_copper"]) == [1.0, 0.0, 0.0]
+
+
+def test_a_stretching_arc_turns_one_epithermal_type_into_the_other():
+    still, half, full = (on_plate([0.0, ARC_KM], uplift=0.0, plate_advance=-v)
+                         for v in (0.0, 20.0, 40.0))
+    at = lambda s, t: s[t][1]
+    assert at(still, "epithermal_ls") == 0.0 and at(full, "epithermal_hs") == 0.0
+    assert at(half, "epithermal_hs") == pytest.approx(at(half, "epithermal_ls"))
+    for s in (still, half, full):
+        assert at(s, "epithermal_hs") + at(s, "epithermal_ls") == pytest.approx(1.0)
+
+
+def test_stretching_carries_epithermal_veins_behind_the_arc():
+    behind = lambda v: on_plate([0.0, BACK_ARC_KM], uplift=0.0,
+                                plate_advance=v)["epithermal_ls"][1]
+    assert behind(-40.0) == pytest.approx(0.5) and behind(40.0) < 1e-3
+
+
 def test_the_plate_parameters_must_be_given():
     fields = belt([0.0, ARC_KM])
     del fields["plate_params"]
@@ -145,6 +406,7 @@ def test_arc_deposits_need_a_plate_going_down_beneath_them():
         minerals.deposit_scores(**fields, subduction=s * ones, overriding=np.full(2, o))
         for s, o in ((1.0, True), (1.0, False), (0.0, True)))
     old = minerals.deposit_scores(**fields)
+    assert lower["hot_spring_mercury"][1] == 0.0 and lower["vein_lead"][1] == 0.0
     for name in ("porphyry", "epithermal_hs", "epithermal_ls", "iocg", "kiruna_iron"):
         assert upper[name][1] == pytest.approx(old[name][1]) and upper[name][1] > 0
         assert lower[name][1] == 0.0 and collision[name][1] == 0.0
@@ -255,18 +517,197 @@ def test_iron_formation_is_enriched_to_ore_only_where_it_is_warm_and_wet():
     assert off["enriched_iron"][0] == 0.0
 
 
-def test_a_wet_rift_keeps_only_a_share_of_its_copper():
-    """The ore needs an oxidised brine and the sulphur of evaporites, which is a dry
-    climate. It is not a hard gate: one giant deposit has no evaporites at all."""
+def test_a_rift_keeps_only_a_share_of_its_copper_unless_salts_formed_there():
+    """The ore needs an oxidised brine and the sulphur of evaporites. What counts is where
+    the rift stood then, not its rain today. It is not a hard gate: one giant deposit has no
+    evaporites at all."""
     rift = dict(closing=False, craton_margin_km=0.0)
-    dry = minerals.deposit_scores(**belt([0.0], precipitation_mm=200.0, **rift))
-    wet = minerals.deposit_scores(**belt([0.0], precipitation_mm=2000.0, **rift))
-    cold_dry = minerals.deposit_scores(
-        **belt([0.0], precipitation_mm=200.0, temperature_c=-5.0, **rift))
-    assert dry["sediment_copper"][0] == pytest.approx(1.0)
-    assert wet["sediment_copper"][0] == pytest.approx(0.25)
-    # Dryness alone: a cold desert makes evaporites too.
-    assert cold_dry["sediment_copper"][0] == pytest.approx(1.0)
+    copper = lambda **kw: minerals.deposit_scores(**belt([0.0], **rift, **kw))["sediment_copper"][0]
+    assert copper(past_latitude=25.0) == pytest.approx(1.0)
+    assert copper(past_latitude=-25.0) == pytest.approx(1.0)
+    assert copper(past_latitude=5.0) == copper(past_latitude=60.0) == pytest.approx(0.25)
+    assert copper(precipitation_mm=2000.0) == pytest.approx(1.0)
+
+
+def test_old_rifts_keep_their_copper_and_lead_where_the_ground_has_stayed_low():
+    old_rift = dict(reached=False, craton_margin_km=0.0, fossil_rift_dist_km=0.0)
+    low, risen = (minerals.deposit_scores(**belt([100.0], uplift=u, **old_rift))
+                  for u in (2.0, 40.0))
+    for name in ("sediment_copper", "rift_lead"):
+        assert low[name][0] == pytest.approx(1.0) and risen[name][0] == 0.0, name
+
+
+# --------------------------------------------------------------------------------------
+# Lead in sediment, flint, coal and bog iron
+# --------------------------------------------------------------------------------------
+
+
+def at(name, **kw):
+    """One type's score on one quiet cell far from any boundary."""
+    return minerals.deposit_scores(**belt([100.0], **{"uplift": 0.0, "reached": False, **kw}
+                                          ))[name][0]
+
+
+def test_rift_lead_reaches_twice_as_far_as_rift_copper():
+    s = minerals.deposit_scores(**belt(OUT_KM, closing=False, craton_margin_km=0.0))
+    reach = lambda name: OUT_KM[np.flatnonzero(s[name] > np.exp(-1.0))[-1]]
+    assert reach("rift_lead") == pytest.approx(2.0 * reach("sediment_copper"), abs=0.02)
+
+
+def test_rift_lead_wants_a_craton_edge_and_old_salts():
+    where = dict(fossil_rift_dist_km=0.0)
+    best = at("rift_lead", craton_margin_km=0.0, **where)
+    assert best > 0.3
+    assert at("rift_lead", craton_margin_km=1e3, **where) == pytest.approx(0.15 * best)
+    assert at("rift_lead", craton_margin_km=0.0, past_latitude=60.0, **where) == pytest.approx(
+        0.5 * best)
+
+
+def test_margin_lead_needs_a_craton_edge_sediment_and_mostly_old_salts():
+    """Every giant sediment-hosted deposit is within 200 km of thick lithosphere, and over
+    85% of the younger clastic ores formed where evaporation is high. Without these it
+    outlined every passive coast of the world."""
+    where = dict(passive_coast_km=0.0, rock=lithology.CLASTIC)
+    best = at("margin_lead", craton_margin_km=0.0, **where)
+    assert best == pytest.approx(0.35)
+    assert at("margin_lead", craton_margin_km=1e3, **where) == pytest.approx(0.0, abs=1e-12)
+    assert at("margin_lead", craton_margin_km=0.0, past_latitude=60.0, **where) \
+        == pytest.approx(0.15 * best)
+    assert at("margin_lead", craton_margin_km=0.0, **dict(where, rock=lithology.BASIN_FILL)) \
+        == pytest.approx(best)
+    for rock in (lithology.GRANITE, lithology.CARBONATE, lithology.SHIELD):
+        assert at("margin_lead", craton_margin_km=0.0, **dict(where, rock=rock)) == 0.0
+
+
+def test_margin_lead_lies_within_200_km_of_a_passive_coast():
+    reach_km = 200.0 / (6371.0 / R_WORLD_KM)
+    shore, inland, far = (at("margin_lead", craton_margin_km=0.0, passive_coast_km=km,
+                             rock=lithology.CLASTIC)
+                          for km in (0.0, reach_km, 1e30))
+    assert shore == pytest.approx(0.35) and far == 0.0
+    assert inland == pytest.approx(0.35 * np.exp(-1.0))
+
+
+TROUGH_KM = 2.5 * plates.PlateParams().orogen_decay_km
+
+
+@pytest.mark.parametrize("trough", [dict(foreland=1.0),
+                                    dict(fossil_belt_dist_km=TROUGH_KM)])
+def test_limestone_lead_needs_limestone_in_a_foreland_present_or_old(trough):
+    assert at("carbonate_lead", rock=lithology.CARBONATE, **trough) == pytest.approx(1.0)
+    assert at("carbonate_lead", rock=lithology.CARBONATE) == 0.0
+    assert at("carbonate_lead", rock=lithology.CLASTIC, **trough) == 0.0
+
+
+def test_flint_is_the_low_limestone():
+    assert at("flint", low_limestone=0.7) == pytest.approx(0.7)
+    assert at("flint") == 0.0
+
+
+WET = dict(past_latitude=5.0, old_latitude=5.0)
+
+
+@pytest.mark.parametrize("basin, score", [
+    (dict(foreland=1.0), 1.0), (dict(fossil_rift_dist_km=0.0), 1.0),
+    (dict(fossil_belt_dist_km=TROUGH_KM), 1.0), (dict(drowned=True), 0.6), (dict(), 0.0)])
+def test_coal_lies_in_sediment_that_sank(basin, score):
+    assert at("coal", rock=lithology.CLASTIC, **WET, **basin) == pytest.approx(score)
+    assert at("coal", rock=lithology.BASIN_FILL, **WET, **basin) == pytest.approx(score)
+    assert at("coal", rock=lithology.GRANITE, **WET, **basin) == 0.0
+
+
+@pytest.mark.parametrize("latitude, score", [
+    (0.0, 1.0), (8.0, 1.0), (15.0, 0.0), (-25.0, 0.0), (40.0, 0.0), (-50.0, 1.0),
+    (65.0, 1.0), (75.0, 0.0), (90.0, 0.0)])
+def test_coal_formed_only_where_it_was_wet_then(latitude, score):
+    bed = dict(rock=lithology.CLASTIC, foreland=1.0)
+    assert at("coal", past_latitude=latitude, **bed) == pytest.approx(score)
+    assert at("coal", past_latitude=latitude, precipitation_mm=50.0, **bed
+              ) == pytest.approx(score)
+
+
+def test_coal_in_an_old_belt_answers_to_an_older_latitude():
+    coal = lambda then, long_ago, **basin: at("coal", rock=lithology.CLASTIC,
+                                              past_latitude=then, old_latitude=long_ago, **basin)
+    old_belt = dict(fossil_belt_dist_km=TROUGH_KM)
+    assert coal(25.0, 5.0, **old_belt) == pytest.approx(1.0) and coal(5.0, 25.0, **old_belt) == 0.0
+    assert coal(25.0, 5.0, foreland=1.0) == 0.0 and coal(5.0, 25.0, foreland=1.0) == 1.0
+
+
+def test_coal_is_gone_from_a_rift_or_plain_that_has_risen():
+    for basin in (dict(fossil_rift_dist_km=0.0), dict(drowned=True)):
+        assert at("coal", rock=lithology.CLASTIC, uplift=12.0, **WET, **basin) == 0.0
+
+
+@pytest.mark.parametrize("celsius, score", [
+    (-2.0, 0.0), (0.5, 0.5), (3.0, 1.0), (18.0, 1.0), (21.0, 0.5), (24.0, 0.0)])
+def test_bog_iron_is_wet_ground_in_a_cool_climate(celsius, score):
+    assert at("bog_iron", wetland=True, temperature_c=celsius) == pytest.approx(score)
+    assert at("bog_iron", wetland=False, temperature_c=celsius) == 0.0
+
+
+@pytest.mark.parametrize("off", [dict(continental=False), dict(land=False)])
+def test_no_sedimentary_type_scores_off_continental_land(off):
+    everything = dict(foreland=1.0, wetland=True, drowned=True, low_limestone=1.0,
+                      passive_coast_km=0.0, fossil_rift_dist_km=0.0, temperature_c=10.0,
+                      craton_margin_km=0.0, **WET)
+    for name, rock in (("carbonate_lead", lithology.CARBONATE), ("flint", lithology.CARBONATE),
+                       ("coal", lithology.CLASTIC), ("margin_lead", lithology.CLASTIC),
+                       ("rift_lead", lithology.CLASTIC), ("bog_iron", lithology.CLASTIC)):
+        assert at(name, rock=rock, **everything) > 0.0, name
+        assert at(name, rock=rock, **everything, **off) == 0.0, name
+    assert at("nitrate", precipitation_mm=1.0) > 0.0
+    assert at("nitrate", precipitation_mm=1.0, **off) == 0.0
+
+
+@pytest.mark.parametrize("mm, score", [(0.0, 1.0), (3.0, 1.0), (9.0, 0.5), (15.0, 0.0),
+                                       (300.0, 0.0)])
+def test_nitrate_needs_ground_almost_without_rain(mm, score):
+    """Its signature is lost above about 15 mm a year, and the mined districts get under 3."""
+    assert at("nitrate", precipitation_mm=mm) == pytest.approx(score)
+
+
+@pytest.mark.parametrize("where", [dict(glacier=True), dict(lake=True), dict(river=True)])
+def test_nitrate_is_not_on_ice_lakes_or_rivers(where):
+    assert at("nitrate", precipitation_mm=1.0, **where) == 0.0
+
+
+def test_nitrate_keeps_a_share_in_cold_deserts_and_washes_off_rising_ground():
+    dry = dict(precipitation_mm=1.0)
+    assert at("nitrate", temperature_c=5.0, **dry) == pytest.approx(1.0)
+    assert at("nitrate", temperature_c=4.9, **dry) == pytest.approx(0.3)
+    assert at("nitrate", uplift=50.0, **dry) == pytest.approx(0.25)
+
+
+def test_low_limestone_is_full_on_its_lowest_30_percent_and_gone_from_its_top_tenth(world):
+    g, _ = world
+    z = np.arange(g.cell_count, dtype=np.float32)
+    rock = np.where(z % 2 == 0, lithology.CARBONATE, lithology.CLASTIC)
+    low = minerals.low_limestone(g, z, rock)
+    on = rock == lithology.CARBONATE
+    share = lambda m: g.area[on & m].sum() / g.area[on].sum()
+    assert np.all(low[~on] == 0.0) and np.all(np.diff(low[on]) <= 0)
+    assert share(low == 1.0) == pytest.approx(0.3, abs=1e-3)
+    assert share(low == 0.0) == pytest.approx(0.1, abs=1e-3)
+
+
+def test_a_world_without_limestone_or_with_it_all_at_one_height(world):
+    g, _ = world
+    flat = np.zeros(g.cell_count, dtype=np.float32)
+    assert not minerals.low_limestone(g, flat, np.full(g.cell_count, lithology.CLASTIC)).any()
+    assert (minerals.low_limestone(g, flat, np.full(g.cell_count, lithology.CARBONATE)) == 1).all()
+
+
+def test_the_drowned_plain_is_the_fifth_of_the_land_a_rising_sea_reaches_first(world):
+    """Low ground behind higher ground stays dry until the sea tops what is in front."""
+    g, _ = world
+    north = g.xyz[:, 2]
+    land = north > 0.0
+    # Ground rises to a ridge at 30 degrees and falls again behind it.
+    z = np.where(land, 1000.0 * np.where(north < 0.5, north, 1.0 - north), -50.0)
+    drowned = minerals.drowned_plain(g, z.astype(np.float32), land)
+    assert g.area[drowned].sum() / g.area[land].sum() == pytest.approx(0.2, abs=5e-3)
+    assert not drowned[~land].any() and north[drowned].max() < 0.5
 
 
 def test_the_craton_term_fades_over_twice_the_margin_length():
@@ -297,13 +738,45 @@ def test_plate_types_need_a_boundary_in_reach_and_motion_on_it(off):
             assert np.all(s[name] == 0.0), f"{name} scored with {off}"
 
 
+RESOURCES = ("copper", "iron", "gold", "silver", "tin", "lead", "mercury", "flint",
+             "nitrate", "coal")
+
+
+@pytest.mark.parametrize("name, types", [
+    ("copper", {"supergene_copper", "sediment_copper", "seafloor_copper", "porphyry", "iocg"}),
+    ("gold", {"placer_gold", "orogenic_gold", "epithermal_ls", "epithermal_hs"}),
+    ("iron", {"bog_iron", "enriched_iron", "kiruna_iron", "bif_iron", "channel_iron"}),
+    ("tin", {"tin_granite", "placer_tin"}),
+    ("lead", {"vein_lead", "carbonate_lead", "margin_lead", "rift_lead"}),
+    ("mercury", {"hot_spring_mercury", "silica_carbonate_mercury"}),
+    ("flint", {"flint"}), ("nitrate", {"nitrate"}), ("coal", {"coal"})])
+def test_each_resource_takes_the_types_hand_miners_worked(name, types):
+    """Gold has lost porphyry and iron oxide ore: 0.1 g/t is not worth crushing by hand."""
+    assert set(getattr(minerals.MineralParams(), name)) == types
+
+
+def test_every_resource_but_flint_and_nitrate_has_an_amount():
+    """Nothing was found for how much flint or nitrate was dug before industry."""
+    amount = minerals.MineralParams().amount
+    assert set(amount) == set(RESOURCES) - {"flint", "nitrate"}
+    assert all(v > 0.0 for v in amount.values())
+
+
+def test_amounts_turn_output_into_a_factor_on_a_field():
+    """Summed over a world's land, field times factor gives the output it was set from."""
+    assert minerals.amounts_for_output({"gold": 0.002, "lead": 0.5},
+                                       {"gold": 18.0, "lead": 1e5}) == pytest.approx(
+        {"gold": 9000.0, "lead": 2e5})
+
+
 def test_resources_are_the_weighted_sum_of_the_deposit_types():
     world = belt([0.0, 0.4, ARC_KM, FAR_KM], speed=60.0, slip=30.0)
     p = minerals.MineralParams()
     s = minerals.deposit_scores(**world)
-    r = minerals.resources(**world)
-    assert set(r) == {"copper", "iron", "gold"}
-    for name, weights in (("copper", p.copper), ("iron", p.iron), ("gold", p.gold)):
+    r = minerals.resources(s)
+    assert set(r) == set(RESOURCES)
+    for name in RESOURCES:
+        weights = getattr(p, name)
         assert np.allclose(r[name], sum(w * s[t] for t, w in weights.items()))
         assert r[name].dtype == np.float32
         assert sum(weights.values()) <= 1.0 + 1e-9, "a field could exceed 1"
@@ -315,27 +788,37 @@ def world():
     return g, stage1.generate_crust_tectonic(g, seed=1)
 
 
-def scored(world, fn):
-    """`fn` over a Stage 1 world, under one mild climate everywhere: 300 mm and 20 C.
-    Stage 1 has no climate of its own, and these tests are about the plates and cratons.
-    Rivers are routed on its uneroded surface and drawn wherever 20 cells drain."""
+def archived(world):
+    """The archive's fields for a Stage 1 world, under one mild climate everywhere: 300 mm
+    and 20 C. Stage 1 has no climate of its own, and these tests are about the plates and
+    cratons. Rivers are routed on its uneroded surface and drawn wherever 20 cells drain, and
+    the ground beside them is wetland."""
     g, c = world
     pl = c.plates
-    inv = minerals.invent_cratons(g, 1, c.is_continental)
     fr = flow.route(c.elevation, g.neighbours, g.arc_dist, g.area, ~c.land_mask)
     river = c.land_mask & (fr.acc > 20 * np.median(g.area))
-    return fn(
+    return dict(
+        elevation=c.elevation, margin_class=plates.classify_margins(g, c.land_mask, pl),
+        foreland=c.foreland, wetland=river, glacier=np.zeros(g.cell_count, dtype=bool),
+        lake_mask=np.zeros(g.cell_count, dtype=bool),
         flow_receiver=fr.rec, slope=fr.slope, river_width_m=river.astype(np.float32),
-        cell_km=float(np.mean(g.arc_dist[g.neighbours >= 0])),
         land_mask=c.land_mask, is_continental=c.is_continental,
+        rock=np.where(c.land_mask, lithology.build(g, c, c.fossil, seed=1), lithology.WATER),
+        plate_id=pl.plate_id, boundary_type=pl.boundary_type,
         boundary_stress=pl.boundary_stress, boundary_speed=pl.boundary_speed,
         boundary_slip=pl.boundary_slip, boundary_dist_km=pl.boundary_dist_km,
-        nearest_boundary=pl.nearest_boundary, uplift=c.uplift, radius_km=g.radius_km,
-        craton_margin_km=inv["craton_margin_km"], iron_formation=inv["iron_formation"],
+        nearest_boundary=pl.nearest_boundary, uplift=c.uplift,
         precipitation_mm=np.full(g.cell_count, 300.0, dtype=np.float32),
         temperature_c=np.full(g.cell_count, 20.0, dtype=np.float32),
-        subduction=c.convergence.subduction, overriding=c.convergence.overriding,
-        plate_params=plates.PlateParams())
+        subduction=c.convergence.subduction, overriding_plate=c.convergence.overriding,
+        plate_advance=plates.plate_advance(g, pl), craton=c.fossil.craton,
+        fossil_belt_dist_km=c.fossil.belt_dist_km, fossil_subduction=c.fossil.subduction,
+        fossil_overriding=c.fossil.overriding, fossil_rift_dist_km=c.fossil.rift_dist_km)
+
+
+@pytest.fixture(scope="module")
+def scores(world):
+    return minerals.score_world(world[0], 1, archived(world), plates.PlateParams())
 
 
 def test_invented_cratons_take_their_set_share_of_continental_crust(world):
@@ -377,9 +860,9 @@ def test_cratons_are_fixed_by_the_seed_and_drawn_apart_from_the_crust(world):
     assert not np.array_equal(a["craton"], other["craton"])
 
 
-def test_a_generated_world_has_all_three_resources(world):
+def test_a_generated_world_has_every_resource(world, scores):
     g, c = world
-    r = scored(world, minerals.resources)
+    r = minerals.resources(scores)
     for name, field in r.items():
         assert field.shape == (g.cell_count,)
         assert np.isfinite(field).all() and field.min() >= 0.0 and field.max() <= 1.0
@@ -387,7 +870,135 @@ def test_a_generated_world_has_all_three_resources(world):
         # Present, not merely non-zero. How high a field peaks is set by the tuned weights
         # and by which types this fixture's flat 300 mm climate lets score, so the bar is
         # deliberately low: it is here to catch a resource going missing.
-        assert field.max() > 0.05, f"no {name} anywhere"
+        # Nowhere in that climate is dry enough for nitrate.
+        assert (field.max() > 0.05) == (name != "nitrate"), f"no {name} anywhere"
+
+
+def test_every_type_turns_up_on_a_generated_world_and_only_on_its_land(world, scores):
+    g, c = world
+    assert {"tin_granite", "placer_tin", "vein_lead", "hot_spring_mercury",
+            "silica_carbonate_mercury", "seafloor_copper", "rift_lead", "margin_lead",
+            "carbonate_lead", "flint", "coal", "bog_iron", "nitrate"} <= set(scores)
+    for name, score in scores.items():
+        assert score.dtype == np.float32 and np.isfinite(score).all(), name
+        assert score.min() == 0.0 and score.max() <= 1.0, name
+        # 300 mm of rain enriches no iron, so there is none for the rivers either.
+        # Nor is it dry enough anywhere for nitrate.
+        assert (score.max() > 0.0) == (name not in ("enriched_iron", "channel_iron",
+                                                    "nitrate")), name
+        assert np.all(score[~c.land_mask] == 0.0), f"{name} scored at sea"
+
+
+def test_sedimentary_types_keep_to_their_rock_their_latitude_and_their_wetland(world, scores):
+    g, c = world
+    rock, wetland = (archived(world)[k] for k in ("rock", "wetland"))
+    for name in ("flint", "carbonate_lead"):
+        assert not scores[name][rock != lithology.CARBONATE].any(), name
+    assert not scores["bog_iron"][~wetland].any()
+    was = [np.abs(plates.paleolatitude(g.xyz, c.plates, age)) for age in (100.0, 300.0)]
+    dry = np.logical_and.reduce([((a >= 15) & (a <= 40)) | (a >= 75) for a in was])
+    assert dry.any() and not scores["coal"][dry].any()
+
+
+def test_the_plates_can_be_handed_over_instead_of_drawn_again(world, scores):
+    g, c = world
+    again = minerals.score_world(g, 1, archived(world), plates.PlateParams(), drawn=c.plates)
+    for name in scores:
+        assert np.array_equal(again[name], scores[name]), name
+
+
+def patches(g, mask):
+    labels = np.empty(g.cell_count, dtype=np.int32)
+    stage1.label_components(mask, np.ascontiguousarray(g.neighbours), labels,
+                            np.empty(g.cell_count, dtype=np.int32))
+    return labels
+
+
+def test_four_provinces_hold_85_percent_of_the_tin(world, scores):
+    """As four regions do on Earth (Lehmann 2021)."""
+    g, c = world
+    even = minerals.deposit_scores(**minerals.score_inputs(g, 1, archived(world),
+                                                           plates.PlateParams()))["tin_granite"]
+    factor = minerals.invent_tin_provinces(g, 1, even)
+    rich = factor == 1.0
+    assert np.unique(patches(g, rich)[rich]).size == 4
+    assert np.allclose(scores["tin_granite"], even * factor)
+    tin = g.area * scores["tin_granite"]
+    assert tin[rich].sum() / tin.sum() == pytest.approx(0.85, abs=1e-3)
+    # Dimmed elsewhere, not removed, and by the same factor everywhere.
+    assert np.unique(factor).size == 2 and 0.0 < factor.min() < 0.1
+
+
+def test_tin_provinces_are_fixed_by_the_seed(world, scores):
+    g, _ = world
+    a, b, other = (minerals.invent_tin_provinces(g, s, scores["tin_granite"])
+                   for s in (1, 1, 2))
+    assert np.array_equal(a, b) and not np.array_equal(a, other)
+
+
+def test_a_world_without_tin_has_no_tin_provinces(world):
+    g, _ = world
+    assert np.all(minerals.invent_tin_provinces(g, 1, np.zeros(g.cell_count)) == 1.0)
+
+
+def test_old_belts_are_bent_and_patchy_but_fixed_by_the_seed(world):
+    """A short old belt scored on distance alone was a perfect oval, ringed by veins."""
+    g, _ = world
+    p = minerals.MineralParams()
+    source, strength = minerals.invent_old_belt_noise(g, 1)
+    again, other = minerals.invent_old_belt_noise(g, 1), minerals.invent_old_belt_noise(g, 2)
+    assert np.array_equal(source, again[0]) and np.array_equal(strength, again[1])
+    assert not np.array_equal(strength, other[1])
+    # Each cell reads its old belts from a point about the bend away, and its neighbours from
+    # points beside that one: the belt bends, it does not shatter.
+    km = lambda a, b: g.radius_km * np.arccos(np.clip((g.xyz[a] * g.xyz[b]).sum(1), -1, 1))
+    bend_km = p.old_belt_bend_r * g.radius_km
+    moved = km(np.arange(g.cell_count), source)
+    assert 0.5 * bend_km < np.median(moved) < 2.0 * bend_km
+    j = g.neighbours[:, 0]
+    ok = j >= 0
+    cell_km = np.median(g.arc_dist[g.neighbours >= 0])
+    assert np.median(km(source[ok], source[j[ok]])) <= 1.5 * cell_km
+    # Half strength on average, gone in places and full in others.
+    assert strength.min() == 0.0 and strength.max() == 1.0
+    assert np.average(strength, weights=g.area) == pytest.approx(0.5, abs=0.05)
+
+
+def test_a_world_reads_its_old_belts_through_the_bend(world):
+    g, _ = world
+    saved = archived(world)
+    inputs = minerals.score_inputs(g, 1, saved, plates.PlateParams())
+    source, strength = minerals.invent_old_belt_noise(g, 1)
+    for name in ("fossil_belt_dist_km", "fossil_subduction", "fossil_overriding",
+                 "fossil_rift_dist_km"):
+        assert np.array_equal(inputs[name], np.asarray(saved[name])[source]), name
+    assert np.array_equal(inputs["old_strength"], strength)
+
+
+def test_a_world_saved_before_the_newest_fields_scores_the_same(world, scores):
+    """They are fixed by the seed, so they are drawn again."""
+    g, _ = world
+    older = archived(world)
+    for name in ("plate_advance", "fossil_overriding", "fossil_rift_dist_km"):
+        del older[name]
+    again = minerals.score_world(g, 1, older, plates.PlateParams())
+    for name in scores:
+        assert np.array_equal(again[name], scores[name]), name
+
+
+def test_a_seed_that_gives_other_plates_is_refused(world):
+    """Past latitude is not archived: it needs the poles the plates turned about."""
+    g, _ = world
+    with pytest.raises(ValueError, match="plates"):
+        minerals.score_world(g, 2, archived(world), plates.PlateParams())
+
+
+def test_silver_comes_from_veins_lead_tin_and_copper_ore():
+    """Its shares are past output by deposit type (Arribas et al. 2020), less what hand
+    miners never worked. Porphyry copper is left out: its ore holds about 2 g/t."""
+    assert set(minerals.MineralParams().silver) == {
+        "epithermal_ls", "epithermal_hs", "vein_lead", "tin_granite", "margin_lead",
+        "rift_lead", "carbonate_lead", "sediment_copper", "seafloor_copper"}
 
 
 def test_weights_for_shares_make_each_type_carry_its_share_by_area():
@@ -408,16 +1019,19 @@ def test_weights_for_shares_make_each_type_carry_its_share_by_area():
     assert w["reach"] > w["belt"] > w["broad"]
 
 
-def test_resource_fields_ship_as_bytes(tmp_path):
-    """Three fields at a byte each, not three floats: the archive is already large."""
+def test_resource_fields_ship_at_16_bits_with_their_amounts(tmp_path):
+    """A byte left the weakest types a step or less of 255. Ten fields at two bytes."""
     g = build_goldberg(24)
     land = g.lat > 0
     score = np.linspace(0.0, 1.0, g.cell_count).astype(np.float32)
     ex = export.export_world(tmp_path, g, np.zeros(g.cell_count, np.float32), land, seed=1,
-                             resource_copper=score, resource_iron=score * 0.5,
-                             resource_gold=score[::-1])
-    _, fields, _ = export.load_native(ex.files["native"], grid=g)
-    for name in ("resource_copper", "resource_iron", "resource_gold"):
-        assert fields[name].dtype == np.uint8
-    assert np.array_equal(fields["resource_copper"], np.round(score * 255))
-    assert fields["resource_copper"].max() == 255 and fields["resource_iron"].max() == 128
+                             resources={"copper": score, "flint": score[::-1] * 0.5},
+                             resource_amounts={"copper": 2.5, "flint": None})
+    _, fields, meta = export.load_native(ex.files["native"], grid=g)
+    for name in ("resource_copper", "resource_flint"):
+        assert fields[name].dtype == np.uint16
+    assert np.array_equal(fields["resource_copper"], np.round(score * 65535))
+    assert fields["resource_flint"].max() == 32768
+    assert ex.manifest["resources"] == {
+        "copper": {"field": "field_resource_copper", "full_scale": 65535, "amount": 2.5},
+        "flint": {"field": "field_resource_flint", "full_scale": 65535, "amount": None}}
