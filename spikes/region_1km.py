@@ -10,11 +10,13 @@ A whole landmass, because the sea is then the only edge and no river is cut. Upl
 starting crust are interpolated from the 10 km world, and so is climate, with temperature
 moved to each small cell's own height. Nothing feeds back to the 10 km world. Ice is not run.
 
-The first run generates the 10 km world and keeps it in data/. That takes about half an hour
+The first run generates the 10 km world and keeps it in data/. That takes about 25 minutes
 at n=785; after it, a small landmass takes about a minute.
 
-The slope exponent is 2 here, not the 10 km world's 1. At 1, slope is proportional to uplift,
-so plains rising at 20 m/Myr beside mountains rising at 1,200 come out nearly flat.
+The slope exponent is 2, in the 10 km world as well as here. At 1, slope is proportional to
+uplift, so plains rising at 20 m/Myr beside mountains rising at 1,200 come out nearly flat.
+Each exponent gets its own saved 10 km world, because one eroded at another exponent stands at
+other heights and the 1 km run would not match it.
 
 `K` depends on cell size and means something different for each exponent, so change them
 together. At 1 km, 3.2e-8 keeps the pilot landmass's mountains at their 10 km height with
@@ -22,12 +24,13 @@ exponent 2, and 5.5e-6 does with exponent 1.
 
 Run:  .venv\\Scripts\\python.exe spikes\\region_1km.py --list
       .venv\\Scripts\\python.exe spikes\\region_1km.py
-      .venv\\Scripts\\python.exe spikes\\region_1km.py --landmass 6 --km 2
+      .venv\\Scripts\\python.exe spikes\\region_1km.py --landmass 83 --km 2
       .venv\\Scripts\\python.exe spikes\\region_1km.py --exponent 1 --K 5.5e-6
       .venv\\Scripts\\python.exe spikes\\region_1km.py --map pilot.png
 """
 
 import argparse
+import dataclasses
 import pathlib
 import sys
 import time
@@ -56,9 +59,16 @@ ZONES = [koppen.NAMES[i].split()[0] for i in range(len(koppen.NAMES))]
 
 # --- the 10 km world ------------------------------------------------------------------
 
-def build_world(g, seed):
-    """`earth_radius.run_world("retuned")`, keeping fields instead of statistics."""
+def build_world(g, seed, exponent=1.0):
+    """`earth_radius.run_world("retuned")`, keeping fields instead of statistics.
+
+    At another slope exponent, `K` is set so ground rising at `u_max` keeps its steady slope.
+    """
     crust_p, plate_p, lem_p, clim_p, glac_p, _ = er.parameters("retuned")
+    if exponent != 1.0:
+        u_max = plate_p.u_max_m_per_myr / 1e6
+        lem_p = dataclasses.replace(lem_p, n=exponent, m=CONCAVITY * exponent,
+                                    K=lem_p.K ** exponent * u_max ** (1.0 - exponent))
     crust = stage1.generate_crust_tectonic(g, crust_p, plate_params=plate_p, seed=seed)
     ocean = ~crust.land_mask
     with er.FirstSolveUnchecked():
@@ -84,13 +94,15 @@ def build_world(g, seed):
         / g.area)
 
 
-def load_world(n, seed):
+def load_world(n, seed, exponent):
     g = er.load_grid(n, earth=True)
-    path = ROOT / "data" / f"earth_retuned_n{n}_s{seed}.npz"
+    tag = "" if exponent == 1.0 else f"_n{exponent:g}"
+    path = ROOT / "data" / f"earth_retuned{tag}_n{n}_s{seed}.npz"
     if not path.exists():
-        print(f"generating the 10 km world (n={n}, seed={seed})", flush=True)
+        print(f"generating the 10 km world (n={n}, seed={seed}, exponent {exponent:g})",
+              flush=True)
         path.parent.mkdir(exist_ok=True)
-        np.savez(path, **build_world(g, seed))
+        np.savez(path, **build_world(g, seed, exponent))
     with np.load(path) as d:
         return g, {k: d[k] for k in d.files}
 
@@ -312,7 +324,8 @@ def main():
     ap = argparse.ArgumentParser(description="Simulate one Earth-size landmass at 1 km.")
     ap.add_argument("--n", type=int, default=785, help="size of the coarse world")
     ap.add_argument("--seed", type=int, default=42)
-    ap.add_argument("--landmass", type=int, default=76, help="id from --list; ids change with --n and --seed")
+    ap.add_argument("--landmass", type=int, default=85,
+                    help="id from --list; ids change with --n, --seed and the generator")
     ap.add_argument("--km", type=float, default=1.0, help="small-cell spacing")
     ap.add_argument("--K", type=float, default=3.2e-8,
                     help="stream-power erodibility; needs retuning when --exponent changes")
@@ -322,7 +335,7 @@ def main():
     ap.add_argument("--map", type=pathlib.Path, help="also draw the result here")
     args = ap.parse_args()
 
-    g, world = load_world(args.n, args.seed)
+    g, world = load_world(args.n, args.seed, args.exponent)
     if args.list:
         list_landmasses(g, world)
         return
