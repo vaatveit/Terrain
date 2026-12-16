@@ -776,6 +776,48 @@ Left out tile by tile, the 32 fit tiles give:
 Only the Brahmaputra moves a number by more than 20% when it is left out: `width_km` goes
 2.6 → 1.4 and `confine_m` 1.25 → 2.1.
 
+**The check on the 20 held-back tiles** was run once, after the fit was frozen in commit
+38a7524. Ranges are 5–95% over 2,000 draws of tiles (not hexagons):
+
+| gate | result | range | pass if | |
+|---|--:|--:|---|---|
+| less area in the wrong kind than the mix | 40.4% (23.2% against 38.9%) | 33.5–46.6% | ≥ 33.3% | **pass** |
+| typical inside-spread error | 33.8% | 28.3–41.7% | ≤ 30% | **fail** |
+| total floor | −4.2% (14.3% true, 13.7% predicted) | −21.5 to +22.8% | within 25% | **pass** |
+
+**The check fails on inside spread, so this fit waits on the owner.** It was not refitted.
+Breakdowns of less-wrong / inside error / floor error:
+- by side: west 41% / 35% / +44%, east 37% / 29% / +16%, interior 42% / 40% / −22%;
+- weather sides 32% / 32% / +1%, lee sides 51% / 29% / +68%;
+- coastal 45% / 36% / +2%, inland 39% / 33% / −6%;
+- random land 41% / 33% / +9%, great rivers 40% / 35% / −20%;
+- by hexagon landform: plains 48% / 37% / −6%, hills 26% / 32% / +24%, mountains 39% / 31% / −15%.
+
+Landforms are classed by true inside SD: plains under 22 m, hills 22–75 m, mountains above
+75 m. That is about 90 m and 300 m of relief.
+
+**Is the model's land like real land?** Neighbour spread in m, the 30 random land tiles
+weighted by side (west 21%, interior 57%, east 20%), against world_42_e's dry land between
+56° S and 60° N:
+
+| percentile | 10th | 25th | 50th | 75th | 90th |
+|---|--:|--:|--:|--:|--:|
+| tiles | 5.7 | 9.4 | 20.8 | 61.7 | 144 |
+| world_42_e | 14.5 | 22.0 | 37.5 | 70.6 | 118 |
+| world / tiles | 2.55 | 2.35 | 1.80 | 1.14 | 0.82 |
+
+The model's smoothest land is 2–2.5 times too rough, and its roughest is somewhat too smooth.
+
+Task 10's Step 5, repeated on all 52 tiles, gives:
+- plains (mean height under 500 m): median 14.2 m on the tiles against 27.9 m in the world,
+  ratio 1.96, **fail**;
+- mountains (over 1,500 m): 209 m against 239 m, ratio 1.15, pass.
+
+As context, Frye et al. 2023 put Earth's land at 40% plains, 24% hills and low tablelands and
+33% mountains. The tiles, by the classes above and weighted by side, give 54% / 26% / 20%. The
+world, by the fitted inside-spread rule, gives 28% / 53% / 20%. No erosion setting was changed
+and no world was run.
+
 ### What building it would take
 
 By simulating at 1 km:
