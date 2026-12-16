@@ -2,8 +2,9 @@
 
 An Earth-size cell is about 10 km across, too coarse to show the river valleys most people
 live in. So each dry land cell (land, not lake) says what share of it is valley floor, how
-wide its own river's floor is, and which river made the floor. The other kinds -- cold,
-gentle and steep ground -- follow in later steps. All fields are 0 (or -1) off dry land.
+wide its own river's floor is, and which river made the floor. The rest of the cell is
+split into cold, gentle and steep ground, and four equal-area height bands give the climb
+inside it. All fields are 0 (or -1) off dry land.
 
 The rule numbers are provisional, to be fitted on real elevation maps. See the design,
 docs/superpowers/specs/2026-12-15-earth-scale-terrain-design.md, Part 4.
@@ -190,3 +191,130 @@ def valley_floor(grid, z, land, lake, receiver, discharge_km3, rules: ShareRules
     river = np.where(share > 0, river, -1).astype(np.int32)
     width_m = np.where(dry, width * 1000.0, 0.0).astype(np.float32)
     return share, width_m, river
+
+
+# --------------------------------------------------------------------------------------
+# Heights inside a cell, and the other three kinds
+# --------------------------------------------------------------------------------------
+
+
+LAPSE_C_PER_M = 0.0065
+TREE_LINE_C = 10.0
+FULL_FLOOR = 0.999            # floor share above which the bands sit at the floor
+
+
+def _profile_scale(p):
+    return np.sqrt(1.0 / (2.0 * p + 1.0) - 1.0 / (p + 1.0) ** 2)
+
+
+def profile_mean(a, b, power) -> np.ndarray:
+    """Mean of the height profile over ground ranks a..b (0 lowest, 1 highest).
+
+    The profile is q(u) = (u**p - 1/(p+1)) / s with s = sqrt(1/(2p+1) - 1/(p+1)**2): over
+    all ranks its mean is 0 and its standard deviation 1. Where a == b it is q(a).
+    """
+    p = float(power)
+    a = np.asarray(a, dtype=np.float64)
+    b = np.asarray(b, dtype=np.float64)
+    s = _profile_scale(p)
+    width = b - a
+    level = width <= 0.0
+    span = (b ** (p + 1.0) - a ** (p + 1.0)) / ((p + 1.0) * np.where(level, 1.0, width))
+    mean_power = np.where(level, a ** p, span)
+    return (mean_power - 1.0 / (p + 1.0)) / s
+
+
+def _inside_spread(z, spread_m, rules):
+    """Height spread inside a cell: `spread_gain` x the neighbour spread, limited so the
+    lowest ground (rank 0) of a cell at or above the sea does not fall below it."""
+    p = rules.profile_power
+    inside = rules.spread_gain * np.asarray(spread_m, dtype=np.float64)
+    limit = np.maximum(z, 0.0) * (p + 1.0) * _profile_scale(p)    # z + inside*q(0) >= 0
+    return np.where(z >= 0.0, np.minimum(inside, limit), inside)
+
+
+def _dry(dry, n):
+    return np.ones(n, dtype=bool) if dry is None else np.asarray(dry, dtype=bool)
+
+
+def heights_inside(z, spread_m, floor_share, rules: ShareRules | None = None, dry=None):
+    """Height of the floor and of four equal-area bands of the rest: ((N,), (4, N)) f32.
+
+    Ground ranks run 0 (lowest) to 1 (highest), heights z + inside x q(rank), where
+    inside is `_inside_spread`. The floor takes ranks 0..share and the bands split
+    share..1 into four equal parts, lowest first; each height is the profile's mean over
+    its ranks, so share x floor + (1 - share) x mean(bands) = z. Where share is 0 the floor
+    height is the cell's lowest ground, z + inside x q(0); where share >= 0.999 the floor
+    and all four bands are z. A cell at or above the sea has no ground below 0 m. Where
+    `dry` is given, both are 0 off dry land (sea and lake).
+    """
+    rules = rules or ShareRules()
+    p = rules.profile_power
+    z = np.asarray(z, dtype=np.float64)
+    f = np.clip(np.asarray(floor_share, dtype=np.float64), 0.0, 1.0)
+    inside = _inside_spread(z, spread_m, rules)
+    floor = z + inside * profile_mean(0.0, f, p)
+    step = (1.0 - f) / 4.0
+    bands = np.stack([z + inside * profile_mean(f + k * step, f + (k + 1) * step, p)
+                      for k in range(4)])
+    full = f >= FULL_FLOOR
+    floor = np.where(full, z, floor)
+    bands = np.where(full, z, bands)
+    on = _dry(dry, z.size)
+    return (np.where(on, floor, 0.0).astype(np.float32),
+            np.where(on, bands, 0.0).astype(np.float32))
+
+
+def split_dry_ground(z, spread_m, floor_share, warmest_month_c, rules: ShareRules | None = None,
+                     dry=None):
+    """Split the ground outside the floor into (gentle, steep, cold), each (N,) f64.
+
+    Cold ground is where the warmest month averages below 10 C: from height
+    z + (warmest_month_c - 10) / 0.0065 up, turned into a rank u_cold by inverting the
+    profile. Floor takes the lowest ranks and stays floor even where cold, so
+    cold = 1 - max(u_cold, floor). Where the cell is below 10 C even at its lowest ground
+    u_cold is 0; where it has no inside spread (a one-cell island) it is level, so cold is
+    all or nothing. Gentle and steep share what is left, steep taking
+    1 - exp(-(inside / steep_m)**steep_power) of it. floor + gentle + steep + cold = 1 on
+    dry land. `warmest_month_c` is the warmest month's mean at height z. Where `dry` is
+    given, all three are 0 off dry land.
+    """
+    rules = rules or ShareRules()
+    p = rules.profile_power
+    z = np.asarray(z, dtype=np.float64)
+    f = np.clip(np.asarray(floor_share, dtype=np.float64), 0.0, 1.0)
+    warm = np.asarray(warmest_month_c, dtype=np.float64)
+    inside = _inside_spread(z, spread_m, rules)
+
+    above_m = (warm - TREE_LINE_C) / LAPSE_C_PER_M      # tree line over the cell's mean
+    level = inside <= 0.0
+    q = above_m / np.where(level, 1.0, inside)
+    base = np.clip(q * _profile_scale(p) + 1.0 / (p + 1.0), 0.0, 1.0)
+    u_cold = np.where(level, np.where(above_m >= 0.0, 1.0, 0.0), base ** (1.0 / p))
+    cold = np.clip(1.0 - np.maximum(u_cold, f), 0.0, 1.0)
+
+    rest = np.clip(1.0 - f - cold, 0.0, 1.0)
+    steep = rest * (1.0 - np.exp(-(inside / rules.steep_m) ** rules.steep_power))
+    gentle = rest - steep
+    on = _dry(dry, z.size)
+    return np.where(on, gentle, 0.0), np.where(on, steep, 0.0), np.where(on, cold, 0.0)
+
+
+def to_u16(parts, total: int = 65535) -> np.ndarray:
+    """Whole-number shares from (K, N) fractions: each column sums to exactly `total`.
+
+    Rows are kinds, columns cells; each column is scaled to sum to `total`, rounded down,
+    and the units left over go to the largest remainders, ties to the lower row. A column
+    of zeros (sea, lake) stays zeros. u16 by default; u8 where `total` fits in a byte.
+    """
+    x = np.asarray(parts, dtype=np.float64)
+    col = x.sum(axis=0)
+    x = np.where(col > 0, x / np.where(col > 0, col, 1.0), 0.0) * total
+    base = np.floor(x)
+    left = np.where(col > 0, total - base.sum(axis=0), 0.0).astype(np.int64)
+    order = np.argsort(-(x - base), axis=0, kind="stable")    # ties keep the lower row first
+    rank = np.empty_like(order)
+    np.put_along_axis(rank, order, np.arange(x.shape[0])[:, None], axis=0)
+    out = base + (rank < left)
+    dtype = np.uint8 if total <= 255 else np.uint16
+    return out.astype(dtype)

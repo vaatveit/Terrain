@@ -333,3 +333,165 @@ def test_a_cell_ringed_by_lake_and_a_world_with_no_lakes(g):
     q[:] = 0.01
     share, _, river = _run(g, z, land, lake, rec, q)
     assert (share > 0).all() and (river == np.arange(g.cell_count)).all()
+
+
+# --------------------------------------------------------------------------------------
+# Heights inside a cell, and the other three kinds
+# --------------------------------------------------------------------------------------
+
+P = RULES.profile_power
+
+
+def _q(u, p=P):
+    """The height profile by ground rank, written out from the design."""
+    s = np.sqrt(1.0 / (2 * p + 1) - 1.0 / (p + 1) ** 2)
+    return (u ** p - 1.0 / (p + 1)) / s
+
+
+def _cells(n, **cols):
+    return {k: np.full(n, v, dtype=np.float64) for k, v in cols.items()}
+
+
+def test_the_profile_has_mean_zero_and_unit_spread():
+    edges = np.linspace(0.0, 1.0, 20001)
+    for p in (0.5, 1.0, 1.5, 3.0):
+        m = shares.profile_mean(edges[:-1], edges[1:], p)
+        assert abs(m.mean()) < 1e-9
+        assert np.sqrt((m ** 2).mean()) == pytest.approx(1.0, abs=1e-3)
+        assert (np.diff(m) > 0).all(), "higher ranks stand higher"
+        assert shares.profile_mean(0.0, 1.0, p) == pytest.approx(0.0, abs=1e-12)
+        # A mean over a span matches the profile sampled across it.
+        u = np.linspace(0.2, 0.7, 200001)
+        assert shares.profile_mean(0.2, 0.7, p) == pytest.approx(_q(u, p).mean(), abs=1e-4)
+        # An empty span is the profile at that rank.
+        assert shares.profile_mean(0.0, 0.0, p) == pytest.approx(_q(0.0, p), abs=1e-12)
+
+
+def test_bands_rise_and_average_back_to_the_cell():
+    z = np.array([50.0, 300.0, 1200.0, 2500.0, 4000.0])
+    spread = np.array([10.0, 80.0, 300.0, 600.0, 900.0])
+    for f in (0.0, 0.1, 0.5, 1.0):
+        share = np.full(z.size, f)
+        floor, bands = shares.heights_inside(z, spread, share, RULES)
+        assert floor.shape == z.shape and bands.shape == (4, z.size)
+        assert floor.dtype == np.float32 and bands.dtype == np.float32
+        assert (np.diff(bands, axis=0) >= 0).all()
+        assert (floor <= bands[0] + 1e-3).all()
+        back = f * floor.astype(np.float64) + (1 - f) * bands.astype(np.float64).mean(axis=0)
+        np.testing.assert_allclose(back, z, atol=0.01)
+        if f < 1.0:
+            assert (bands[3] > bands[0]).all(), "real spread gives real bands"
+
+
+def test_low_coasts_and_ground_below_the_sea_stay_finite_and_ordered():
+    z = np.array([-5.0, 0.0, 1.0])
+    spread = np.full(3, 200.0)
+    for f in (0.0, 0.3):
+        floor, bands = shares.heights_inside(z, spread, np.full(3, f), RULES)
+        assert np.isfinite(floor).all() and np.isfinite(bands).all()
+        assert (np.diff(bands, axis=0) >= 0).all()
+        assert (floor <= bands[0] + 1e-3).all()
+        above = z >= 0
+        assert (floor[above] >= -1e-3).all() and (bands[:, above] >= -1e-3).all()
+        assert bands[0, 0] < -5.0, "ground below the sea keeps its spread"
+    floor, _ = shares.heights_inside(z, spread, np.zeros(3), RULES)
+    assert floor[2] == pytest.approx(0.0, abs=1e-3), "the lowest ground of a 1 m cell is at the sea"
+
+
+def test_a_one_cell_island_has_level_bands():
+    z = np.array([5.0, 700.0])
+    for f in (0.0, 0.4):
+        floor, bands = shares.heights_inside(z, np.zeros(2), np.full(2, f), RULES)
+        np.testing.assert_allclose(floor, z)
+        np.testing.assert_allclose(bands, np.broadcast_to(z, (4, 2)))
+    _, _, cold = shares.split_dry_ground(z, np.zeros(2), np.zeros(2), np.array([9.9, 10.1]),
+                                         RULES)
+    np.testing.assert_allclose(cold, [1.0, 0.0])
+
+
+def test_cold_ground_is_the_part_above_the_tree_line():
+    # Warmest month 16.5 C at 1000 m: the 10 C line is at 2000 m.
+    spread = 900.0
+    inside = RULES.spread_gain * spread
+    u = (np.arange(400000) + 0.5) / 400000
+    expect = ((1000.0 + inside * _q(u)) > 2000.0).mean()
+    assert 0.02 < expect < 0.5
+    c = _cells(1, z=1000.0, spread=spread, f=0.0, w=16.5)
+    gentle, steep, cold = shares.split_dry_ground(c["z"], c["spread"], c["f"], c["w"], RULES)
+    assert cold[0] == pytest.approx(expect, abs=1e-4)
+    assert gentle[0] + steep[0] + cold[0] == pytest.approx(1.0)
+    # All warm: no cold ground.
+    _, _, cold = shares.split_dry_ground(c["z"], c["spread"], c["f"], c["w"] + 20.0, RULES)
+    assert cold[0] == 0.0
+    # Below 10 C even at the lowest ground: all of it is cold.
+    gentle, steep, cold = shares.split_dry_ground(c["z"], c["spread"], c["f"], np.full(1, 2.0),
+                                                  RULES)
+    assert cold[0] == pytest.approx(1.0) and gentle[0] == 0.0 and steep[0] == 0.0
+
+
+def test_floor_in_a_cold_cell_stays_floor():
+    c = _cells(1, z=1000.0, spread=900.0, w=2.0)
+    for f in (0.0, 0.4, 1.0):
+        gentle, steep, cold = shares.split_dry_ground(c["z"], c["spread"], np.full(1, f), c["w"],
+                                                      RULES)
+        assert cold[0] == pytest.approx(1.0 - f)
+        assert gentle[0] == 0.0 and steep[0] == 0.0
+    # Part cold: floor takes the lowest ranks, so a floor reaching past the tree line
+    # leaves only the ranks above it as cold.
+    w = np.full(1, 16.5)
+    _, _, cold0 = shares.split_dry_ground(c["z"], c["spread"], np.zeros(1), w, RULES)
+    u_cold = 1.0 - cold0[0]
+    f = np.full(1, u_cold + 0.5 * cold0[0])
+    gentle, steep, cold = shares.split_dry_ground(c["z"], c["spread"], f, w, RULES)
+    assert cold[0] == pytest.approx(1.0 - f[0])
+    assert gentle[0] == 0.0 and steep[0] == 0.0
+
+
+def test_steeper_country_has_more_steep_ground():
+    spread = np.array([0.0, 20.0, 100.0, 300.0, 1000.0])
+    n = spread.size
+    z = np.full(n, 3000.0)
+    f = np.full(n, 0.2)
+    w = np.full(n, 40.0)                                    # warm everywhere: no cold
+    gentle, steep, cold = shares.split_dry_ground(z, spread, f, w, RULES)
+    assert (cold == 0).all()
+    assert (np.diff(steep / (gentle + steep)) > 0).all()
+    inside = RULES.spread_gain * spread
+    expect = 0.8 * (1.0 - np.exp(-(inside / RULES.steep_m) ** RULES.steep_power))
+    np.testing.assert_allclose(steep, expect, rtol=1e-12)
+    np.testing.assert_allclose(gentle + steep, 0.8)
+
+
+def test_shares_add_up_exactly():
+    rng = np.random.default_rng(7)
+    n = 100_000
+    z = rng.uniform(-50, 5000, n)
+    spread = rng.uniform(0, 1500, n) * (rng.random(n) > 0.05)
+    f = rng.random(n) ** 3
+    f[rng.random(n) < 0.05] = 1.0
+    f[rng.random(n) < 0.05] = 0.0
+    w = rng.uniform(-20, 35, n)
+    dry = rng.random(n) > 0.1
+    gentle, steep, cold = shares.split_dry_ground(z, spread, f, w, RULES, dry=dry)
+    parts = np.stack([np.where(dry, f, 0.0), gentle, steep, cold])
+    assert (parts >= 0).all()
+    np.testing.assert_allclose(parts[:, dry].sum(axis=0), 1.0, atol=1e-12)
+    assert (parts[:, ~dry] == 0).all()
+
+    u = shares.to_u16(parts)
+    assert u.dtype == np.uint16 and u.shape == parts.shape
+    total = u.astype(np.int64).sum(axis=0)
+    assert (total[dry] == 65535).all()
+    assert (total[~dry] == 0).all(), "a column of zeros stays zeros"
+    assert (np.abs(u - parts * 65535) < 1.0).all()
+
+    # Largest remainder, ties to the lower row; and a total of 255 for byte shares.
+    third = np.full((3, 1), 1.0 / 3.0)
+    np.testing.assert_array_equal(shares.to_u16(third, total=255)[:, 0], [85, 85, 85])
+    half = np.array([[0.25], [0.25], [0.25], [0.25]])
+    np.testing.assert_array_equal(shares.to_u16(half, total=255)[:, 0], [64, 64, 64, 63])
+    np.testing.assert_array_equal(shares.to_u16(np.array([[0.1], [0.9]]), total=255)[:, 0],
+                                  [26, 229])
+
+    floor, bands = shares.heights_inside(z, spread, f, RULES, dry=dry)
+    assert (floor[~dry] == 0).all() and (bands[:, ~dry] == 0).all()
