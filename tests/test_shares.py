@@ -143,6 +143,47 @@ def test_a_wide_floor_spills_onto_low_ground(g):
     assert (share[far] == 0).all()
 
 
+def test_spilled_cover_is_how_far_the_half_width_reaches_past_the_cell(g):
+    z, land, lake, rec, q = _plain(g)
+    c = _centre(g)
+    j = _rings(g, c, 1)[1][0]
+    d = float(_km(g, c, j))
+    q[c] = _km3_for_width(2.0 * d)              # half width reaches j's centre: cover ~0.5
+    share, _, river = _run(g, z, land, lake, rec, q)
+
+    w = RULES.width_km * (float(q[c]) * KM3_TO_M3S) ** RULES.width_power
+    s = g.arc_dist[c][g.neighbours[c] >= 0].astype(np.float64).mean()
+    expect = np.clip((w / 2 - (d - s / 2)) / s, 0.0, 1.0)
+    assert 0.2 < expect < 0.8
+    assert share[j] == pytest.approx(expect, rel=1e-6)
+    assert river[j] == c
+
+
+def test_a_floor_covers_at_most_its_whole_cell(g):
+    """Cover stops at 1: a larger river covering a cell wholly is not outdone by a smaller one
+    whose unclipped cover there would be greater."""
+    z, land, lake, rec, q = _plain(g)
+    big = _centre(g)
+    small = int(g.neighbours[big, 0])
+    q[big] = _km3_for_width(60.0)               # covers `small` by ~2.6 cells unclipped
+    q[small] = _km3_for_width(50.0)             # covers itself by ~3.0 cells unclipped
+    share, _, river = _run(g, z, land, lake, rec, q)
+    assert share[small] == 1.0
+    assert river[small] == big
+
+
+def test_a_cell_that_is_its_own_receiver_uses_its_spacing(g):
+    z, land, lake, rec, q = _plain(g)
+    c = _centre(g)
+    rec[c] = c
+    q[c] = 2.0
+    share, _, river = _run(g, z, land, lake, rec, q)
+    width = RULES.width_km * (2.0 * KM3_TO_M3S) ** RULES.width_power
+    s = g.arc_dist[c][g.neighbours[c] >= 0].astype(np.float64).mean()
+    assert share[c] == pytest.approx(width * RULES.river_length * s / g.area[c], rel=1e-6)
+    assert river[c] == c
+
+
 def test_spill_stays_below_its_height_limit(g):
     z, land, lake, rec, q = _plain(g)
     c = _centre(g)
@@ -175,6 +216,17 @@ def test_spill_never_enters_water(g):
     assert share[c] == 1.0
     assert (share[rings[1]] == 0).all() and (river[rings[1]] == -1).all()
     assert (share[rings[2]] == 0).all()
+
+    # A moat of lake (still land): ring 2 gets only its own lakeshore strip, no spill.
+    lake_m = lake.copy()
+    lake_m[rings[1]] = True
+    share, _, river = _run(g, z, land, lake_m, rec, q)
+    assert (share[rings[1]] == 0).all() and (river[rings[1]] == -1).all()
+    for j in rings[2]:
+        on_lake = lake_m[np.where(g.neighbours[j] >= 0, g.neighbours[j], 0)] & (g.neighbours[j] >= 0)
+        shore = g.edge_len[j][on_lake].astype(np.float64).sum() * RULES.shore_km / g.area[j]
+        assert share[j] == pytest.approx(shore, rel=1e-6), "floor passed on through a lake"
+        assert river[j] in rings[1]
 
     # A lake beside it stays 0 too.
     lake_l = lake.copy()

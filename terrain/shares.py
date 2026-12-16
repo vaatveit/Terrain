@@ -121,7 +121,7 @@ def _spacing_km(grid):
     return (np.where(ok, grid.arc_dist, 0.0).sum(axis=1, dtype=np.float64) / ok.sum(axis=1))
 
 
-def valley_floor(grid, z, land, lake, receiver, discharge_km3, rules: ShareRules = None):
+def valley_floor(grid, z, land, lake, receiver, discharge_km3, rules: ShareRules | None = None):
     """Valley floor in every dry land cell: (share, width_m, river).
 
     share    (N,) f64 0..1   floor's share of the cell
