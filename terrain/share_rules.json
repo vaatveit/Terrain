@@ -1,0 +1,357 @@
+{
+  "rules": {
+    "width_km": 1.225373941496703,
+    "width_power": 0.1524783635401179,
+    "confine_m": 10.033877490087669,
+    "river_length": 1.0,
+    "reach_m": 2.0,
+    "reach_power": 0.3,
+    "shore_km": 0.5,
+    "spread_gain": 1.07472740536099,
+    "profile_power": 1.027259552104714,
+    "steep_m": 219.2131949592122,
+    "steep_power": 0.8849093883216711,
+    "rain_gain": 0.9
+  },
+  "fitted": [
+    "width_km",
+    "width_power",
+    "confine_m",
+    "reach_m",
+    "spread_gain",
+    "profile_power",
+    "steep_m",
+    "steep_power"
+  ],
+  "kept": [
+    "river_length",
+    "reach_power",
+    "shore_km",
+    "rain_gain"
+  ],
+  "notes": {
+    "reach_m": "unconstrained: no floor spills at the fitted widths; kept"
+  },
+  "fit_tiles": [
+    {
+      "name": "Kansas plains",
+      "tile": "Copernicus_DSM_COG_10_N40_00_W098_00_DEM",
+      "kind": "plains"
+    },
+    {
+      "name": "southern Germany hills",
+      "tile": "Copernicus_DSM_COG_10_N49_00_E009_00_DEM",
+      "kind": "hills"
+    },
+    {
+      "name": "Swiss Alps",
+      "tile": "Copernicus_DSM_COG_10_N46_00_E007_00_DEM",
+      "kind": "mountains"
+    },
+    {
+      "name": "Everest",
+      "tile": "Copernicus_DSM_COG_10_N27_00_E086_00_DEM",
+      "kind": "mountains"
+    },
+    {
+      "name": "Sahara (Tassili)",
+      "tile": "Copernicus_DSM_COG_10_N24_00_E010_00_DEM",
+      "kind": "desert"
+    },
+    {
+      "name": "Amazon near Manaus",
+      "tile": "Copernicus_DSM_COG_10_S04_00_W061_00_DEM",
+      "kind": "floodplain"
+    },
+    {
+      "name": "lower Mississippi",
+      "tile": "Copernicus_DSM_COG_10_N31_00_W092_00_DEM",
+      "kind": "floodplain"
+    },
+    {
+      "name": "Sierra Nevada",
+      "tile": "Copernicus_DSM_COG_10_N37_00_W119_00_DEM",
+      "kind": "mountains"
+    }
+  ],
+  "check_tiles": [
+    {
+      "name": "Don steppe",
+      "tile": "Copernicus_DSM_COG_10_N51_00_E039_00_DEM",
+      "kind": "plains"
+    },
+    {
+      "name": "central Andes",
+      "tile": "Copernicus_DSM_COG_10_S33_00_W070_00_DEM",
+      "kind": "mountains"
+    },
+    {
+      "name": "Brahmaputra floodplain",
+      "tile": "Copernicus_DSM_COG_10_N24_00_E089_00_DEM",
+      "kind": "floodplain"
+    },
+    {
+      "name": "Alice Springs desert hills",
+      "tile": "Copernicus_DSM_COG_10_S24_00_E133_00_DEM",
+      "kind": "desert"
+    }
+  ],
+  "rivers": "HydroRIVERS v10 (UPLAND_SKM, DIS_AV_CMS)",
+  "hex_km": 9.81,
+  "floor_reach_a": 0.6294627058970836,
+  "scores": {
+    "wrong": 0.18604084716471347,
+    "mix_wrong": 0.4094984250713732,
+    "spread_error": 0.45537748530293354,
+    "floor_error": -0.4142038576401392,
+    "mix": [
+      0.0755317306136102,
+      0.5743167590838889,
+      0.35015151030250086
+    ],
+    "check": {
+      "Don steppe": {
+        "hexagons": 71,
+        "wrong": 0.1131668823848414,
+        "mix_wrong": 0.371692978591258,
+        "spread_error": 0.3415204654677096,
+        "floor_true": 0.10929904053135463,
+        "floor_pred": 0.09191096281128672,
+        "floor_error": -0.1590871945035949
+      },
+      "central Andes": {
+        "hexagons": 93,
+        "wrong": 0.19924957623163583,
+        "mix_wrong": 0.471589690527782,
+        "spread_error": 0.3583023060442673,
+        "floor_true": 0.004132500228976304,
+        "floor_pred": 0.005217138253329334,
+        "floor_error": 0.262465327103373
+      },
+      "Brahmaputra floodplain": {
+        "hexagons": 105,
+        "wrong": 0.2605035545329487,
+        "mix_wrong": 0.47960695895974875,
+        "spread_error": 0.4807433384981844,
+        "floor_true": 0.4329065820590283,
+        "floor_pred": 0.25373249482453736,
+        "floor_error": -0.41388626244093457
+      },
+      "Alice Springs desert hills": {
+        "hexagons": 105,
+        "wrong": 0.1491556607121652,
+        "mix_wrong": 0.309958453208161,
+        "spread_error": 1.0824882409897152,
+        "floor_true": 0.10695212160299179,
+        "floor_pred": 0.0411829972098363,
+        "floor_error": -0.6149398759689094
+      }
+    },
+    "fit": {
+      "Kansas plains": {
+        "hexagons": 83,
+        "wrong": 0.09510972017145083,
+        "mix_wrong": 0.3777247212090985,
+        "spread_error": 0.30515711820583374,
+        "floor_true": 0.06478073880672541,
+        "floor_pred": 0.09049288855157546,
+        "floor_error": 0.3969104122378525
+      },
+      "southern Germany hills": {
+        "hexagons": 71,
+        "wrong": 0.11662683923789047,
+        "mix_wrong": 0.18617765059092026,
+        "spread_error": 0.2879124462860847,
+        "floor_true": 0.016592590591156753,
+        "floor_pred": 0.04646452902154349,
+        "floor_error": 1.8003179350611709
+      },
+      "Swiss Alps": {
+        "hexagons": 71,
+        "wrong": 0.17271177962604933,
+        "mix_wrong": 0.47878465668743275,
+        "spread_error": 0.21869094287073831,
+        "floor_true": 0.023761477374747212,
+        "floor_pred": 0.008646632351535323,
+        "floor_error": -0.6361071235105679
+      },
+      "Everest": {
+        "hexagons": 105,
+        "wrong": 0.1490444124598445,
+        "mix_wrong": 0.6140194801745822,
+        "spread_error": 0.2030911573707356,
+        "floor_true": 0.0009100266315076676,
+        "floor_pred": 0.007130806541524243,
+        "floor_error": 6.835821826126591
+      },
+      "Sahara (Tassili)": {
+        "hexagons": 105,
+        "wrong": 0.24543038708259488,
+        "mix_wrong": 0.2375367633967533,
+        "spread_error": 0.45200592188398836,
+        "floor_true": 0.046608962541376,
+        "floor_pred": 0.011598795359555486,
+        "floor_error": -0.7511466737913566
+      },
+      "Amazon near Manaus": {
+        "hexagons": 115,
+        "wrong": 0.14045591950951053,
+        "mix_wrong": 0.39050948596868124,
+        "spread_error": 0.27121556823705195,
+        "floor_true": 0.1778807758816507,
+        "floor_pred": 0.18494990979085635,
+        "floor_error": 0.03974085380597266
+      },
+      "lower Mississippi": {
+        "hexagons": 93,
+        "wrong": 0.1629618581993719,
+        "mix_wrong": 0.3947120620168341,
+        "spread_error": 0.3460040889460798,
+        "floor_true": 0.20871190439185663,
+        "floor_pred": 0.1869292116006088,
+        "floor_error": -0.10436727533447653
+      },
+      "Sierra Nevada": {
+        "hexagons": 87,
+        "wrong": 0.285513164861938,
+        "mix_wrong": 0.34291143697406035,
+        "spread_error": 0.5572342089219404,
+        "floor_true": 0.023450954062215857,
+        "floor_pred": 0.004744362538063638,
+        "floor_error": -0.7976899990730975
+      }
+    },
+    "fit_all": {
+      "wrong": 0.1726089473488359,
+      "mix_wrong": 0.382776697154542,
+      "spread_error": 0.3112213807340757,
+      "floor_error": -0.048629423481449406
+    },
+    "gate_step4": {
+      "less_wrong_than_mix": 0.5456860496294029,
+      "spread_error": 0.45537748530293354,
+      "floor_error": -0.4142038576401392,
+      "pass": false
+    },
+    "step5": {
+      "tiles": {
+        "plains": {
+          "cells": 517,
+          "median": 7.765667827425865,
+          "p90": 28.111055018629667
+        },
+        "mountains": {
+          "cells": 277,
+          "median": 404.00258726292276,
+          "p90": 687.4462961285703
+        }
+      },
+      "tiles_by_kind": {
+        "plains": {
+          "cells": 154,
+          "median": 9.320243995137481,
+          "p90": 14.710333340241485
+        },
+        "mountains": {
+          "cells": 356,
+          "median": 372.96221583257136,
+          "p90": 667.8323659500618
+        },
+        "floodplain": {
+          "cells": 313,
+          "median": 3.569182888642725,
+          "p90": 16.527608628609755
+        },
+        "hills": {
+          "cells": 71,
+          "median": 36.05012206200583,
+          "p90": 63.5501110549464
+        },
+        "desert": {
+          "cells": 210,
+          "median": 45.7551154258214,
+          "p90": 106.56715291770722
+        }
+      },
+      "world": {
+        "plains": {
+          "cells": 1519881,
+          "median": 29.448851110511384,
+          "p90": 72.61545786931791
+        },
+        "mountains": {
+          "cells": 114417,
+          "median": 237.93688696066988,
+          "p90": 445.10210710485256
+        }
+      },
+      "world_name": "world_42_e",
+      "world_radius_km": 6371.0,
+      "plains_ratio": 3.7921852653170953,
+      "mountains_ratio": 0.5889489187994279,
+      "pass": false
+    },
+    "a_scan": {
+      "Kansas plains": [
+        0.02742685720225096,
+        0.06478073880672541,
+        0.11346785198107279
+      ],
+      "southern Germany hills": [
+        0.00950613827883573,
+        0.016592590591156753,
+        0.024632175158646078
+      ],
+      "Swiss Alps": [
+        0.017234586038401622,
+        0.023761477374747212,
+        0.03077045142864095
+      ],
+      "Everest": [
+        0.00045363950979791643,
+        0.0009100266315076676,
+        0.0012790181854363443
+      ],
+      "Sahara (Tassili)": [
+        0.024905353882837208,
+        0.046608962541376,
+        0.07526824568668257
+      ],
+      "Amazon near Manaus": [
+        0.16025092408878872,
+        0.1778807758816507,
+        0.21485579965098137
+      ],
+      "lower Mississippi": [
+        0.12320602905766337,
+        0.20871190439185663,
+        0.33043695313658195
+      ],
+      "Sierra Nevada": [
+        0.0115014530812872,
+        0.023450954062215857,
+        0.04299108788274908
+      ],
+      "Don steppe": [
+        0.06819137275032973,
+        0.10929904053135463,
+        0.1486782418166817
+      ],
+      "central Andes": [
+        0.0020617887003701583,
+        0.004132500228976304,
+        0.007458669446503091
+      ],
+      "Brahmaputra floodplain": [
+        0.22347834249591572,
+        0.4329065820590283,
+        0.6694469466213533
+      ],
+      "Alice Springs desert hills": [
+        0.0509323585077619,
+        0.10695212160299179,
+        0.19138709628635442
+      ]
+    }
+  }
+}

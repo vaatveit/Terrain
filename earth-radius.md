@@ -642,6 +642,74 @@ river by a quarter or more; it was not kept.
   at this total would reach about 13%. Every rain setting tried stayed between 9.5% and 10% at a
   total of 60,000 or less.
 
+### Share rules fitted on real land
+
+From 2026-12-16. `scripts/fit_shares.py` cuts 12 one-degree Copernicus GLO-30 tiles (averaged to
+~90 m) into 9.81 km hexagons with `terrain/realland.py`, using HydroRIVERS v10 for river size and
+flow. Eight tiles fit the rules and four check them. The fitted numbers, tile names and scores are
+in `terrain/share_rules.json`; the maps are not in the repo. **The check failed (see below), so this
+fit waits on the owner.**
+
+Fit tiles: Kansas plains, southern Germany hills, Swiss Alps, Everest, Sahara (Tassili), Amazon near
+Manaus, lower Mississippi, Sierra Nevada. Check tiles: Don steppe, central Andes, Brahmaputra
+floodplain, Alice Springs desert hills. Each tile gave 71–115 whole hexagons, 1,104 in all.
+
+| rule | provisional | fitted |
+|---|--:|--:|
+| `width_km` | 0.2 | 1.225 |
+| `width_power` | 0.4 | 0.152 |
+| `confine_m` | 100 | 10.0 |
+| `reach_m` | 2 | 2 (kept: no floor spills at the fitted widths, so the maps cannot set it) |
+| `spread_gain` | 0.8 | 1.075 |
+| `profile_power` | 1.5 | 1.027 |
+| `steep_m` | 150 | 219 |
+| `steep_power` | 1.0 | 0.885 |
+
+`river_length`, `reach_power`, `shore_km` and `rain_gain` stay as they were. The floor fit lands on
+the same answer from 81 starting points. It says real floor follows flat land much more than
+river flow: the width barely grows with flow and halves at 10 m of neighbour spread.
+
+**Step 4, the four unseen tiles** (every hexagon counted alike; "mix" is the fit tiles' average of
+7.6% floor, 57.4% gentle, 35.0% steep):
+
+| tile | area wrong | mix wrong | inside spread off (median) | floor true | floor predicted |
+|---|--:|--:|--:|--:|--:|
+| Don steppe | 11.3% | 37.2% | 34% | 10.9% | 9.2% |
+| central Andes | 19.9% | 47.2% | 36% | 0.4% | 0.5% |
+| Brahmaputra floodplain | 26.1% | 48.0% | 48% | 43.3% | 25.4% |
+| Alice Springs desert hills | 14.9% | 31.0% | 108% | 10.7% | 4.1% |
+| **all four** | **18.6%** | **40.9%** | **45.5%** | | total **−41.4%** |
+
+- Area in the wrong kind: 54.6% less than the mix (pass: a third less). **Passes.**
+- Inside spread: 45.5% off for the typical hexagon (pass: 30%). **Fails.** Even the best
+  `spread_gain` picked on the check tiles themselves gives 44.7%. Real inside spread over neighbour
+  spread runs from 0.4 to 2.6 (10th to 90th percentile), and the one-number rule cannot follow it.
+  On the fit tiles it is 31.1%.
+- Total floor: 41.4% short (pass: within a quarter). **Fails.** Most of it is the Brahmaputra, whose
+  floodplain is wider than the fitted widths allow and so never spills. On the fit tiles the total
+  is 4.9% short.
+- The provisional rules on the same tiles: 20.5% wrong, inside spread 51% off, floor 55% short.
+
+**Step 5, does the model's land look like real land?** Neighbour spread in metres, with plains
+and mountains by mean height (below 500 m, above 1,500 m), the same for both:
+
+| | tiles median | tiles 90th pct | world_42_e median | world_42_e 90th pct | world / tiles |
+|---|--:|--:|--:|--:|--:|
+| plains | 7.8 | 28.1 | 29.4 | 72.6 | **3.79** |
+| mountains | 404 | 687 | 238 | 445 | 0.59 |
+
+The pass is within half (0.5–1.5). **Plains fail:** the model's lowlands are nearly four times as
+rough between neighbours as real plains and floodplains. The mountains pass, though only just.
+Split by the kind each tile was chosen as, plains tiles have a median of 9 m and mountain tiles 373 m.
+
+**Nardi's `a`.** The real-land floor allows ground up to h = a·A^0.3 above its channel, with
+`a` = 0.6295 (5 m at 1,000 km²), assumed in Task 9. These maps cannot fit `a` on their own, as
+there is no independent floodplain map to fit it to. On plains the floor is close to proportional
+to it. Halving and doubling `a` gives Kansas 2.7 / 6.5 / 11.3%, lower Mississippi 12.3 / 20.9 /
+33.0%, Brahmaputra 22.3 / 43.3 / 66.9%. In the mountains it changes the floor by under a point. The
+Mississippi tile's 20.9% looks low next to the alluvial valley, which covers roughly half that
+tile. If anything, then, `a` errs small for large lowland rivers. It is unchanged.
+
 ### What building it would take
 
 By simulating at 1 km:

@@ -6,13 +6,17 @@ wide its own river's floor is, and which river made the floor. The rest of the c
 split into cold, gentle and steep ground, and four equal-area height bands give the climb
 inside it. All fields are 0 (or -1) off dry land.
 
-The rule numbers are provisional, to be fitted on real elevation maps. See the design,
+`ShareRules()` holds the provisional rule numbers; `ShareRules.fitted()` the ones fitted on
+real elevation maps by scripts/fit_shares.py, kept in terrain/share_rules.json with their
+scores (the first fit missed its check on unseen land; see earth-radius.md). See the design,
 docs/superpowers/specs/2026-12-15-earth-scale-terrain-design.md, Part 4.
 """
 
 from __future__ import annotations
 
 import dataclasses
+import json
+import pathlib
 
 import numpy as np
 from numba import njit
@@ -20,10 +24,11 @@ from numba import njit
 KINDS = ("floor", "gentle", "steep", "cold")
 
 KM3_PER_YR_TO_M3_PER_S = 31.69
+FITTED_RULES_PATH = pathlib.Path(__file__).with_name("share_rules.json")
 
 
 @dataclasses.dataclass(frozen=True)
-class ShareRules:             # provisional until Task 10 replaces them
+class ShareRules:             # provisional defaults; ShareRules.fitted() gives the fitted ones
     width_km: float = 0.2     # floor width at 1 m3/s on level ground
     width_power: float = 0.4
     confine_m: float = 100.0  # neighbour spread that halves the width
@@ -36,6 +41,17 @@ class ShareRules:             # provisional until Task 10 replaces them
     steep_m: float = 150.0    # inside spread at which 63% of dry ground is steep
     steep_power: float = 1.0
     rain_gain: float = 0.9    # log-rain spread inside a cell over the spread between neighbours
+
+    @classmethod
+    def fitted(cls, path=None) -> "ShareRules":
+        """The rules fitted on real land by scripts/fit_shares.py, from its JSON.
+
+        `path` defaults to terrain/share_rules.json beside this module. Values the maps
+        cannot fit (`rain_gain`, `shore_km`) are written there unchanged from the defaults.
+        """
+        path = pathlib.Path(path) if path is not None else FITTED_RULES_PATH
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return cls(**{k: float(v) for k, v in data["rules"].items()})
 
 
 def neighbour_spread_m(z, nbr) -> np.ndarray:

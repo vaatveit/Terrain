@@ -21,7 +21,7 @@ to the author's account, so the file in the repo is the canonical one.)
 
 ```bash
 python -m venv .venv
-.venv\Scripts\python.exe -m pip install numpy numba scipy rasterio matplotlib pytest
+.venv\Scripts\python.exe -m pip install numpy numba scipy rasterio matplotlib pytest pyshp
 ```
 
 Generate a world:
