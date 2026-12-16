@@ -575,6 +575,70 @@ says, from the column before unless noted. Minutes are the whole run, timed outs
   17 gave 19.7%. Salt flats cover 2.3% of land, against Earth's roughly 1%.
 - Iron (2.3×) and nitrate (3.1×) cover more land than on the small planet in every run.
 
+### Rain aloft
+
+From 2026-12-16, seed 42, `n` = 785, same command line and check as above.
+
+**Rain, not basins, held the rivers down.** The saved spike world
+(`data/earth_retuned_n2_n785_s42.npz`), re-solved with today's Earth rain, gives a largest river of
+2,881 km³/yr; run 4's heights give 441. Its largest basin is 11.5 million km² at 1,060 mm and 284 mm
+of runoff; run 4's is 4.9 million km² at 502 mm and 92 mm of runoff. Basin size explains 2.4× of
+the gap, runoff per km² 3.1×. Run 4's land 1,000 km or more from the sea got 430 mm, against
+840–1,005 mm on the spike world, and its coastal 100 km took 78% of all runoff (66% there). At the
+spike world's runoff per km², run 4's largest basin would carry about 1,380 km³/yr.
+
+**The change: an upper moisture layer** (`climate.aloft_rain`, Earth size only). A share of the
+ocean's evaporation (`aloft_share`) rises into it, travels on the same wind, and rains out over
+`aloft_rainout_km`, faster where air rises (`rainout_factor`). It has no saturation cap and rains
+out all that rose. It is solved on its own `n` = 64 grid (about 110 km cells) and interpolated
+back; on the full grid it did not converge in 3,000 sweeps. It adds nothing measurable to the
+run time. Settings: `aloft_share` 0.4, `aloft_rainout_km` 20 (about 2,000 km on Earth).
+
+Re-solves on run 4's heights (climate and hydrology only, no erosion):
+
+| setting | total flow | largest river | river cells | wettest 1% | Köppen B |
+|---|--:|--:|--:|--:|--:|
+| none (run 4's rain) | 65,251 | 441 | 8.3% | 8,025 | 42.2% |
+| share 0.02, 30 km | 60,788 | 585 | 9.0% | 5,589 | 35.0% |
+| share 0.08, 30 km | 60,845 | 969 | 9.2% | 4,289 | 36.0% |
+| share 0.15, 30 km | 61,641 | 1,107 | 9.3% | 4,256 | 36.3% |
+| share 0.08, 20 km | 58,628 | 809 | 9.3% | 4,124 | 32.0% |
+| share 0.4, 20 km (chosen) | 59,859 | 1,037 | 9.6% | 3,981 | 32.0% |
+| share 1.0, 15 km | 59,040 | 876 | 9.8% | 3,860 | 30.5% |
+
+Rain jumps fell to 0.1–0.7% in every row. Spreading the upper rain more evenly (a floor under
+`rainout_factor`, or more mixing aloft) raised river cells by at most 0.5 points but cut the largest
+river by a quarter or more; it was not kept.
+
+| | 4 (before) | 5 rain aloft |
+|---|--:|--:|
+| minutes | 50.1 | 42.1 |
+| passes, last pass's mean change, m | 5, 31.3 | 3, 19.8 (settled) |
+| highest peak, m (6,000–10,000) * | 8,811 | 10,432 (accepted) |
+| mean land height, m (400–1,000) | 440 | 481 |
+| SD of land heights, m (500–1,000) | 540 | 640 |
+| total river flow, km³/yr (30,000–60,000) * | **65,265** | 58,497 |
+| largest river, km³/yr (1,000–10,000) * | **385** | 1,198 |
+| land cells with a river (10–25%) * | **8.1%** | 9.5% (accepted) |
+| neighbours whose rain differs 2× or more (≤ 5%) * | 2.7% | 0.2% |
+| wettest 1% of land gets at least, mm (≤ 7,000) * | **8,097** | 3,997 |
+| Köppen B (20–40%) | **41.9%** | 30.7% |
+| starting land > 100 m below the sea (≤ 1%) | 0.4% | 0.5% |
+| land share against the small planet's (± 3 points) | +1.7 | +1.7 |
+| rainfall check, median / mean (≥ 0.03) * | 0.490 | 0.610 |
+| resources outside 0.5–2× | iron 2.33×, nitrate 3.09× | nitrate 0.00× (accepted) |
+| wetland, salt flat, share of land | 19.7%, 2.34% | 12.2%, 1.89% |
+
+- **Run 5 is the best world** and is now `C:/Projects/Data/world_42_e`.
+- **Three misses are accepted by the owner:** river cells at 9.5% (10% at least) and the highest
+  peak at 10,432 m (10,000 at most) as near misses, and nitrate at 0.00× because pre-industrial
+  nitrate came mostly from saltpeter. No land now gets under the 15 mm nitrate needs.
+- The climate barely changes between passes now, so erosion settled after 3 passes, against 5,
+  and the peaks stayed near pass 0's.
+- River cells look bound by the drainage network more than by rain. Even perfectly uniform runoff
+  at this total would reach about 13%. Every rain setting tried stayed between 9.5% and 10% at a
+  total of 60,000 or less.
+
 ### What building it would take
 
 By simulating at 1 km:

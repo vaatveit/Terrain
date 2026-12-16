@@ -620,6 +620,100 @@ def test_the_degenerate_anchor_is_refused_with_a_mean_anchor_too(world):
         climate._annual_anchor_scale(broken, area, land, 600.0, target_mean_mm=800.0)
 
 
+def _band_world(n=48, radius_km=None):
+    """An east wind over a sphere whose land is the band 0-150 degrees east, |lat| < 50."""
+    g = build_goldberg(n, radius_km=radius_km)
+    xyz = g.xyz.astype(np.float64)
+    lon = np.degrees(np.arctan2(xyz[:, 1], xyz[:, 0]))
+    land = (lon > 0.0) & (lon < 150.0) & (np.abs(g.lat) < 50.0)
+    return g, lon, land
+
+
+def test_the_upper_layer_is_off_by_default(world):
+    """Both upper-layer settings default to off, and a length without a share changes nothing."""
+    p = climate.ClimateParams()
+    assert p.aloft_share == 0.0 and p.aloft_rainout_km == 0.0
+    g, z, land, _ = world
+    today = climate.compute_climate(g, z, land, p)
+    length_only = climate.compute_climate(
+        g, z, land, climate.ClimateParams(aloft_rainout_km=30.0))
+    np.testing.assert_array_equal(length_only.precipitation_mm, today.precipitation_mm)
+
+
+@pytest.mark.parametrize("coarse_n", [64, 16])
+def test_the_upper_layer_rains_out_all_that_rose(monkeypatch, coarse_n):
+    """Nothing leaves the planet: in steady state the upper layer rains out exactly what
+    rose into it, over the whole sphere, and nowhere goes negative. Solved on the grid
+    itself (64 is finer than this n=48 grid) and on a coarser grid of its own (16)."""
+    monkeypatch.setattr(climate, "ALOFT_N", coarse_n)
+    g, _, land = _band_world()
+    source = np.where(land, 0.0, 1.0)
+    rain = climate.aloft_rain(g, source, _east_wind(g), np.ones(g.cell_count), 30.0, 0.07)
+    a = g.area.astype(np.float64)
+    assert rain.min() >= 0.0
+    assert (rain * a).sum() == pytest.approx((source * a).sum(), rel=1e-6)
+
+
+def test_the_upper_layer_rains_more_where_air_rises():
+    """Rain out of the upper layer goes with `rainout_factor`: an ocean planet in an east
+    wind, air rising over one half of every latitude circle and sinking over the other,
+    rains more on the rising half. (Ascent varies along the wind on purpose: with a source
+    the same everywhere and air rising by latitude alone, each circle rains what it
+    evaporates whatever its ascent.)"""
+    g = build_goldberg(48)
+    lon = np.degrees(np.arctan2(g.xyz[:, 1], g.xyz[:, 0]))
+    source = np.ones(g.cell_count)
+    rising = lon >= 0.0
+    ascent = np.where(rising, 1.0, 0.1)
+    rain = climate.aloft_rain(g, source, _east_wind(g), ascent, 30.0, 0.07)
+    mid = np.abs(g.lat) < 60.0
+    assert rain[mid & rising].mean() > 1.5 * rain[mid & ~rising].mean()
+
+
+def test_a_longer_upper_layer_carries_rain_further_downwind():
+    """Rain from the sea lands deeper inland the longer the upper layer's rainout length:
+    the rain-weighted mean longitude east of the windward coast, over land within 30
+    degrees of the equator, away from the polar sea's sideways mixing."""
+    g, lon, land = _band_world()
+    source = np.where(land, 0.0, 1.0)
+    m = land & (np.abs(g.lat) < 30.0)
+    reach = []
+    for length in (5.0, 30.0):
+        rain = climate.aloft_rain(g, source, _east_wind(g), np.ones(g.cell_count), length,
+                                  0.07)
+        reach.append((rain[m] * lon[m]).sum() / rain[m].sum())
+    assert reach[1] > 3.0 * reach[0]
+
+
+def test_the_upper_layer_waters_the_interior():
+    """Switched on, the upper layer takes a share of the rain from the windward coast to
+    the far side of the continent: interior rain against coastal rain, within 30 degrees
+    of the equator, rises."""
+    g, lon, land = _band_world()
+    z = np.where(land, 300.0, -3000.0).astype(np.float32)
+    t = np.full(g.cell_count, 20.0)
+    low = land & (np.abs(g.lat) < 30.0)
+    ratio = []
+    for p in (climate.ClimateParams(),
+              climate.ClimateParams(aloft_share=0.2, aloft_rainout_km=30.0)):
+        rain, _ = climate.precipitation(g, z, land, t, _east_wind(g), p, anchor=False)
+        rain = rain.astype(np.float64)
+        ratio.append(rain[low & (lon > 100.0)].mean() / rain[low & (lon < 30.0)].mean())
+    assert ratio[1] > 1.5 * ratio[0]
+
+
+def test_the_upper_layer_length_follows_the_radius():
+    """`aloft_rainout_km` is in world km at the reference radius, as every transport
+    length in ClimateParams except the rain drift: the same pattern on any sphere."""
+    out = []
+    for radius in (None, 6371.0):
+        g, _, land = _band_world(radius_km=radius)
+        source = np.where(land, 0.0, 1.0)
+        out.append(climate.aloft_rain(g, source, _east_wind(g), np.ones(g.cell_count),
+                                      30.0, 0.07))
+    np.testing.assert_allclose(out[1], out[0], rtol=1e-6)
+
+
 def test_moisture_never_exceeds_saturation(world):
     """The saturation cap is what makes the fixed-point iteration converge at all.
 

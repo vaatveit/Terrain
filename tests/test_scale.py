@@ -48,13 +48,16 @@ def test_earth_carries_the_spec_values():
     assert (c.orographic_coeff, c.rain_drift_km, c.target_mean_precip_mm) == (4e-4, 30.0, 800.0)
     assert c.rain_drift_spread == 0.5
     assert c.river_runoff_mm == 330.0
+    assert (c.aloft_share, c.aloft_rainout_km) == (0.4, 20.0)
 
 
 def test_the_rain_settings_are_new():
     assert set(scale.NEW_SETTINGS[climate.ClimateParams]) == {
-        "rain_drift_km", "rain_drift_spread", "target_mean_precip_mm"}
+        "rain_drift_km", "rain_drift_spread", "target_mean_precip_mm", "aloft_share",
+        "aloft_rainout_km"}
     small = scale.recorded(climate.ClimateParams(), scale.small())
     assert "rain_drift_km" not in small and "target_median_precip_mm" in small
+    assert "aloft_share" not in small and "aloft_rainout_km" not in small
 
 
 def test_get_finds_each_size_by_name():

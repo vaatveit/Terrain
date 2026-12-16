@@ -34,7 +34,8 @@ class Scale:
 # Settings added for Earth size. A small world leaves them out of its record, so its
 # files stay as they were before the settings existed.
 NEW_SETTINGS: dict[type, tuple[str, ...]] = {
-    climate.ClimateParams: ("rain_drift_km", "rain_drift_spread", "target_mean_precip_mm"),
+    climate.ClimateParams: ("rain_drift_km", "rain_drift_spread", "target_mean_precip_mm",
+                            "aloft_share", "aloft_rainout_km"),
 }
 
 
@@ -68,10 +69,15 @@ def earth() -> Scale:
         # passed every check in spikes/earth_rain.py (earth-radius.md). Half the drift spreads
         # sideways, which the design allows and which took the wettest 1% of land down on the
         # tuned world. Runoff is the 50,827 km^3 that gave over the test world's 153 million
-        # km^2 of land.
+        # km^2 of land. The upper moisture layer (climate.aloft_rain) carries a share of the
+        # ocean's evaporation inland: on the seed-42 world the surface layer alone left the
+        # coast at 1,700 mm and the interior at 450, and the largest river at 440 km^3/yr.
+        # Share and length from re-solves on that world's heights (earth-radius.md, "Rain
+        # aloft"); 20 world km is about 2,000 km on Earth where air rises.
         climate=climate.ClimateParams(orographic_coeff=4e-4, rain_drift_km=30.0,
                                       rain_drift_spread=0.5, target_mean_precip_mm=800.0,
-                                      river_runoff_mm=330.0),
+                                      river_runoff_mm=330.0, aloft_share=0.4,
+                                      aloft_rainout_km=20.0),
         # spikes/earth_radius.py: GLACIAL.
         glacial=glacial.GlacialParams(K=2e-2, slope_baseline_km=120.0,
                                       min_flux_km3_per_yr=1e-2, max_incision_per_step_m=25.0),
