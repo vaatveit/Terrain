@@ -8,7 +8,8 @@ inside it. All fields are 0 (or -1) off dry land.
 
 `ShareRules()` holds the provisional rule numbers; `ShareRules.fitted()` the ones fitted on
 real elevation maps by scripts/fit_shares.py, kept in terrain/share_rules.json with their
-scores (the first fit missed its check on unseen land; see earth-radius.md). See the design,
+scores (see earth-radius.md). The fitted floors are sized by drainage area, so
+`valley_floor` then needs `drainage_km2`. See the design,
 docs/superpowers/specs/2026-12-15-earth-scale-terrain-design.md, Part 4.
 """
 
@@ -36,11 +37,14 @@ class ShareRules:             # provisional defaults; ShareRules.fitted() gives 
     reach_m: float = 2.0      # how far above its river a floor may lie at 1 m3/s
     reach_power: float = 0.3
     shore_km: float = 0.5
-    spread_gain: float = 0.8  # height spread inside a cell over the spread between neighbours
+    spread_gain: float = 0.8  # height spread inside a cell over the spread between neighbours,
+    spread_power: float = 1.0  # ... as gain x 100 m x (spread / 100 m)**power ...
+    spread_floor_m: float = 0.0  # ... plus this much, which flat land has too
     profile_power: float = 1.5
     steep_m: float = 150.0    # inside spread at which 63% of dry ground is steep
     steep_power: float = 1.0
     rain_gain: float = 0.9    # log-rain spread inside a cell over the spread between neighbours
+    least_flow: float = 0.0   # m3/s per km2 of drainage area: the least flow a floor is given
 
     @classmethod
     def fitted(cls, path=None) -> "ShareRules":
@@ -48,6 +52,7 @@ class ShareRules:             # provisional defaults; ShareRules.fitted() gives 
 
         `path` defaults to terrain/share_rules.json beside this module. Values the maps
         cannot fit (`rain_gain`, `shore_km`) are written there unchanged from the defaults.
+        Numbers the JSON does not name keep their defaults.
         """
         path = pathlib.Path(path) if path is not None else FITTED_RULES_PATH
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -67,6 +72,19 @@ def neighbour_spread_m(z, nbr) -> np.ndarray:
     mean = (h + hn.sum(axis=1)) / count
     var = ((h - mean) ** 2 + (np.where(ok, hn - mean[:, None], 0.0) ** 2).sum(axis=1)) / count
     return np.sqrt(var)
+
+
+SPREAD_REF_M = 100.0         # the neighbour spread at which `spread_power` pivots
+
+
+def floor_flow_m3s(flow_m3s, drainage_km2, rules: ShareRules) -> np.ndarray:
+    """The flow a floor is sized by: the river's own, but at least `least_flow` per km^2 of
+    drainage area, so a dry channel (an ephemeral desert river) still has a floor. With no
+    drainage area given it is the river's own flow."""
+    q = np.maximum(np.asarray(flow_m3s, dtype=np.float64), 0.0)
+    if drainage_km2 is None or rules.least_flow <= 0.0:
+        return q
+    return np.maximum(q, rules.least_flow * np.asarray(drainage_km2, dtype=np.float64))
 
 
 def floor_width_km(flow_m3s, spread_m, rules: ShareRules) -> np.ndarray:
@@ -138,18 +156,22 @@ def _spacing_km(grid):
     return (np.where(ok, grid.arc_dist, 0.0).sum(axis=1, dtype=np.float64) / ok.sum(axis=1))
 
 
-def valley_floor(grid, z, land, lake, receiver, discharge_km3, rules: ShareRules | None = None):
+def valley_floor(grid, z, land, lake, receiver, discharge_km3, rules: ShareRules | None = None,
+                 drainage_km2=None):
     """Valley floor in every dry land cell: (share, width_m, river).
 
     share    (N,) f64 0..1   floor's share of the cell
     width_m  (N,) f32        the cell's OWN river's floor width in metres, before
-                             spilling; 0 where the cell has no flow of its own, so a cell
+                             spilling; 0 where the cell has no flow of its own (nor a
+                             least flow), so a cell
                              that only gets floor spilled from a neighbour reports 0 here
                              and names the source in `river`
     river    (N,) i32        the cell whose river (or lake) made the floor; -1 if none
 
     Own floor = width x `river_length` x step to the receiver / area, for every dry cell
-    with flow, using its own discharge; plus a `shore_km` strip along every edge shared
+    with flow, using its own discharge, or `least_flow` x `drainage_km2` (each cell's
+    drainage area, km^2, itself included) where that is more (rules with a least flow need
+    `drainage_km2`); plus a `shore_km` strip along every edge shared
     with a lake cell. A floor wider than its cell (width/2 > spacing/2) spills over
     connected dry land no higher than its river plus `reach_m * Q**reach_power`, covering
     each cell by how far the half width reaches past it. Spilled and own floor combine as
@@ -158,6 +180,8 @@ def valley_floor(grid, z, land, lake, receiver, discharge_km3, rules: ShareRules
     longest edge, ties to the lower id) where the shore strip outweighs the river's floor.
     """
     rules = rules or ShareRules()
+    if rules.least_flow > 0.0 and drainage_km2 is None:
+        raise ValueError("these rules size floors by drainage area: pass drainage_km2")
     n = grid.cell_count
     z = np.ascontiguousarray(z, dtype=np.float32)
     lake = np.asarray(lake, dtype=bool)
@@ -168,6 +192,7 @@ def valley_floor(grid, z, land, lake, receiver, discharge_km3, rules: ShareRules
 
     q = np.where(dry, np.asarray(discharge_km3, dtype=np.float64), 0.0)
     q = np.maximum(q, 0.0) * KM3_PER_YR_TO_M3_PER_S
+    q = np.where(dry, floor_flow_m3s(q, drainage_km2, rules), 0.0)
     spread = neighbour_spread_m(z, nbr)
     width = np.where(q > 0, floor_width_km(q, spread, rules), 0.0)
     river_part = width * rules.river_length * _step_km(grid, receiver) / area
@@ -241,10 +266,17 @@ def profile_mean(a, b, power) -> np.ndarray:
 
 
 def _inside_spread(z, spread_m, rules):
-    """Height spread inside a cell: `spread_gain` x the neighbour spread, limited so the
-    lowest ground (rank 0) of a cell at or above the sea does not fall below it."""
+    """Height spread inside a cell from the neighbour spread s:
+    `spread_floor_m` + `spread_gain` x 100 m x (s / 100 m)**`spread_power` (gain x s with the
+    defaults), limited so the lowest ground (rank 0) of a cell at or above the sea does not
+    fall below it."""
     p = rules.profile_power
-    inside = rules.spread_gain * np.asarray(spread_m, dtype=np.float64)
+    s = np.asarray(spread_m, dtype=np.float64)
+    if rules.spread_power == 1.0:
+        inside = rules.spread_gain * s
+    else:
+        inside = rules.spread_gain * SPREAD_REF_M * (s / SPREAD_REF_M) ** rules.spread_power
+    inside = inside + rules.spread_floor_m
     limit = np.maximum(z, 0.0) * (p + 1.0) * _profile_scale(p)    # z + inside*q(0) >= 0
     return np.where(z >= 0.0, np.minimum(inside, limit), inside)
 

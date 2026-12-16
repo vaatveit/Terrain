@@ -10,12 +10,16 @@ these numbers.
 
 How a 90 m cell is judged:
 
-- **Floor** is ground no more than `floor_reach_m` above the channel it drains to and no
-  steeper than 2 degrees. Channels are the mapped river reaches draining at least 83 km^2
-  (one model cell of land), burned into the heights so the routing follows them. A cell
-  that drains off the window or into the sea without meeting a channel has no floor.
+- **Floor** is ground no steeper than 2 degrees that lies within reach of some channel
+  downstream of it: no more than `floor_reach_m` of that channel's area above it. Every
+  channel on the cell's flow path counts, not only the first, so ground beside a small
+  stream on a great river's plain is judged by the great river too. Channels are the mapped
+  river reaches draining at least 83 km^2 (one model cell of land), burned into the heights
+  so the routing follows them. A cell that drains off the window or into the sea without
+  meeting a channel has no floor.
 - **Gentle** is other ground no steeper than 8.5 degrees (15%), **steep** the rest. Slope is
-  the central-difference gradient over the 90 m cells.
+  the central-difference gradient over the 90 m cells. Floor's 2 degrees are taken on
+  heights put through a 3 x 3 median first, so trees and buildings do not cut it.
 - **Sea** is height exactly 0, which is how Copernicus GLO-30 marks the ocean. Land below
   sea level (the Caspian shore, the Dead Sea) stays land. **Missing** is NaN. A hexagon
   more than 5% sea or missing is dropped.
@@ -38,17 +42,24 @@ MIN_REACH_KM2 = 83.0       # the smallest stream the model counts: one cell of l
 BURN_RADIUS_M = 500.0
 FLOOR_MAX_SLOPE_DEG = 2.0
 STEEP_SLOPE_DEG = 8.5
+# Floor's slope is taken over heights put through a 3 x 3 median (270 m), as the map is a
+# surface model: a lone clump of trees or a building 10 m tall makes its 90 m neighbours look
+# 3 degrees steep. The median drops such spikes but keeps real breaks of slope. On the fit
+# tiles it adds floor only where there are trees or towns (Amazon +6, Mississippi +7 points),
+# none in the deserts and well under a point in the mountains. 270 m is also close to the
+# 250 m cells GFPLAIN250m was made on. Gentle and steep keep the 90 m slope.
+FLOOR_SLOPE_SMOOTH_PX = 3
+FLOOR_SLOPE_SMOOTH = "median"
 MAX_BAD_SHARE = 0.05       # sea or missing
 
-# h = a * A**0.3 with h in m and A in km^2. The 0.3 is Nardi et al. (2019), "GFPLAIN250m, a
+# h = a * A**b, the floodplain height above its channel of Nardi et al. (2019), "GFPLAIN250m, a
 # global high-resolution dataset of Earth's floodplains", Scientific Data 6, 180309,
-# doi:10.1038/sdata.2018.309, eq. (1), h ∝ A^b with b = 0.30 and A the contributing area in
-# km^2 (the method is stated fit for A > 1,000 km^2). ASSUMPTION: the paper writes the law
-# as a proportionality and gives no value for `a`; neither it nor the GFPLAIN code README
-# that could be reached states one. `a` is set so that A = 1,000 km^2 gives h = 5 m, the
-# controller's fallback, to be revisited by the fit.
+# doi:10.1038/sdata.2018.309, eq. (1). The authors' code (github.com/fnardi/GFPLAIN,
+# 03-GFPLAIN.py) sets a = 0.01 and b = 0.30 with h in m and A in m^2 (02-GFPLAIN_PREPROCESSING.py
+# turns cell counts into m^2). In km^2 that is a = 0.01 * 1e6**0.3 = 0.631.
 FLOOR_REACH_POWER = 0.30
-FLOOR_REACH_A = 5.0 / 1_000.0 ** FLOOR_REACH_POWER   # 0.6295 m per km^0.6
+FLOOR_REACH_A = 0.01 * 1.0e6 ** FLOOR_REACH_POWER   # 0.631 m per km^0.6
+BIG_RIVER_KM2 = 1_000.0    # floor of rivers this big or bigger is also counted on its own
 
 # Axial neighbour steps of a pointy-topped hexagon lattice.
 _AXIAL = ((1, 0), (1, -1), (0, -1), (-1, 0), (-1, 1), (0, 1))
@@ -77,13 +88,28 @@ class CutTile:
     lat: np.ndarray                 # degrees, centre
     lon: np.ndarray
     hex: np.ndarray                 # i32, index into `hex_layout` of the same window
+    upstream_km2: np.ndarray | None = None  # largest mapped reach area crossing it, 0 if none
+    floor_big: np.ndarray | None = None     # the part of `floor` within reach of a river
+    #                                         of BIG_RIVER_KM2 or more
+    # The window's other hexagons with any known height (cut by its edge, or over 5% sea or
+    # missing), so the model's rules can see a kept hexagon's every neighbour. Not scored.
+    rim_z: np.ndarray | None = None          # m, mean height, sea as 0
+    rim_lat: np.ndarray | None = None
+    rim_lon: np.ndarray | None = None
+    rim_land: np.ndarray | None = None       # bool, no more than 5% sea or missing of what
+    #                                          the window holds of it
+    rim_flow_m3s: np.ndarray | None = None
+    rim_upstream_km2: np.ndarray | None = None
+
+    MAIN = ("z", "neighbour_spread_m", "inside_spread_m", "floor", "gentle", "steep",
+            "flow_m3s", "lat", "lon", "hex", "upstream_km2", "floor_big")
 
 
 def floor_reach_m(upstream_km2) -> np.ndarray:
     """How far above its channel ground may lie and still be floor: h = a * A**0.3.
 
-    A is the channel's upstream area in km^2, h in m. Exponent from Nardi et al. 2019
-    (GFPLAIN250m, Sci. Data 6, 180309); `a` is an assumption, see FLOOR_REACH_A.
+    A is the channel's upstream area in km^2, h in m: Nardi et al. 2019 (GFPLAIN250m, Sci.
+    Data 6, 180309), with the authors' a and b, see FLOOR_REACH_A.
     """
     return FLOOR_REACH_A * np.asarray(upstream_km2, dtype=np.float64) ** FLOOR_REACH_POWER
 
@@ -177,15 +203,19 @@ def _line_pixels(lonlat, lat, lon, dlat, dlon):
 
 
 @njit(cache=True)
-def _channel_drained_to(order, rec, is_channel):
-    """For each cell, the first channel cell on its flow path (itself if one), -1 if none."""
-    out = np.full(rec.shape[0], -1, dtype=np.int64)
+def _highest_reach(order, rec, level):
+    """For each cell, the highest `level` of any cell on its flow path, itself included.
+
+    `order` lists receivers before donors. `level` is a channel's height plus its reach and
+    -inf off the channels, so the result is the highest ground still within reach of some
+    channel downstream; -inf where the path meets none.
+    """
+    out = level.copy()
     for k in range(order.shape[0]):
         i = order[k]
-        if is_channel[i]:
-            out[i] = i
-        elif rec[i] != i:
-            out[i] = out[rec[i]]
+        r = rec[i]
+        if r != i and out[r] > out[i]:
+            out[i] = out[r]
     return out
 
 
@@ -208,11 +238,13 @@ def cut_tile(z_90m, lat, lon, reaches, hex_km=9.81) -> CutTile:
 
     # Mapped rivers: every reach marks its discharge; the big ones become channels.
     flow_px = np.zeros(n)
+    up_px = np.zeros(n)
     chan_km2 = np.zeros(n)
     big = []
     for line, up_km2, q in reaches:
         px = _line_pixels(line, lat, lon, dlat, dlon)
         np.maximum.at(flow_px, px, float(q))
+        np.maximum.at(up_px, px, float(up_km2))
         if up_km2 >= MIN_REACH_KM2:
             np.maximum.at(chan_km2, px, float(up_km2))
             big.append(px)
@@ -235,7 +267,10 @@ def cut_tile(z_90m, lat, lon, reaches, hex_km=9.81) -> CutTile:
     nbr, arc, area, is_border = dem.raster_graph(lat, lon, dlat, dlon, 8)
     is_sink = is_border | ~land.ravel()
     fr = flow.route(zb.astype(np.float32), nbr, arc, area, is_sink, metrics=False, slope=False)
-    chan = _channel_drained_to(fr.order, fr.rec, is_channel)
+    level = np.where(is_channel, zb + floor_reach_m(chan_km2), -np.inf)
+    top = _highest_reach(fr.order, fr.rec, level)
+    top_big = _highest_reach(fr.order, fr.rec,
+                             np.where(chan_km2 >= BIG_RIVER_KM2, level, -np.inf))
 
     # Slope over the 90 m cells; missing heights take their nearest neighbour's.
     zs = z
@@ -244,15 +279,22 @@ def cut_tile(z_90m, lat, lon, reaches, hex_km=9.81) -> CutTile:
         zs = z[tuple(idx)]
     dy_m = R_EARTH_KM * 1000.0 * np.radians(dlat)
     dx_m = R_EARTH_KM * 1000.0 * np.radians(dlon) * np.cos(np.radians(lat))[:, None]
-    gy, gx = np.gradient(zs, axis=0) / dy_m, np.gradient(zs, axis=1) / dx_m
-    slope = np.degrees(np.arctan(np.hypot(gx, gy))).ravel()
+
+    def slope_of(h):
+        gy, gx = np.gradient(h, axis=0) / dy_m, np.gradient(h, axis=1) / dx_m
+        return np.degrees(np.arctan(np.hypot(gx, gy))).ravel()
+
+    slope = slope_of(zs)
+    k = FLOOR_SLOPE_SMOOTH_PX
+    floor_slope = slope if k <= 1 else slope_of(
+        ndimage.median_filter(zs, size=k, mode="nearest") if FLOOR_SLOPE_SMOOTH == "median"
+        else ndimage.uniform_filter(zs, size=k, mode="nearest"))
 
     zf = z.ravel()
-    has = chan >= 0
-    c = np.where(has, chan, 0)
-    above = zf - zb[c]
-    is_floor = (land.ravel() & has & (above <= floor_reach_m(chan_km2[c]))
-                & (slope <= FLOOR_MAX_SLOPE_DEG))
+    flat = land.ravel() & (floor_slope <= FLOOR_MAX_SLOPE_DEG)
+    with np.errstate(invalid="ignore"):
+        is_floor = flat & (zf <= top)
+        is_big = flat & (zf <= top_big)
     is_gentle = land.ravel() & ~is_floor & (slope <= STEEP_SLOPE_DEG)
     is_steep = land.ravel() & ~is_floor & ~is_gentle
 
@@ -278,6 +320,11 @@ def cut_tile(z_90m, lat, lon, reaches, hex_km=9.81) -> CutTile:
     hex_flow = np.zeros(m)
     wet = flow_px > 0
     np.maximum.at(hex_flow, lab[wet], flow_px[wet])
+    hex_up = np.zeros(m)
+    wet = up_px > 0
+    np.maximum.at(hex_up, lab[wet], up_px[wet])
+    with np.errstate(invalid="ignore", divide="ignore"):
+        floor_big = count(is_big) / n_land
 
     known = n_known > 0
     nb = np.where((lay.nbr >= 0) & known[np.maximum(lay.nbr, 0)], lay.nbr, -1)
@@ -285,8 +332,13 @@ def cut_tile(z_90m, lat, lon, reaches, hex_km=9.81) -> CutTile:
 
     keep = lay.whole & (n_land > 0) & ((n_all - n_land) <= MAX_BAD_SHARE * n_all)
     ids = np.flatnonzero(keep).astype(np.int32)
+    rim = np.flatnonzero(~keep & known)
     return CutTile(
         z=mean[ids], neighbour_spread_m=spread[ids], inside_spread_m=inside[ids],
         floor=shares_of[0][ids], gentle=shares_of[1][ids], steep=shares_of[2][ids],
         flow_m3s=hex_flow[ids], lat=lay.lat[ids], lon=lay.lon[ids], hex=ids,
+        upstream_km2=hex_up[ids], floor_big=floor_big[ids],
+        rim_z=mean[rim], rim_lat=lay.lat[rim], rim_lon=lay.lon[rim],
+        rim_land=(n_land[rim] > 0) & ((n_all[rim] - n_land[rim]) <= MAX_BAD_SHARE * n_all[rim]),
+        rim_flow_m3s=hex_flow[rim], rim_upstream_km2=hex_up[rim],
     )

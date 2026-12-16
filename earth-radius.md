@@ -647,8 +647,8 @@ river by a quarter or more; it was not kept.
 From 2026-12-16. `scripts/fit_shares.py` cuts 12 one-degree Copernicus GLO-30 tiles (averaged to
 ~90 m) into 9.81 km hexagons with `terrain/realland.py`, using HydroRIVERS v10 for river size and
 flow. Eight tiles fit the rules and four check them. The fitted numbers, tile names and scores are
-in `terrain/share_rules.json`; the maps are not in the repo. **The check failed (see below), so this
-fit waits on the owner.**
+in `terrain/share_rules.json`; the maps are not in the repo. **The check failed (see below). The
+rules were refitted in Task 10b; see "Share rules refitted on 32 tiles".**
 
 Fit tiles: Kansas plains, southern Germany hills, Swiss Alps, Everest, Sahara (Tassili), Amazon near
 Manaus, lower Mississippi, Sierra Nevada. Check tiles: Don steppe, central Andes, Brahmaputra
@@ -709,6 +709,72 @@ to it. Halving and doubling `a` gives Kansas 2.7 / 6.5 / 11.3%, lower Mississipp
 33.0%, Brahmaputra 22.3 / 43.3 / 66.9%. In the mountains it changes the floor by under a point. The
 Mississippi tile's 20.9% looks low next to the alluvial valley, which covers roughly half that
 tile. If anything, then, `a` errs small for large lowland rivers. It is unchanged.
+
+### Share rules refitted on 32 tiles
+
+From 2026-12-16 (Task 10b). This replaces the fit above, which missed its check. The owner
+approved 40 more tiles, drawn by `scripts/draw_tiles.py` (seed 20261216) and listed in
+`scripts/realland_tiles.json`. They cover west and east sides of continents, weather and lee
+sides, coasts and the interior, plus 10 great-river tiles. 32 tiles fit the rules: the 12 old
+ones and 20 new. 20 more were held back in their own folder and read only once, after the
+fit was committed.
+
+**The floor measure was fixed first.** A 90 m pixel is now floor if it lies within reach of
+*any* channel downstream of it, not only the first one it meets. Before, ground on a great
+river's plain was judged by whatever small side stream it drained to first. Nardi's `a` is
+now the authors' own: 0.01 with area in m², which is 0.631 in km². The 2° floor slope is now
+taken on heights put through a 3 × 3 median (270 m), because the map is a surface model, so
+trees and buildings count as ground. This change adds floor only where there are trees or
+towns (Amazon +6, Mississippi +7 points). It adds none in the deserts and under a point in
+the mountains. Floor shares, before and after: Kansas 6.5 → 7.3%, Amazon 17.8 → 39.8%, lower
+Mississippi 20.9 → 50.9%, Brahmaputra 43.3 → 77.8%, Swiss Alps 2.4 → 2.5%.
+
+On the 15 random land fit tiles, area-weighted floor is 13.1%. Rivers of 1,000 km² or more
+give 8.6% of it. As anchors, not targets: GFPLAIN250m puts 6–16% of each continent in
+floodplain, and SHIFT 2024 gives 6.6% for rivers of 1,000 km² or more.
+
+**Rules.** Each tile weighs the same however many hexagons it has. Forms were chosen by
+leave-one-tile-out error, preferring fewer numbers:
+
+- **Floor.** Floors are sized by drainage area, not flow: width =
+  `width_km` · A^`width_power` / (1 + spread / `confine_m`). Left out tile by tile, this
+  form puts 20.5% of the area in the wrong kind. Flow alone gives 22.7%, and its power falls
+  to 0.05. With the larger of flow and a least flow × area, the fit puts the least flow at
+  0.86 m³/s per km². That is above any real river's runoff, so it is area alone again, with
+  one more number.
+  - In the code this is `least_flow` = 1 m³/s per km², so `valley_floor` needs
+    `drainage_km2`.
+  - The area power is 0.23. The measure's own reach grows as A^0.3. Published valley-width
+    exponents on drainage area are roughly 0.3–0.5, and channel width goes as Q^0.5
+    (Leopold and Maddock 1953). These are from memory and were not checked here.
+  - `confine_m` is 1.25 m. Floor follows flatness above all.
+  - `reach_m` is bounded below only: every value from 0.46 m up fits the same, so 2 is kept.
+- **Inside spread.** inside = `spread_floor_m` + `spread_gain` · neighbour spread, a gain
+  plus a small constant for flat land: 32.6% typical error left out. One gain gives 34.6%,
+  a power 34.2%, and power plus constant 32.8%. No form of what the model knows reaches 30%
+  on the fit tiles. Inside spread over neighbour spread scatters by a factor of about 1.75
+  (SD 0.56 in logs).
+
+| rule | Task 10 | refitted |
+|---|--:|--:|
+| `width_km` (km at 1 km², level ground) | 1.225 (on flow) | 2.615 |
+| `width_power` | 0.152 (on flow) | 0.228 (on area) |
+| `confine_m` | 10.0 | 1.25 |
+| `least_flow` | — | 1 (held: area sizes floors) |
+| `reach_m` | 2 | 2 (any ≥ 0.46) |
+| `spread_gain` | 1.075 | 0.899 |
+| `spread_floor_m` | — | 1.29 m |
+| `profile_power` | 1.027 | 1.182 |
+| `steep_m` | 219 | 156 |
+| `steep_power` | 0.885 | 1.010 |
+
+Left out tile by tile, the 32 fit tiles give:
+- 45.1% less area in the wrong kind than the average mix: 20.5% against 37.3%;
+- 32.4% typical inside-spread error;
+- total floor 3.1% short.
+
+Only the Brahmaputra moves a number by more than 20% when it is left out: `width_km` goes
+2.6 → 1.4 and `confine_m` 1.25 → 2.1.
 
 ### What building it would take
 

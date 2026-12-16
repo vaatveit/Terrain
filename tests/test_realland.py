@@ -198,3 +198,58 @@ def test_floor_is_no_steeper_than_2_degrees(bank_deg, is_floor):
         assert np.all(cut.floor[crossed] > 0.1)
     else:
         assert np.all(cut.floor < 0.03)          # only the 90 m bottom of the V
+
+
+def test_a_small_stream_on_a_great_river_plain_is_judged_by_the_great_river():
+    """Ground draining to a side stream counts as floor when it lies within the great river's
+    reach, downstream, even though it is far above the side stream's own small reach."""
+    lat, lon = _tile()
+    x, y = _xy_m(lat, lon)
+    ys = 0.5 * (y.min() + y.max())
+    # A plain tilting south along the great river. West of it, ground falls 0.4% to a side
+    # stream at ys that runs east 0.1% into the great river; east of it, a plain falls 0.1%.
+    z = 100.0 + 0.0003 * y + 0.001 * np.abs(x) + np.where(x < 0, 0.004 * np.abs(y - ys), 0.0)
+    lat_s = LAT_S + np.degrees(ys / (R_EARTH_KM * 1000.0))
+    side = np.array([[LON_W, lat_s], [LON_AXIS, lat_s]])
+    great_km2, side_km2 = 1_000_000.0, 200.0
+    reaches = _axis_reach(great_km2, 20_000.0) + [(side, side_km2, 2.0)]
+    cut = realland.cut_tile(z, lat, lon, reaches, hex_km=HEX_KM)
+    layout = realland.hex_layout(lat, lon, hex_km=HEX_KM)
+
+    reach = float(realland.floor_reach_m(great_km2))
+    assert reach > 10.0 * float(realland.floor_reach_m(side_km2))
+    junction = 100.0 + 0.0003 * ys
+    want = _expected_share(layout, cut, (x < 0) & (z <= junction + reach))
+    la = np.radians(cut.lat)
+    hx = R_EARTH_KM * 1000.0 * np.radians(cut.lon - LON_AXIS) * np.cos(la)
+    hy = R_EARTH_KM * 1000.0 * (la - np.radians(LAT_S))
+    plain = (hx < -4000.0) & (np.abs(hy - ys) < 9000.0)     # beside the side stream, west
+    assert plain.sum() >= 3
+    assert np.all(want[plain] > 0.3)
+    np.testing.assert_allclose(cut.floor[plain], want[plain], rtol=0.10)
+    # The floor there belongs to a river of 1,000 km^2 or more.
+    np.testing.assert_allclose(cut.floor_big[plain], cut.floor[plain])
+
+
+def test_scattered_trees_on_a_floodplain_do_not_cut_its_floor():
+    """The map is a surface model: a lone 90 m clump of trees 10 m tall makes its neighbours
+    look 3 degrees steep. Floor's slope is taken over heights smoothed enough to ignore it."""
+    lat, lon = _tile()
+    x, y = _xy_m(lat, lon)
+    ax = np.abs(x)
+    base = 100.0 + 0.0001 * y
+    bank = 0.005
+    z = np.where(ax <= 5000.0, base + bank * ax,
+                 base + bank * 5000.0 + (ax - 5000.0) * np.tan(np.radians(15.0)))
+    trees = np.zeros(z.shape, bool)
+    trees[::4, ::4] = True                       # one pixel in 16
+    z = z + 10.0 * trees
+
+    big_km2 = 50_000.0
+    cut = realland.cut_tile(z, lat, lon, _axis_reach(big_km2, 500.0), hex_km=HEX_KM)
+    layout = realland.hex_layout(lat, lon, hex_km=HEX_KM)
+    reach_m = float(realland.floor_reach_m(big_km2))
+    want = _expected_share(layout, cut, (ax <= reach_m / bank) & ~trees)
+    on = want > 0.05
+    assert on.sum() >= 3
+    np.testing.assert_allclose(cut.floor[on], want[on], rtol=0.10)

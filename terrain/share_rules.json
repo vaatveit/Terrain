@@ -1,25 +1,29 @@
 {
   "rules": {
-    "width_km": 1.225373941496703,
-    "width_power": 0.1524783635401179,
-    "confine_m": 10.033877490087669,
+    "width_km": 2.6145715255652506,
+    "width_power": 0.2279237487995087,
+    "confine_m": 1.2526167728160598,
     "river_length": 1.0,
     "reach_m": 2.0,
     "reach_power": 0.3,
     "shore_km": 0.5,
-    "spread_gain": 1.07472740536099,
-    "profile_power": 1.027259552104714,
-    "steep_m": 219.2131949592122,
-    "steep_power": 0.8849093883216711,
-    "rain_gain": 0.9
+    "spread_gain": 0.8985610293960943,
+    "spread_power": 1.0,
+    "spread_floor_m": 1.2875714497759572,
+    "profile_power": 1.1822603373173814,
+    "steep_m": 155.78106669098517,
+    "steep_power": 1.0101657223335343,
+    "rain_gain": 0.9,
+    "least_flow": 1.0
   },
   "fitted": [
     "width_km",
     "width_power",
     "confine_m",
     "reach_m",
-    "spread_gain",
     "profile_power",
+    "spread_gain",
+    "spread_floor_m",
     "steep_m",
     "steep_power"
   ],
@@ -29,329 +33,1392 @@
     "shore_km",
     "rain_gain"
   ],
+  "forms": {
+    "floor": "area",
+    "spread": "floor"
+  },
   "notes": {
-    "reach_m": "unconstrained: no floor spills at the fitted widths; kept"
+    "reach_m": "bounded below only: every value from 0.46 m up fits the same (spill is limited by width, not height); kept where it lay"
   },
   "fit_tiles": [
     {
       "name": "Kansas plains",
-      "tile": "Copernicus_DSM_COG_10_N40_00_W098_00_DEM",
-      "kind": "plains"
+      "tile": "N40_00_W098_00",
+      "kind": "plains",
+      "side": "-",
+      "coastal": null,
+      "wind": "-"
     },
     {
       "name": "southern Germany hills",
-      "tile": "Copernicus_DSM_COG_10_N49_00_E009_00_DEM",
-      "kind": "hills"
+      "tile": "N49_00_E009_00",
+      "kind": "hills",
+      "side": "-",
+      "coastal": null,
+      "wind": "-"
     },
     {
       "name": "Swiss Alps",
-      "tile": "Copernicus_DSM_COG_10_N46_00_E007_00_DEM",
-      "kind": "mountains"
+      "tile": "N46_00_E007_00",
+      "kind": "mountains",
+      "side": "-",
+      "coastal": null,
+      "wind": "-"
     },
     {
       "name": "Everest",
-      "tile": "Copernicus_DSM_COG_10_N27_00_E086_00_DEM",
-      "kind": "mountains"
+      "tile": "N27_00_E086_00",
+      "kind": "mountains",
+      "side": "-",
+      "coastal": null,
+      "wind": "-"
     },
     {
       "name": "Sahara (Tassili)",
-      "tile": "Copernicus_DSM_COG_10_N24_00_E010_00_DEM",
-      "kind": "desert"
+      "tile": "N24_00_E010_00",
+      "kind": "desert",
+      "side": "-",
+      "coastal": null,
+      "wind": "-"
     },
     {
       "name": "Amazon near Manaus",
-      "tile": "Copernicus_DSM_COG_10_S04_00_W061_00_DEM",
-      "kind": "floodplain"
+      "tile": "S04_00_W061_00",
+      "kind": "floodplain",
+      "side": "-",
+      "coastal": null,
+      "wind": "-"
     },
     {
       "name": "lower Mississippi",
-      "tile": "Copernicus_DSM_COG_10_N31_00_W092_00_DEM",
-      "kind": "floodplain"
+      "tile": "N31_00_W092_00",
+      "kind": "floodplain",
+      "side": "-",
+      "coastal": null,
+      "wind": "-"
     },
     {
       "name": "Sierra Nevada",
-      "tile": "Copernicus_DSM_COG_10_N37_00_W119_00_DEM",
-      "kind": "mountains"
+      "tile": "N37_00_W119_00",
+      "kind": "mountains",
+      "side": "-",
+      "coastal": null,
+      "wind": "-"
+    },
+    {
+      "name": "Don steppe",
+      "tile": "N51_00_E039_00",
+      "kind": "plains",
+      "side": "-",
+      "coastal": null,
+      "wind": "-"
+    },
+    {
+      "name": "central Andes",
+      "tile": "S33_00_W070_00",
+      "kind": "mountains",
+      "side": "-",
+      "coastal": null,
+      "wind": "-"
+    },
+    {
+      "name": "Brahmaputra floodplain",
+      "tile": "N24_00_E089_00",
+      "kind": "floodplain",
+      "side": "-",
+      "coastal": null,
+      "wind": "-"
+    },
+    {
+      "name": "Alice Springs desert hills",
+      "tile": "S24_00_E133_00",
+      "kind": "desert",
+      "side": "-",
+      "coastal": null,
+      "wind": "-"
+    },
+    {
+      "name": "N06W011 land",
+      "tile": "N06_00_W011_00",
+      "kind": "land",
+      "side": "west",
+      "coastal": true,
+      "wind": "lee"
+    },
+    {
+      "name": "N29W110 land",
+      "tile": "N29_00_W110_00",
+      "kind": "land",
+      "side": "west",
+      "coastal": false,
+      "wind": "lee"
+    },
+    {
+      "name": "S20W067 land",
+      "tile": "S20_00_W067_00",
+      "kind": "land",
+      "side": "west",
+      "coastal": false,
+      "wind": "lee"
+    },
+    {
+      "name": "N49E000 land",
+      "tile": "N49_00_E000_00",
+      "kind": "land",
+      "side": "west",
+      "coastal": true,
+      "wind": "weather"
+    },
+    {
+      "name": "S32E118 land",
+      "tile": "S32_00_E118_00",
+      "kind": "land",
+      "side": "west",
+      "coastal": false,
+      "wind": "weather"
+    },
+    {
+      "name": "N23E051 land",
+      "tile": "N23_00_E051_00",
+      "kind": "land",
+      "side": "east",
+      "coastal": true,
+      "wind": "weather"
+    },
+    {
+      "name": "S22E145 land",
+      "tile": "S22_00_E145_00",
+      "kind": "land",
+      "side": "east",
+      "coastal": false,
+      "wind": "weather"
+    },
+    {
+      "name": "N50E143 land",
+      "tile": "N50_00_E143_00",
+      "kind": "land",
+      "side": "east",
+      "coastal": true,
+      "wind": "lee"
+    },
+    {
+      "name": "N57W070 land",
+      "tile": "N57_00_W070_00",
+      "kind": "land",
+      "side": "east",
+      "coastal": false,
+      "wind": "lee"
+    },
+    {
+      "name": "N45E129 land",
+      "tile": "N45_00_E129_00",
+      "kind": "land",
+      "side": "east",
+      "coastal": false,
+      "wind": "lee"
+    },
+    {
+      "name": "N56W095 land",
+      "tile": "N56_00_W095_00",
+      "kind": "land",
+      "side": "interior",
+      "coastal": false,
+      "wind": "-"
+    },
+    {
+      "name": "S17E046 land",
+      "tile": "S17_00_E046_00",
+      "kind": "land",
+      "side": "interior",
+      "coastal": true,
+      "wind": "-"
+    },
+    {
+      "name": "N19E006 land",
+      "tile": "N19_00_E006_00",
+      "kind": "land",
+      "side": "interior",
+      "coastal": false,
+      "wind": "-"
+    },
+    {
+      "name": "N00E100 land",
+      "tile": "N00_00_E100_00",
+      "kind": "land",
+      "side": "interior",
+      "coastal": false,
+      "wind": "-"
+    },
+    {
+      "name": "S30E135 land",
+      "tile": "S30_00_E135_00",
+      "kind": "land",
+      "side": "interior",
+      "coastal": false,
+      "wind": "-"
+    },
+    {
+      "name": "S01W076 river",
+      "tile": "S01_00_W076_00",
+      "kind": "river",
+      "side": "west",
+      "coastal": false,
+      "wind": "lee"
+    },
+    {
+      "name": "S05E023 river",
+      "tile": "S05_00_E023_00",
+      "kind": "river",
+      "side": "interior",
+      "coastal": false,
+      "wind": "-"
+    },
+    {
+      "name": "N50E137 river",
+      "tile": "N50_00_E137_00",
+      "kind": "river",
+      "side": "east",
+      "coastal": false,
+      "wind": "lee"
+    },
+    {
+      "name": "N21E105 river",
+      "tile": "N21_00_E105_00",
+      "kind": "river",
+      "side": "east",
+      "coastal": false,
+      "wind": "weather"
+    },
+    {
+      "name": "N44E022 river",
+      "tile": "N44_00_E022_00",
+      "kind": "river",
+      "side": "interior",
+      "coastal": false,
+      "wind": "-"
     }
   ],
   "check_tiles": [
     {
-      "name": "Don steppe",
-      "tile": "Copernicus_DSM_COG_10_N51_00_E039_00_DEM",
-      "kind": "plains"
+      "name": "S25E113 land",
+      "tile": "S25_00_E113_00",
+      "kind": "land",
+      "side": "west",
+      "coastal": true,
+      "wind": "lee"
     },
     {
-      "name": "central Andes",
-      "tile": "Copernicus_DSM_COG_10_S33_00_W070_00_DEM",
-      "kind": "mountains"
+      "name": "S01W072 land",
+      "tile": "S01_00_W072_00",
+      "kind": "land",
+      "side": "west",
+      "coastal": false,
+      "wind": "lee"
     },
     {
-      "name": "Brahmaputra floodplain",
-      "tile": "Copernicus_DSM_COG_10_N24_00_E089_00_DEM",
-      "kind": "floodplain"
+      "name": "N39W124 land",
+      "tile": "N39_00_W124_00",
+      "kind": "land",
+      "side": "west",
+      "coastal": true,
+      "wind": "weather"
     },
     {
-      "name": "Alice Springs desert hills",
-      "tile": "Copernicus_DSM_COG_10_S24_00_E133_00_DEM",
-      "kind": "desert"
+      "name": "N59E007 land",
+      "tile": "N59_00_E007_00",
+      "kind": "land",
+      "side": "west",
+      "coastal": false,
+      "wind": "weather"
+    },
+    {
+      "name": "N33W004 land",
+      "tile": "N33_00_W004_00",
+      "kind": "land",
+      "side": "west",
+      "coastal": false,
+      "wind": "weather"
+    },
+    {
+      "name": "S27W049 land",
+      "tile": "S27_00_W049_00",
+      "kind": "land",
+      "side": "east",
+      "coastal": true,
+      "wind": "weather"
+    },
+    {
+      "name": "S28W053 land",
+      "tile": "S28_00_W053_00",
+      "kind": "land",
+      "side": "east",
+      "coastal": false,
+      "wind": "weather"
+    },
+    {
+      "name": "S28E028 land",
+      "tile": "S28_00_E028_00",
+      "kind": "land",
+      "side": "east",
+      "coastal": false,
+      "wind": "weather"
+    },
+    {
+      "name": "N42E142 land",
+      "tile": "N42_00_E142_00",
+      "kind": "land",
+      "side": "east",
+      "coastal": true,
+      "wind": "lee"
+    },
+    {
+      "name": "N32W089 land",
+      "tile": "N32_00_W089_00",
+      "kind": "land",
+      "side": "east",
+      "coastal": false,
+      "wind": "lee"
+    },
+    {
+      "name": "S17E023 land",
+      "tile": "S17_00_E023_00",
+      "kind": "land",
+      "side": "interior",
+      "coastal": false,
+      "wind": "-"
+    },
+    {
+      "name": "N44E108 land",
+      "tile": "N44_00_E108_00",
+      "kind": "land",
+      "side": "interior",
+      "coastal": false,
+      "wind": "-"
+    },
+    {
+      "name": "N56E046 land",
+      "tile": "N56_00_E046_00",
+      "kind": "land",
+      "side": "interior",
+      "coastal": false,
+      "wind": "-"
+    },
+    {
+      "name": "N35W108 land",
+      "tile": "N35_00_W108_00",
+      "kind": "land",
+      "side": "interior",
+      "coastal": false,
+      "wind": "-"
+    },
+    {
+      "name": "N21E047 land",
+      "tile": "N21_00_E047_00",
+      "kind": "land",
+      "side": "interior",
+      "coastal": false,
+      "wind": "-"
+    },
+    {
+      "name": "S11W050 river",
+      "tile": "S11_00_W050_00",
+      "kind": "river",
+      "side": "interior",
+      "coastal": false,
+      "wind": "-"
+    },
+    {
+      "name": "S19E036 river",
+      "tile": "S19_00_E036_00",
+      "kind": "river",
+      "side": "east",
+      "coastal": true,
+      "wind": "weather"
+    },
+    {
+      "name": "N30E108 river",
+      "tile": "N30_00_E108_00",
+      "kind": "river",
+      "side": "interior",
+      "coastal": false,
+      "wind": "-"
+    },
+    {
+      "name": "N21E095 river",
+      "tile": "N21_00_E095_00",
+      "kind": "river",
+      "side": "interior",
+      "coastal": false,
+      "wind": "-"
+    },
+    {
+      "name": "N23E110 river",
+      "tile": "N23_00_E110_00",
+      "kind": "river",
+      "side": "east",
+      "coastal": false,
+      "wind": "weather"
     }
   ],
   "rivers": "HydroRIVERS v10 (UPLAND_SKM, DIS_AV_CMS)",
   "hex_km": 9.81,
-  "floor_reach_a": 0.6294627058970836,
+  "measure": {
+    "floor_reach_a_km2": 0.6309573444801931,
+    "floor_reach_power": 0.3,
+    "floor_slope_smooth_px": 3,
+    "floor_slope_smooth": "median",
+    "judged_against": "every channel downstream"
+  },
   "scores": {
-    "wrong": 0.18604084716471347,
-    "mix_wrong": 0.4094984250713732,
-    "spread_error": 0.45537748530293354,
-    "floor_error": -0.4142038576401392,
     "mix": [
-      0.0755317306136102,
-      0.5743167590838889,
-      0.35015151030250086
+      0.15239723375797384,
+      0.6076668255524821,
+      0.239935940689544
     ],
-    "check": {
-      "Don steppe": {
-        "hexagons": 71,
-        "wrong": 0.1131668823848414,
-        "mix_wrong": 0.371692978591258,
-        "spread_error": 0.3415204654677096,
-        "floor_true": 0.10929904053135463,
-        "floor_pred": 0.09191096281128672,
-        "floor_error": -0.1590871945035949
-      },
-      "central Andes": {
-        "hexagons": 93,
-        "wrong": 0.19924957623163583,
-        "mix_wrong": 0.471589690527782,
-        "spread_error": 0.3583023060442673,
-        "floor_true": 0.004132500228976304,
-        "floor_pred": 0.005217138253329334,
-        "floor_error": 0.262465327103373
-      },
-      "Brahmaputra floodplain": {
-        "hexagons": 105,
-        "wrong": 0.2605035545329487,
-        "mix_wrong": 0.47960695895974875,
-        "spread_error": 0.4807433384981844,
-        "floor_true": 0.4329065820590283,
-        "floor_pred": 0.25373249482453736,
-        "floor_error": -0.41388626244093457
-      },
-      "Alice Springs desert hills": {
-        "hexagons": 105,
-        "wrong": 0.1491556607121652,
-        "mix_wrong": 0.309958453208161,
-        "spread_error": 1.0824882409897152,
-        "floor_true": 0.10695212160299179,
-        "floor_pred": 0.0411829972098363,
-        "floor_error": -0.6149398759689094
-      }
-    },
     "fit": {
       "Kansas plains": {
         "hexagons": 83,
-        "wrong": 0.09510972017145083,
-        "mix_wrong": 0.3777247212090985,
-        "spread_error": 0.30515711820583374,
-        "floor_true": 0.06478073880672541,
-        "floor_pred": 0.09049288855157546,
-        "floor_error": 0.3969104122378525
+        "wrong": 0.14726661868147284,
+        "mix_wrong": 0.3245654008678179,
+        "less_wrong": 0.546265195588582,
+        "spread_error": 0.31547018045519326,
+        "floor_true": 0.07308641224060826,
+        "floor_pred": 0.16976661146554128,
+        "floor_error": 1.322820429420608
       },
       "southern Germany hills": {
         "hexagons": 71,
-        "wrong": 0.11662683923789047,
-        "mix_wrong": 0.18617765059092026,
-        "spread_error": 0.2879124462860847,
-        "floor_true": 0.016592590591156753,
-        "floor_pred": 0.04646452902154349,
-        "floor_error": 1.8003179350611709
+        "wrong": 0.11826186917879111,
+        "mix_wrong": 0.19489273254588924,
+        "less_wrong": 0.3931950789855887,
+        "spread_error": 0.36872806439487604,
+        "floor_true": 0.019572866367189953,
+        "floor_pred": 0.05400530922271035,
+        "floor_error": 1.7591926603678036
       },
       "Swiss Alps": {
         "hexagons": 71,
-        "wrong": 0.17271177962604933,
-        "mix_wrong": 0.47878465668743275,
-        "spread_error": 0.21869094287073831,
-        "floor_true": 0.023761477374747212,
-        "floor_pred": 0.008646632351535323,
-        "floor_error": -0.6361071235105679
+        "wrong": 0.14717579826880733,
+        "mix_wrong": 0.5750165360276723,
+        "less_wrong": 0.7440494506722767,
+        "spread_error": 0.3057469144545599,
+        "floor_true": 0.025221399526003153,
+        "floor_pred": 0.006332237632691402,
+        "floor_error": -0.7489339310388826
       },
       "Everest": {
         "hexagons": 105,
-        "wrong": 0.1490444124598445,
-        "mix_wrong": 0.6140194801745822,
-        "spread_error": 0.2030911573707356,
-        "floor_true": 0.0009100266315076676,
-        "floor_pred": 0.007130806541524243,
-        "floor_error": 6.835821826126591
+        "wrong": 0.0973170582274442,
+        "mix_wrong": 0.7242333156634307,
+        "less_wrong": 0.8656274765014126,
+        "spread_error": 0.2460916661331198,
+        "floor_true": 0.0013410013663273598,
+        "floor_pred": 0.00506173061564551,
+        "floor_error": 2.774590200089222
       },
       "Sahara (Tassili)": {
         "hexagons": 105,
-        "wrong": 0.24543038708259488,
-        "mix_wrong": 0.2375367633967533,
-        "spread_error": 0.45200592188398836,
-        "floor_true": 0.046608962541376,
-        "floor_pred": 0.011598795359555486,
-        "floor_error": -0.7511466737913566
+        "wrong": 0.25336277699528553,
+        "mix_wrong": 0.24614095463013697,
+        "less_wrong": -0.029340189957418605,
+        "spread_error": 0.36918910074246175,
+        "floor_true": 0.051739644690765356,
+        "floor_pred": 0.029693016707600387,
+        "floor_error": -0.42610706190450354
       },
       "Amazon near Manaus": {
         "hexagons": 115,
-        "wrong": 0.14045591950951053,
-        "mix_wrong": 0.39050948596868124,
-        "spread_error": 0.27121556823705195,
-        "floor_true": 0.1778807758816507,
-        "floor_pred": 0.18494990979085635,
-        "floor_error": 0.03974085380597266
+        "wrong": 0.28577580203577235,
+        "mix_wrong": 0.4151148337615755,
+        "less_wrong": 0.31157410240870853,
+        "spread_error": 0.24392356159509287,
+        "floor_true": 0.39822737053585067,
+        "floor_pred": 0.3838020416803162,
+        "floor_error": -0.03622385080192739
       },
       "lower Mississippi": {
         "hexagons": 93,
-        "wrong": 0.1629618581993719,
-        "mix_wrong": 0.3947120620168341,
-        "spread_error": 0.3460040889460798,
-        "floor_true": 0.20871190439185663,
-        "floor_pred": 0.1869292116006088,
-        "floor_error": -0.10436727533447653
+        "wrong": 0.22139710213485808,
+        "mix_wrong": 0.46993579316251605,
+        "less_wrong": 0.5288779757657378,
+        "spread_error": 0.3113093704514459,
+        "floor_true": 0.5086504392634166,
+        "floor_pred": 0.4988182776466883,
+        "floor_error": -0.019329898998940106
       },
       "Sierra Nevada": {
         "hexagons": 87,
-        "wrong": 0.285513164861938,
-        "mix_wrong": 0.34291143697406035,
-        "spread_error": 0.5572342089219404,
-        "floor_true": 0.023450954062215857,
-        "floor_pred": 0.004744362538063638,
-        "floor_error": -0.7976899990730975
+        "wrong": 0.31573601384060407,
+        "mix_wrong": 0.4087919603867158,
+        "less_wrong": 0.22763643995855765,
+        "spread_error": 0.3293025828874776,
+        "floor_true": 0.026460287667417443,
+        "floor_pred": 0.004407151758058282,
+        "floor_error": -0.8334427874159077
+      },
+      "Don steppe": {
+        "hexagons": 71,
+        "wrong": 0.14120559951113806,
+        "mix_wrong": 0.30724375611160437,
+        "less_wrong": 0.5404118173199066,
+        "spread_error": 0.30237646359742115,
+        "floor_true": 0.12306399545623257,
+        "floor_pred": 0.17879136019904437,
+        "floor_error": 0.4528324026553413
+      },
+      "central Andes": {
+        "hexagons": 93,
+        "wrong": 0.1904884374362803,
+        "mix_wrong": 0.5525938209738557,
+        "less_wrong": 0.6552830845980584,
+        "spread_error": 0.2922936653406316,
+        "floor_true": 0.0042492521823257875,
+        "floor_pred": 0.004842177042834966,
+        "floor_error": 0.13953628428441428
+      },
+      "Brahmaputra floodplain": {
+        "hexagons": 105,
+        "wrong": 0.20983362027869296,
+        "mix_wrong": 0.6442022761983031,
+        "less_wrong": 0.6742737055866899,
+        "spread_error": 0.2028841728141685,
+        "floor_true": 0.7777190686672215,
+        "floor_pred": 0.7926779153214624,
+        "floor_error": 0.019234254703148622
+      },
+      "Alice Springs desert hills": {
+        "hexagons": 105,
+        "wrong": 0.13286544307023263,
+        "mix_wrong": 0.2566702141347356,
+        "less_wrong": 0.482349584200344,
+        "spread_error": 0.8758306997954189,
+        "floor_true": 0.1085742784580322,
+        "floor_pred": 0.07151551469453889,
+        "floor_error": -0.341321759534583
+      },
+      "N06W011 land": {
+        "hexagons": 91,
+        "wrong": 0.12665810259182841,
+        "mix_wrong": 0.29955760013813465,
+        "less_wrong": 0.577182810473102,
+        "spread_error": 0.19475247178070873,
+        "floor_true": 0.05756722700138625,
+        "floor_pred": 0.1066534164093006,
+        "floor_error": 0.8526759401965344
+      },
+      "N29W110 land": {
+        "hexagons": 93,
+        "wrong": 0.2249262069120883,
+        "mix_wrong": 0.41627305177365925,
+        "less_wrong": 0.4596666636148531,
+        "spread_error": 0.30117056850568297,
+        "floor_true": 0.014660335300137984,
+        "floor_pred": 0.01652782442017904,
+        "floor_error": 0.12738379319492638
+      },
+      "S20W067 land": {
+        "hexagons": 105,
+        "wrong": 0.23395114538985234,
+        "mix_wrong": 0.2543866546428997,
+        "less_wrong": 0.08033247373662011,
+        "spread_error": 0.4033836515291702,
+        "floor_true": 0.03164439168628776,
+        "floor_pred": 0.0197339280127303,
+        "floor_error": -0.3763846621427876
+      },
+      "N49E000 land": {
+        "hexagons": 52,
+        "wrong": 0.11386037803536428,
+        "mix_wrong": 0.2916454267473576,
+        "less_wrong": 0.6095931305859371,
+        "spread_error": 0.3697213757626665,
+        "floor_true": 0.024675616658228657,
+        "floor_pred": 0.0732180367182043,
+        "floor_error": 1.967222166412933
+      },
+      "S32E118 land": {
+        "hexagons": 93,
+        "wrong": 0.16308841141375985,
+        "mix_wrong": 0.3433852282782398,
+        "less_wrong": 0.5250569972636918,
+        "spread_error": 0.17460114248152553,
+        "floor_true": 0.12524189066462638,
+        "floor_pred": 0.08007198549127649,
+        "floor_error": -0.36066131654229155
+      },
+      "N23E051 land": {
+        "hexagons": 105,
+        "wrong": 0.18214434199024673,
+        "mix_wrong": 0.3552814171601598,
+        "less_wrong": 0.4873237574704432,
+        "spread_error": 0.8145871182941211,
+        "floor_true": 0.3175163260358793,
+        "floor_pred": 0.2487698028116025,
+        "floor_error": -0.21651334935296676
+      },
+      "S22E145 land": {
+        "hexagons": 105,
+        "wrong": 0.17852283719381276,
+        "mix_wrong": 0.3433440490660293,
+        "less_wrong": 0.4800467994729082,
+        "spread_error": 0.7431064084790568,
+        "floor_true": 0.15270667537383753,
+        "floor_pred": 0.09956027164023518,
+        "floor_error": -0.3480293418967831
+      },
+      "N50E143 land": {
+        "hexagons": 51,
+        "wrong": 0.2749581130050767,
+        "mix_wrong": 0.49764525020803124,
+        "less_wrong": 0.44748168923518183,
+        "spread_error": 0.2848485512876108,
+        "floor_true": 0.0030981103598649988,
+        "floor_pred": 0.010164769098692126,
+        "floor_error": 2.280957718735061
+      },
+      "N57W070 land": {
+        "hexagons": 61,
+        "wrong": 0.15539515056356168,
+        "mix_wrong": 0.28117705530010295,
+        "less_wrong": 0.4473405719477823,
+        "spread_error": 0.2617004462375986,
+        "floor_true": 0.038042040674876855,
+        "floor_pred": 0.05906422082908953,
+        "floor_error": 0.5526039029787333
+      },
+      "N45E129 land": {
+        "hexagons": 71,
+        "wrong": 0.2843310686797406,
+        "mix_wrong": 0.47366309129437656,
+        "less_wrong": 0.39971875810979773,
+        "spread_error": 0.29288049788473247,
+        "floor_true": 0.03474351826622503,
+        "floor_pred": 0.01913065284778994,
+        "floor_error": -0.44937491070421365
+      },
+      "N56W095 land": {
+        "hexagons": 61,
+        "wrong": 0.1558464923069338,
+        "mix_wrong": 0.3505081966727603,
+        "less_wrong": 0.5553699063636037,
+        "spread_error": 0.39587255795675813,
+        "floor_true": 0.207198008604043,
+        "floor_pred": 0.25470632233127416,
+        "floor_error": 0.22928943211042102
+      },
+      "S17E046 land": {
+        "hexagons": 103,
+        "wrong": 0.20044034346755632,
+        "mix_wrong": 0.3137316619853954,
+        "less_wrong": 0.36110897383099616,
+        "spread_error": 0.2788519157797382,
+        "floor_true": 0.1622656738439198,
+        "floor_pred": 0.0837076564814973,
+        "floor_error": -0.48413207489580273
+      },
+      "N19E006 land": {
+        "hexagons": 105,
+        "wrong": 0.20644526540078686,
+        "mix_wrong": 0.4378896656049704,
+        "less_wrong": 0.5285450157505531,
+        "spread_error": 0.3134000147109959,
+        "floor_true": 0.46566155186476016,
+        "floor_pred": 0.34261025229314124,
+        "floor_error": -0.2642505035660666
+      },
+      "N00E100 land": {
+        "hexagons": 115,
+        "wrong": 0.16064027222552713,
+        "mix_wrong": 0.3755798039635994,
+        "less_wrong": 0.5722872461984241,
+        "spread_error": 0.33709428014255965,
+        "floor_true": 0.03484731791482349,
+        "floor_pred": 0.04778894244702656,
+        "floor_error": 0.37138079216988795
+      },
+      "S30E135 land": {
+        "hexagons": 93,
+        "wrong": 0.12271234813439545,
+        "mix_wrong": 0.3122009780058181,
+        "less_wrong": 0.6069443826914962,
+        "spread_error": 0.6350340538103707,
+        "floor_true": 0.12720538358313613,
+        "floor_pred": 0.1401361559232655,
+        "floor_error": 0.10165271292687356
+      },
+      "S01W076 river": {
+        "hexagons": 115,
+        "wrong": 0.24491716762132296,
+        "mix_wrong": 0.3339550403010716,
+        "less_wrong": 0.2666163463185883,
+        "spread_error": 0.2768304050480122,
+        "floor_true": 0.05769308711285365,
+        "floor_pred": 0.2685623023939219,
+        "floor_error": 3.655017019085601
+      },
+      "S05E023 river": {
+        "hexagons": 115,
+        "wrong": 0.26062886542064007,
+        "mix_wrong": 0.1855293931879046,
+        "less_wrong": -0.40478476721300205,
+        "spread_error": 0.36228068662138246,
+        "floor_true": 0.005813776806335146,
+        "floor_pred": 0.11398704101492303,
+        "floor_error": 18.606366878534764
+      },
+      "N50E137 river": {
+        "hexagons": 71,
+        "wrong": 0.2214226527845566,
+        "mix_wrong": 0.28796567522540806,
+        "less_wrong": 0.2310797020817298,
+        "spread_error": 0.29976146417630284,
+        "floor_true": 0.22757974373252216,
+        "floor_pred": 0.0928843585642105,
+        "floor_error": -0.5918601671624217
+      },
+      "N21E105 river": {
+        "hexagons": 105,
+        "wrong": 0.23348001790469833,
+        "mix_wrong": 0.33306044347678215,
+        "less_wrong": 0.2989860474950867,
+        "spread_error": 0.35208166017816517,
+        "floor_true": 0.23278355646238338,
+        "floor_pred": 0.19549563981691348,
+        "floor_error": -0.16018277756442578
+      },
+      "N44E022 river": {
+        "hexagons": 83,
+        "wrong": 0.22192592115123982,
+        "mix_wrong": 0.32217284989158285,
+        "less_wrong": 0.3111588353086797,
+        "spread_error": 0.2838905430813263,
+        "floor_true": 0.11947326004733938,
+        "floor_pred": 0.06483941162666194,
+        "floor_error": -0.4572893415566768
       }
     },
     "fit_all": {
-      "wrong": 0.1726089473488359,
-      "mix_wrong": 0.382776697154542,
-      "spread_error": 0.3112213807340757,
-      "floor_error": -0.048629423481449406
+      "wrong": 0.19699801695396965,
+      "mix_wrong": 0.3732812419659712,
+      "less_wrong": 0.4722531035408196,
+      "spread_error": 0.3188033460338551,
+      "floor_error": -0.006555796021252927
     },
-    "gate_step4": {
-      "less_wrong_than_mix": 0.5456860496294029,
-      "spread_error": 0.45537748530293354,
-      "floor_error": -0.4142038576401392,
-      "pass": false
+    "leave_one_out": {
+      "hexagons": 2897,
+      "wrong": 0.20507860365550407,
+      "mix_wrong": 0.3732812419659712,
+      "less_wrong": 0.45060565439771194,
+      "spread_error": 0.324490418629581,
+      "floor_true": 0.15239723375797384,
+      "floor_pred": 0.1476607808295535,
+      "floor_error": -0.031079651589624228
     },
-    "step5": {
-      "tiles": {
-        "plains": {
-          "cells": 517,
-          "median": 7.765667827425865,
-          "p90": 28.111055018629667
+    "leave_one_out_tiles": {
+      "Kansas plains": {
+        "hexagons": 83,
+        "wrong": 0.1560484904920117,
+        "mix_wrong": 0.3245654008678179,
+        "less_wrong": 0.5192078697397453,
+        "spread_error": 0.3200937044394591,
+        "floor_true": 0.07308641224060826,
+        "floor_pred": 0.17827493078932516,
+        "floor_error": 1.439234945647969
+      },
+      "southern Germany hills": {
+        "hexagons": 71,
+        "wrong": 0.11974900359066244,
+        "mix_wrong": 0.19489273254588924,
+        "less_wrong": 0.38556455119501976,
+        "spread_error": 0.3777110734146739,
+        "floor_true": 0.019572866367189953,
+        "floor_pred": 0.05434242508793383,
+        "floor_error": 1.7764162932736403
+      },
+      "Swiss Alps": {
+        "hexagons": 71,
+        "wrong": 0.14927997853987313,
+        "mix_wrong": 0.5750165360276723,
+        "less_wrong": 0.7403901119589905,
+        "spread_error": 0.31362364852961433,
+        "floor_true": 0.025221399526003153,
+        "floor_pred": 0.006332237632691402,
+        "floor_error": -0.7489339310388826
+      },
+      "Everest": {
+        "hexagons": 105,
+        "wrong": 0.11140310065985116,
+        "mix_wrong": 0.7242333156634307,
+        "less_wrong": 0.8461778845981411,
+        "spread_error": 0.2525420189570578,
+        "floor_true": 0.0013410013663273598,
+        "floor_pred": 0.005062795369583222,
+        "floor_error": 2.775384199233778
+      },
+      "Sahara (Tassili)": {
+        "hexagons": 105,
+        "wrong": 0.2557212827881907,
+        "mix_wrong": 0.24614095463013697,
+        "less_wrong": -0.038922121564245904,
+        "spread_error": 0.37161254952324424,
+        "floor_true": 0.051739644690765356,
+        "floor_pred": 0.029613052870669763,
+        "floor_error": -0.4276525660804318
+      },
+      "Amazon near Manaus": {
+        "hexagons": 115,
+        "wrong": 0.2861795305263531,
+        "mix_wrong": 0.4151148337615755,
+        "less_wrong": 0.31060153179030314,
+        "spread_error": 0.2558399516034193,
+        "floor_true": 0.39822737053585067,
+        "floor_pred": 0.38206871158217337,
+        "floor_error": -0.04057646497761917
+      },
+      "lower Mississippi": {
+        "hexagons": 93,
+        "wrong": 0.22299437746936213,
+        "mix_wrong": 0.46993579316251605,
+        "less_wrong": 0.5254790532794236,
+        "spread_error": 0.3231385872102158,
+        "floor_true": 0.5086504392634166,
+        "floor_pred": 0.4940506097547656,
+        "floor_error": -0.028703070678152236
+      },
+      "Sierra Nevada": {
+        "hexagons": 87,
+        "wrong": 0.34003505233624415,
+        "mix_wrong": 0.4087919603867158,
+        "less_wrong": 0.1681953529257959,
+        "spread_error": 0.3382094097288823,
+        "floor_true": 0.026460287667417443,
+        "floor_pred": 0.004407151758058282,
+        "floor_error": -0.8334427874159077
+      },
+      "Don steppe": {
+        "hexagons": 71,
+        "wrong": 0.14482732042373814,
+        "mix_wrong": 0.30724375611160437,
+        "less_wrong": 0.5286240402192892,
+        "spread_error": 0.30782487799761327,
+        "floor_true": 0.12306399545623257,
+        "floor_pred": 0.18335477562648786,
+        "floor_error": 0.4899140479450593
+      },
+      "central Andes": {
+        "hexagons": 93,
+        "wrong": 0.18997885148514773,
+        "mix_wrong": 0.5525938209738557,
+        "less_wrong": 0.6562052555159932,
+        "spread_error": 0.29739743846992833,
+        "floor_true": 0.0042492521823257875,
+        "floor_pred": 0.004842177042834966,
+        "floor_error": 0.13953628428441428
+      },
+      "Brahmaputra floodplain": {
+        "hexagons": 105,
+        "wrong": 0.2544102156607426,
+        "mix_wrong": 0.6442022761983031,
+        "less_wrong": 0.605077123970875,
+        "spread_error": 0.19439998196923328,
+        "floor_true": 0.7777190686672215,
+        "floor_pred": 0.6815722755706949,
+        "floor_error": -0.12362663713684359
+      },
+      "Alice Springs desert hills": {
+        "hexagons": 105,
+        "wrong": 0.13531665110263602,
+        "mix_wrong": 0.2566702141347356,
+        "less_wrong": 0.47279955502899396,
+        "spread_error": 0.905469374432582,
+        "floor_true": 0.1085742784580322,
+        "floor_pred": 0.07060111206579753,
+        "floor_error": -0.3497436679435328
+      },
+      "N06W011 land": {
+        "hexagons": 91,
+        "wrong": 0.12870009878828556,
+        "mix_wrong": 0.29955760013813465,
+        "less_wrong": 0.5703661041184125,
+        "spread_error": 0.19270808580220014,
+        "floor_true": 0.05756722700138625,
+        "floor_pred": 0.10869220635726785,
+        "floor_error": 0.8880917497493929
+      },
+      "N29W110 land": {
+        "hexagons": 93,
+        "wrong": 0.22590306951067915,
+        "mix_wrong": 0.41627305177365925,
+        "less_wrong": 0.45731997651985945,
+        "spread_error": 0.30243069301961945,
+        "floor_true": 0.014660335300137984,
+        "floor_pred": 0.016531977969412897,
+        "floor_error": 0.12766711203783287
+      },
+      "S20W067 land": {
+        "hexagons": 105,
+        "wrong": 0.2543929958496205,
+        "mix_wrong": 0.2543866546428997,
+        "less_wrong": -2.4927434694621553e-05,
+        "spread_error": 0.4191688240830213,
+        "floor_true": 0.03164439168628776,
+        "floor_pred": 0.01965377903891624,
+        "floor_error": -0.378917463993069
+      },
+      "N49E000 land": {
+        "hexagons": 52,
+        "wrong": 0.11699583774543462,
+        "mix_wrong": 0.2916454267473576,
+        "less_wrong": 0.5988422000980523,
+        "spread_error": 0.3695270954097758,
+        "floor_true": 0.024675616658228657,
+        "floor_pred": 0.07431768505744839,
+        "floor_error": 2.011786334939088
+      },
+      "S32E118 land": {
+        "hexagons": 93,
+        "wrong": 0.1664351922375574,
+        "mix_wrong": 0.3433852282782398,
+        "less_wrong": 0.5153105651280447,
+        "spread_error": 0.17411220105642303,
+        "floor_true": 0.12524189066462638,
+        "floor_pred": 0.07879018608320365,
+        "floor_error": -0.3708959065925587
+      },
+      "N23E051 land": {
+        "hexagons": 105,
+        "wrong": 0.18480916219201918,
+        "mix_wrong": 0.3552814171601598,
+        "less_wrong": 0.4798231675913752,
+        "spread_error": 0.8562279386279736,
+        "floor_true": 0.3175163260358793,
+        "floor_pred": 0.24145160076276226,
+        "floor_error": -0.2395616194693616
+      },
+      "S22E145 land": {
+        "hexagons": 105,
+        "wrong": 0.18270423667081703,
+        "mix_wrong": 0.3433440490660293,
+        "less_wrong": 0.4678683461448876,
+        "spread_error": 0.7747452676558388,
+        "floor_true": 0.15270667537383753,
+        "floor_pred": 0.0976469283549578,
+        "floor_error": -0.3605588746142846
+      },
+      "N50E143 land": {
+        "hexagons": 51,
+        "wrong": 0.2864296240382232,
+        "mix_wrong": 0.49764525020803124,
+        "less_wrong": 0.42443010574603757,
+        "spread_error": 0.29238911661382533,
+        "floor_true": 0.0030981103598649988,
+        "floor_pred": 0.010171320008108529,
+        "floor_error": 2.283072204229596
+      },
+      "N57W070 land": {
+        "hexagons": 61,
+        "wrong": 0.16265246005424622,
+        "mix_wrong": 0.28117705530010295,
+        "less_wrong": 0.42153011069610324,
+        "spread_error": 0.2661385968394783,
+        "floor_true": 0.038042040674876855,
+        "floor_pred": 0.059282636599575486,
+        "floor_error": 0.5583453344742891
+      },
+      "N45E129 land": {
+        "hexagons": 71,
+        "wrong": 0.3043587802813953,
+        "mix_wrong": 0.47366309129437656,
+        "less_wrong": 0.3574361484453523,
+        "spread_error": 0.30181623344712555,
+        "floor_true": 0.03474351826622503,
+        "floor_pred": 0.019093012672219762,
+        "floor_error": -0.4504582832999812
+      },
+      "N56W095 land": {
+        "hexagons": 61,
+        "wrong": 0.15974273001618286,
+        "mix_wrong": 0.3505081966727603,
+        "less_wrong": 0.5442539389019736,
+        "spread_error": 0.41078538965799133,
+        "floor_true": 0.207198008604043,
+        "floor_pred": 0.26078334292934535,
+        "floor_error": 0.258618963986784
+      },
+      "S17E046 land": {
+        "hexagons": 103,
+        "wrong": 0.203947504049664,
+        "mix_wrong": 0.3137316619853954,
+        "less_wrong": 0.3499301193924189,
+        "spread_error": 0.2812516838629835,
+        "floor_true": 0.1622656738439198,
+        "floor_pred": 0.08200432006925895,
+        "floor_error": -0.4946292821725356
+      },
+      "N19E006 land": {
+        "hexagons": 105,
+        "wrong": 0.216868489821431,
+        "mix_wrong": 0.4378896656049704,
+        "less_wrong": 0.5047417035480515,
+        "spread_error": 0.31813689236188913,
+        "floor_true": 0.46566155186476016,
+        "floor_pred": 0.32213923102772973,
+        "floor_error": -0.3082116620156627
+      },
+      "N00E100 land": {
+        "hexagons": 115,
+        "wrong": 0.1623236047287945,
+        "mix_wrong": 0.3755798039635994,
+        "less_wrong": 0.5678052892734172,
+        "spread_error": 0.32985611272307697,
+        "floor_true": 0.03484731791482349,
+        "floor_pred": 0.0479928925119083,
+        "floor_error": 0.3772334682748395
+      },
+      "S30E135 land": {
+        "hexagons": 93,
+        "wrong": 0.12437163167901585,
+        "mix_wrong": 0.3122009780058181,
+        "less_wrong": 0.6016295897807915,
+        "spread_error": 0.6687528998216551,
+        "floor_true": 0.12720538358313613,
+        "floor_pred": 0.14102637826770814,
+        "floor_error": 0.10865102006896728
+      },
+      "S01W076 river": {
+        "hexagons": 115,
+        "wrong": 0.2717112593826321,
+        "mix_wrong": 0.3339550403010716,
+        "less_wrong": 0.1863837145932119,
+        "spread_error": 0.27282874572951576,
+        "floor_true": 0.05769308711285365,
+        "floor_pred": 0.2967659214313879,
+        "floor_error": 4.143873144643535
+      },
+      "S05E023 river": {
+        "hexagons": 115,
+        "wrong": 0.2690121598941705,
+        "mix_wrong": 0.1855293931879046,
+        "less_wrong": -0.4499705694704361,
+        "spread_error": 0.37176607398256234,
+        "floor_true": 0.005813776806335146,
+        "floor_pred": 0.11875223742227684,
+        "floor_error": 19.42600556885416
+      },
+      "N50E137 river": {
+        "hexagons": 71,
+        "wrong": 0.2268275416579524,
+        "mix_wrong": 0.28796567522540806,
+        "less_wrong": 0.21231048985126144,
+        "spread_error": 0.30776727240543256,
+        "floor_true": 0.22757974373252216,
+        "floor_pred": 0.08510162269616364,
+        "floor_error": -0.6260580080616276
+      },
+      "N21E105 river": {
+        "hexagons": 105,
+        "wrong": 0.23895289012670973,
+        "mix_wrong": 0.33306044347678215,
+        "less_wrong": 0.2825539783941131,
+        "spread_error": 0.35727325969853624,
+        "floor_true": 0.23278355646238338,
+        "floor_pred": 0.19614679951584255,
+        "floor_error": -0.15738550223783154
+      },
+      "N44E022 river": {
+        "hexagons": 83,
+        "wrong": 0.22350758473205168,
+        "mix_wrong": 0.32217284989158285,
+        "less_wrong": 0.3062494719611968,
+        "spread_error": 0.2858795593098363,
+        "floor_true": 0.11947326004733938,
+        "floor_pred": 0.06382050907353091,
+        "floor_error": -0.4658176310896426
+      }
+    },
+    "leave_one_out_movers": {
+      "Brahmaputra floodplain": {
+        "width_km": [
+          2.6145715255652506,
+          1.4118916703699258
+        ],
+        "confine_m": [
+          1.2526167728160598,
+          2.1420362934080863
+        ]
+      }
+    },
+    "floor_anchor": {
+      "tiles": 15,
+      "hexagons": 1304,
+      "floor": 0.13133323545213707,
+      "floor_big": 0.08623365332440638,
+      "floor_small": 0.045099582127730686,
+      "floor_by_side_weight": 0.14916500906723798,
+      "floor_big_by_side_weight": 0.10216370194735758
+    },
+    "forms": {
+      "floor": {
+        "area": {
+          "numbers": {
+            "width_km": 2.6145715255652506,
+            "width_power": 0.2279237487995087,
+            "confine_m": 1.2526167728160598,
+            "reach_m": 2.0
+          },
+          "in_sample": {
+            "wrong": 0.19699801695396965,
+            "floor_error": -0.006555796021252927
+          },
+          "leave_one_out": {
+            "hexagons": 2897,
+            "wrong": 0.20507860365550407,
+            "mix_wrong": 0.3732812419659712,
+            "less_wrong": 0.45060565439771194,
+            "spread_error": 0.324490418629581,
+            "floor_true": 0.15239723375797384,
+            "floor_pred": 0.1476607808295535,
+            "floor_error": -0.031079651589624228
+          },
+          "movers": {
+            "Brahmaputra floodplain": {
+              "width_km": [
+                2.6145715255652506,
+                1.4118916703699258
+              ],
+              "confine_m": [
+                1.2526167728160598,
+                2.1420362934080863
+              ]
+            }
+          }
         },
-        "mountains": {
-          "cells": 277,
-          "median": 404.00258726292276,
-          "p90": 687.4462961285703
+        "flow": {
+          "numbers": {
+            "width_km": 8.324638043369541,
+            "width_power": 0.04548795746226269,
+            "confine_m": 2.255437787957068,
+            "reach_m": 2.0
+          },
+          "in_sample": {
+            "wrong": 0.21747315557187502,
+            "floor_error": -0.06960220249938417
+          },
+          "leave_one_out": {
+            "hexagons": 2897,
+            "wrong": 0.22706310810538027,
+            "mix_wrong": 0.3732812419659712,
+            "less_wrong": 0.3917103712217084,
+            "spread_error": 0.324490418629581,
+            "floor_true": 0.15239723375797384,
+            "floor_pred": 0.1433053570459469,
+            "floor_error": -0.059659066558032145
+          },
+          "movers": {
+            "Amazon near Manaus": {
+              "width_power": [
+                0.04548795746226269,
+                0.03295236999803374
+              ]
+            },
+            "lower Mississippi": {
+              "width_power": [
+                0.04548795746226269,
+                0.024853063483065978
+              ]
+            },
+            "Brahmaputra floodplain": {
+              "width_km": [
+                8.324638043369541,
+                10.40206851885536
+              ],
+              "confine_m": [
+                2.255437787957068,
+                1.6464097969622644
+              ]
+            },
+            "N23E051 land": {
+              "width_power": [
+                0.04548795746226269,
+                0.0636440304330766
+              ]
+            },
+            "N19E006 land": {
+              "width_power": [
+                0.04548795746226269,
+                0.11175557346172459
+              ],
+              "reach_m": [
+                2.0,
+                0.1778279410038923
+              ]
+            },
+            "S01W076 river": {
+              "width_power": [
+                0.04548795746226269,
+                0.09088310354764939
+              ],
+              "confine_m": [
+                2.255437787957068,
+                2.831779803805338
+              ],
+              "reach_m": [
+                2.0,
+                0.012710617996147446
+              ]
+            }
+          }
+        },
+        "flow_or_area": {
+          "numbers": {
+            "width_km": 2.702425385073163,
+            "width_power": 0.2279532000713806,
+            "confine_m": 1.2527163700024626,
+            "least_flow": 0.8636897984028986,
+            "reach_m": 2.0
+          },
+          "in_sample": {
+            "wrong": 0.19699649358966617,
+            "floor_error": -0.006592594358273204
+          },
+          "leave_one_out": {
+            "hexagons": 2897,
+            "wrong": 0.2050870368059113,
+            "mix_wrong": 0.3732812419659712,
+            "less_wrong": 0.4505830624497137,
+            "spread_error": 0.324490418629581,
+            "floor_true": 0.15239723375797384,
+            "floor_pred": 0.1476610459270468,
+            "floor_error": -0.031077912073185835
+          },
+          "movers": {
+            "lower Mississippi": {
+              "least_flow": [
+                0.8636897984028986,
+                0.5199003374895003
+              ]
+            },
+            "Brahmaputra floodplain": {
+              "width_km": [
+                2.702425385073163,
+                1.5559637792438439
+              ],
+              "confine_m": [
+                1.2527163700024626,
+                2.1417778921712287
+              ],
+              "least_flow": [
+                0.8636897984028986,
+                0.6771023343826704
+              ]
+            },
+            "N49E000 land": {
+              "width_km": [
+                2.702425385073163,
+                3.6886284149666637
+              ],
+              "least_flow": [
+                0.8636897984028986,
+                0.21064008992913685
+              ]
+            },
+            "S32E118 land": {
+              "least_flow": [
+                0.8636897984028986,
+                0.6393721243251905
+              ]
+            },
+            "N23E051 land": {
+              "least_flow": [
+                0.8636897984028986,
+                0.5261158377026983
+              ]
+            },
+            "S22E145 land": {
+              "least_flow": [
+                0.8636897984028986,
+                0.6620911035645539
+              ]
+            },
+            "S17E046 land": {
+              "least_flow": [
+                0.8636897984028986,
+                0.566431257555583
+              ]
+            },
+            "N00E100 land": {
+              "least_flow": [
+                0.8636897984028986,
+                0.4837657010264248
+              ]
+            },
+            "S05E023 river": {
+              "width_km": [
+                2.702425385073163,
+                4.430294229175776
+              ],
+              "least_flow": [
+                0.8636897984028986,
+                0.07732218873903317
+              ]
+            },
+            "N50E137 river": {
+              "width_km": [
+                2.702425385073163,
+                5.304175100059685
+              ],
+              "least_flow": [
+                0.8636897984028986,
+                0.08002189948113322
+              ]
+            },
+            "N21E105 river": {
+              "least_flow": [
+                0.8636897984028986,
+                0.6248280709145493
+              ]
+            }
+          }
         }
       },
-      "tiles_by_kind": {
-        "plains": {
-          "cells": 154,
-          "median": 9.320243995137481,
-          "p90": 14.710333340241485
+      "spread": {
+        "power_floor": {
+          "numbers": {
+            "spread_gain": 0.906181523166844,
+            "spread_power": 1.0213413088750778,
+            "spread_floor_m": 1.4458635269320048
+          },
+          "leave_one_out_median": 0.3276415567055574,
+          "leave_one_out_tile_median": 0.3096244864206517,
+          "movers": {}
         },
-        "mountains": {
-          "cells": 356,
-          "median": 372.96221583257136,
-          "p90": 667.8323659500618
+        "gain": {
+          "numbers": {
+            "spread_gain": 1.0075884025684092
+          },
+          "leave_one_out_median": 0.34580477116045594,
+          "leave_one_out_tile_median": 0.31420944244052507,
+          "movers": {}
         },
-        "floodplain": {
-          "cells": 313,
-          "median": 3.569182888642725,
-          "p90": 16.527608628609755
+        "power": {
+          "numbers": {
+            "spread_gain": 0.9121464213257904,
+            "spread_power": 0.9175609450760279
+          },
+          "leave_one_out_median": 0.34212726855606496,
+          "leave_one_out_tile_median": 0.3321319686081272,
+          "movers": {}
         },
-        "hills": {
-          "cells": 71,
-          "median": 36.05012206200583,
-          "p90": 63.5501110549464
-        },
-        "desert": {
-          "cells": 210,
-          "median": 45.7551154258214,
-          "p90": 106.56715291770722
+        "floor": {
+          "numbers": {
+            "spread_gain": 0.8985617935702933,
+            "spread_floor_m": 1.287561056112286
+          },
+          "leave_one_out_median": 0.32553466542153675,
+          "leave_one_out_tile_median": 0.3158646768154337,
+          "movers": {}
         }
-      },
-      "world": {
-        "plains": {
-          "cells": 1519881,
-          "median": 29.448851110511384,
-          "p90": 72.61545786931791
-        },
-        "mountains": {
-          "cells": 114417,
-          "median": 237.93688696066988,
-          "p90": 445.10210710485256
-        }
-      },
-      "world_name": "world_42_e",
-      "world_radius_km": 6371.0,
-      "plains_ratio": 3.7921852653170953,
-      "mountains_ratio": 0.5889489187994279,
-      "pass": false
-    },
-    "a_scan": {
-      "Kansas plains": [
-        0.02742685720225096,
-        0.06478073880672541,
-        0.11346785198107279
-      ],
-      "southern Germany hills": [
-        0.00950613827883573,
-        0.016592590591156753,
-        0.024632175158646078
-      ],
-      "Swiss Alps": [
-        0.017234586038401622,
-        0.023761477374747212,
-        0.03077045142864095
-      ],
-      "Everest": [
-        0.00045363950979791643,
-        0.0009100266315076676,
-        0.0012790181854363443
-      ],
-      "Sahara (Tassili)": [
-        0.024905353882837208,
-        0.046608962541376,
-        0.07526824568668257
-      ],
-      "Amazon near Manaus": [
-        0.16025092408878872,
-        0.1778807758816507,
-        0.21485579965098137
-      ],
-      "lower Mississippi": [
-        0.12320602905766337,
-        0.20871190439185663,
-        0.33043695313658195
-      ],
-      "Sierra Nevada": [
-        0.0115014530812872,
-        0.023450954062215857,
-        0.04299108788274908
-      ],
-      "Don steppe": [
-        0.06819137275032973,
-        0.10929904053135463,
-        0.1486782418166817
-      ],
-      "central Andes": [
-        0.0020617887003701583,
-        0.004132500228976304,
-        0.007458669446503091
-      ],
-      "Brahmaputra floodplain": [
-        0.22347834249591572,
-        0.4329065820590283,
-        0.6694469466213533
-      ],
-      "Alice Springs desert hills": [
-        0.0509323585077619,
-        0.10695212160299179,
-        0.19138709628635442
-      ]
+      }
     }
   }
 }

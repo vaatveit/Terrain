@@ -7,6 +7,7 @@ is known.
 Run:  .venv\\Scripts\\python.exe -m pytest tests -q
 """
 
+import dataclasses
 import pathlib
 import sys
 
@@ -281,6 +282,34 @@ def test_a_desert_cell_keeps_a_through_rivers_floor(g):
     assert 0 < share[c] < 0.005
 
 
+def test_a_dry_channel_gets_a_least_flow_from_its_drainage_area(g):
+    """A channel with no flow (an ephemeral desert river) still gets a floor, from
+    `least_flow` x its drainage area; a wetter river keeps its own flow."""
+    rules = dataclasses.replace(RULES, least_flow=0.002)
+    z, land, lake, rec, q = _plain(g)
+    c = _centre(g)
+    area = np.full(g.cell_count, 83.0)
+    area[c] = 50_000.0                           # 100 m3/s at the least flow
+    share, width_m, river = shares.valley_floor(g, z, land, lake, rec, q, rules,
+                                                drainage_km2=area)
+    width = rules.width_km * 100.0 ** rules.width_power
+    assert width_m[c] == pytest.approx(width * 1000.0, rel=1e-5)
+    assert river[c] == c and share[c] > 0
+    small = shares.floor_width_km(0.002 * 83.0, 0.0, rules)
+    others = np.arange(g.cell_count) != c
+    np.testing.assert_allclose(width_m[others], small * 1000.0, rtol=1e-5)
+
+    q[c] = 500.0 / KM3_TO_M3S                    # more than the least flow: its own counts
+    _, width_m, _ = shares.valley_floor(g, z, land, lake, rec, q, rules, drainage_km2=area)
+    assert width_m[c] == pytest.approx(rules.width_km * 500.0 ** rules.width_power * 1000.0,
+                                       rel=1e-5)
+    # With no least flow a dry channel has no floor; rules with one need the drainage area.
+    q[c] = 0.0
+    assert shares.valley_floor(g, z, land, lake, rec, q, RULES, drainage_km2=area)[0][c] == 0.0
+    with pytest.raises(ValueError, match="drainage"):
+        shares.valley_floor(g, z, land, lake, rec, q, rules)
+
+
 def test_a_lakeshore_has_a_strip_of_floor(g):
     z, land, lake, rec, q = _plain(g)
     c = _centre(g)
@@ -457,6 +486,20 @@ def test_floor_in_a_cold_cell_stays_floor():
     gentle, steep, cold = shares.split_dry_ground(c["z"], c["spread"], f, w, RULES)
     assert cold[0] == pytest.approx(1.0 - f[0])
     assert gentle[0] == 0.0 and steep[0] == 0.0
+
+
+def test_inside_spread_is_a_power_of_neighbour_spread_plus_a_floor():
+    """inside = spread_floor_m + spread_gain x 100 m x (spread / 100 m) ** spread_power,
+    which is spread_gain x spread with the defaults."""
+    s = np.array([0.0, 1.0, 10.0, 100.0, 1000.0])
+    z = np.full(s.size, 5_000.0)                 # high enough that the sea limit never binds
+    np.testing.assert_allclose(shares._inside_spread(z, s, RULES), RULES.spread_gain * s)
+    r = dataclasses.replace(RULES, spread_gain=1.2, spread_power=0.7, spread_floor_m=4.0)
+    np.testing.assert_allclose(shares._inside_spread(z, s, r),
+                               4.0 + 1.2 * 100.0 * (s / 100.0) ** 0.7)
+    # The sea limit still holds: a low coast's lowest ground stays at or above 0 m.
+    floor, _ = shares.heights_inside(np.array([2.0]), np.array([300.0]), np.zeros(1), r)
+    assert floor[0] >= 0.0
 
 
 def test_steeper_country_has_more_steep_ground():
