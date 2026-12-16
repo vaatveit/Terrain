@@ -101,3 +101,12 @@ def test_the_default_size_is_earth_and_is_announced(tmp_path):
     assert manifest["params"]["size"] == "earth"
     with np.load(tmp_path / "world.npz") as d:
         assert json.loads(str(d["_params_json"]))["size"] == "earth"
+
+
+def test_earth_uplift_cutoffs_keep_their_place():
+    s, e = scale.small(), scale.earth()
+    assert e.minerals.coal_max_uplift == 100.0      # 5 x the craton floor, as on the small planet
+    assert e.minerals.old_belt_max_uplift == 360.0  # 0.3 x the uplift ceiling, likewise
+    for x in (s, e):
+        assert x.minerals.coal_max_uplift == 5 * x.plates.craton_floor_m_per_myr
+        assert x.minerals.old_belt_max_uplift == 0.3 * x.plates.u_max_m_per_myr

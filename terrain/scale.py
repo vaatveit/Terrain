@@ -70,7 +70,9 @@ def earth() -> Scale:
         hydrology=hydrology.HydrologyParams(endorheic_margin_m=5.0,
                                             channel_threshold_km3_per_yr=0.5,
                                             min_lake_area_km2=400.0),
-        minerals=minerals.MineralParams(),
+        # The two uplift cutoffs keep their place against the uplift range: coal at 5 x the
+        # craton floor, old belts at 0.3 x the ceiling, as on the small planet (design, Part 1).
+        minerals=minerals.MineralParams(coal_max_uplift=100.0, old_belt_max_uplift=360.0),
         max_passes=6, settle_m=40.0)
 
 

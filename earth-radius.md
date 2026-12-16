@@ -489,6 +489,41 @@ ratio is on raw crust, before any erosion.
   not react to the new rain here, so heights and rivers will move.
 - **Dry climate is high but in range,** 36% against Earth's 30%.
 
+### Cutoffs that belong to the small planet
+
+On 2026-12-15 every fixed cutoff on slope, area, distance, uplift or river width in
+`minerals.py`, `hydrology.py`, `flow.py`, `lithology.py`, `soil.py`, `biomes.py` and `metrics.py`
+was checked against an Earth-size world: cells 98 times wider, uplift up to 12 times faster
+(`u_max_m_per_myr` 100 to 1,200, craton floor 2 to 20). Values marked "Task 1" were already in
+`scale.earth()`. Nothing was measured on a world; "what it does" is read from the code.
+
+| cutoff | small value | what it does at Earth size | verdict |
+|---|--:|---|---|
+| `minerals` `coal_max_uplift` | 10 m/Myr | Below the craton floor of 20, so every rising cell fails and coal in rifts and on drowned plains survives only where ground sinks | **rescaled** to 100: 5 × the craton floor, as on the small planet |
+| `minerals` `old_belt_max_uplift` | 30 m/Myr | 0.025 of a 1,200 ceiling instead of 0.3, so old belts' ore would vanish from all but the quietest ground | **rescaled** to 360: 0.3 × the ceiling |
+| `minerals` `placer_reach_r`, `margin_lead_reach_r`, `back_arc_r`, `ophiolite_reach_r`, `old_belt_bend_r`, `craton_margin_r` | 100–300 km on Earth | Distances as a share of the radius | fine, because they scale with the radius |
+| `minerals` `vein_offset_arcs`, `vein_width_arcs`, `placer_tin_reach` | 1.5, 0.5, 0.3 | Multiples of arc lengths and of `placer_reach_r` | fine, because what they multiply scales with the radius |
+| `minerals` loss per cell on a river, `exp(-cell_km / reach)` | — | Cell size and reach both grow 98 times at n=785 | fine, because the ratio is unchanged |
+| `minerals` placer slack, `here / above` slope | — | A ratio of two slopes, no fixed value | fine, because it has no unit |
+| `minerals` river cells, `river_width_m > 0` | 0 m | Only asks whether a river is there | fine, because the channel threshold decides that (Task 1) |
+| `minerals` depth window, `uplift / u_max` | — | Relative to the ceiling | fine, because it scales with the ceiling |
+| `minerals` `drowned_share`, `flint_heights` | 0.2; 0.3, 0.9 | Shares of land area | fine, because they are shares |
+| `hydrology` `channel_threshold_km3_per_yr` | 5.2e-5 | Would make every land cell a river | rescaled to 0.5 (Task 1) |
+| `hydrology` `min_lake_area_km2` | 0.0415 | Lakes and salt flats of one 82.8 km² cell would all pass | rescaled to 400 (Task 1) |
+| `hydrology` `endorheic_margin_m` | 2 m | A height, set with the rest | rescaled to 5 (Task 1) |
+| `hydrology` `wetland_wetness` | 17 | Drainage per metre of width grows 98 times, ln 98 = 4.6 on the index before the flatter slopes add more, so far more ground passes | not changed here: set from the Earth world's own wetness quantiles in Task 5, Step 5 |
+| `hydrology.wetness_index` slope floor | 1e-4 | 1 m per Earth cell: more plains reach the floor and tie on slope | fine, because the Task 5 quantile cutoff absorbs it; a literal in the function, so it would need a parameter to change |
+| `hydrology` `salt_slope` | 0.01 | 98 m per Earth cell, so nearly all sediment-covered dry ground passes the slope test | fine, because the test only loosens and the water balance, 2 m of sediment and the 400 km² floor still decide; check the salt-flat share on the Task 5 world |
+| `flow.route` `slope_baseline_km` | 0.5 km | Shorter than one 9.8 km cell, so the flow-path slope is the cell-to-cell slope; only the slope-area metrics read it | fine, because the averaging was for short, quantised cells, and the walk falls back to one cell as designed |
+| `metrics` channel threshold in `generate_world` | 40 × median cell area | Follows the cells | fine, because it is in cells |
+| `metrics` `hack_min_area_km2`, `min_channel_cells` | 10 × threshold; 400 cells | Follow the cells | fine, because they are in cells |
+| `metrics.report` `channel_threshold_km2` default | 1 km² | Not used by `generate_world`, which passes its own | fine, because only the SRTM and stage scripts use the default |
+| `metrics.zonality` `band_deg` | 2° | An angle | fine, because it scales with the radius |
+| `lithology` `suture_km` | 0.5 km | Already multiplied by `radius_km / R_WORLD_KM` | fine, because it scales with the radius |
+| `lithology` `carbonate_max_sinking` | 3 m/Myr | Sinking is shape × `u_max`, so at Earth size ground sinking at 0.0025 of the ceiling, not 0.03, loses its limestone | **needs to be carried by the scale; not changed.** `LithologyParams` is not in `Scale`; the matching Earth value is 36 |
+| `soil` THIN slope | 0.25 | Almost no Earth cell is that steep, so thin upland soil disappears | moved to shares: the steep share (Task 11) |
+| `biomes.RIPARIAN_WIDTH_M` | 2 m | The narrowest Earth river is about 29 m, so every river cell in dry country and its neighbours turns riparian | moved to shares: the floor share (Task 11) |
+
 ### What building it would take
 
 By simulating at 1 km:
