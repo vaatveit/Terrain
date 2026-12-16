@@ -524,6 +524,57 @@ was checked against an Earth-size world: cells 98 times wider, uplift up to 12 t
 | `soil` THIN slope | 0.25 | Almost no Earth cell is that steep, so thin upland soil disappears | moved to shares: the steep share (Task 11) |
 | `biomes.RIPARIAN_WIDTH_M` | 2 m | The narrowest Earth river is about 29 m, so every river cell in dry country and its neighbours turns riparian | moved to shares: the floor share (Task 11) |
 
+### Erosion tuned at Earth size
+
+From 2026-12-15, full worlds at `n` = 785 on seed 42:
+`scripts/generate_world.py --n 785 --seed 42 --preset continents --target-land-fraction 0.35
+--continental-fraction 0.39 --crust-frequency 1.1`, judged with `scripts/check_earth.py --baseline
+C:/Projects/Data/world_42_v3`. Each column changes the settings of `scale.earth()` as its header
+says, from the column before unless noted. Minutes are the whole run, timed outside the script.
+"Must hold" rows are marked *.
+
+| | 1 baseline, G 0 | 2 deposition, G 0.5 | 3 K up | 4 craton floor up, rain spread |
+|---|--:|--:|--:|--:|
+| settings | K 1.14e-8, G 0, sinking 1,500 m | G 0.5 | K 6e-8 | craton floor 40 m/Myr (coal cutoff 200), rain spread 0.5 |
+| minutes | 29.7 | 64.0 | 42.4 | 50.1 |
+| passes, last pass's mean change, m | 4, 27.2 (settled) | 6, 48.2 (**not settled**) | 4, 36.6 (settled) | 5, 31.3 (settled) |
+| highest peak, m (6,000–10,000) * | **11,691** | **21,690** | 8,457 | 8,811 |
+| mean land height, m (400–1,000) | 583 | 908 | **372** | 440 |
+| SD of land heights, m (500–1,000) | 677 | **1,389** | 507 | 540 |
+| total river flow, km³/yr (30,000–60,000) * | **65,947** | **69,245** | **67,595** | **65,265** |
+| largest river, km³/yr (1,000–10,000) * | **235** | **533** | **435** | **385** |
+| land cells with a river (10–25%) * | **8.3%** | **9.2%** | **7.8%** | **8.1%** |
+| neighbours whose rain differs 2× or more (≤ 5%) * | 3.3% | 3.0% | 3.0% | 2.7% |
+| wettest 1% of land gets at least, mm (≤ 7,000) * | **7,963** | **7,848** | **8,676** | **8,097** |
+| Köppen B (20–40%) | **42.3%** | 34.9% | **46.8%** | **41.9%** |
+| starting land > 100 m below the sea (≤ 1%) | **5.8%** | 0.4% | 0.6% | 0.4% |
+| land share against the small planet's (± 3 points) | −0.0 | +1.7 | +1.6 | +1.7 |
+| rainfall check, median / mean (≥ 0.03) * | 0.472 | 0.491 | 0.452 | 0.490 |
+| resources outside 0.5–2× of the small planet's | iron 3.08×, nitrate 3.58× | iron 3.23×, nitrate 8.47× | iron 2.21×, nitrate 2.92× | iron 2.33×, nitrate 3.09× |
+| wetland, salt flat, share of land | 21.3%, 0.00% | 22.5%, 2.16% | 19.2%, 2.82% | 19.7%, 2.34% |
+
+- **Deposition stays on.** At `G` = 0.5 the troughs fill (0.4% of starting land sank, against
+  5.8% without it), heights stay finite, and the run took 64 minutes. It doubled the peaks, to
+  21,690 m, so `K` rose 5.3 times, to 6e-8: peaks fell to 8,457 m and erosion settled in 4 passes.
+- **Raising the craton floor from 20 to 40 m/Myr** brought mean land height back from 372 to
+  440 m. The coal cutoff follows it, at 5 times the floor. Half the rain drift now spreads
+  sideways (0.5), the design's allowed setting for rain.
+- **Run 4's settings won,** and its world is `C:/Projects/Data/world_42_e`. Peaks, mean and spread
+  of heights, sunk land, land share, rain jumps and the rainfall check pass.
+- **The rivers and the wet tail miss, and erosion cannot reach them.** The largest river is 385
+  km³/yr (1,000 at least), river cells cover 8.1% of land (10% at least), total flow is 65,265
+  km³/yr (60,000 at most) and the wettest 1% of land gets 8,097 mm (7,000 at most). The wettest 5%
+  of land is lowland (median height 50 m), a third of it on the coast, at a median of 12° from the
+  equator, and it yields 61% of all runoff. The basins are large, up to 4 million km², but dry:
+  the largest gets 520 mm of rain. On run 4's heights, changing only the rain: a land mean of
+  1,000 mm, the top of the design's range, gives a largest river of 639 km³/yr but a total of
+  90,666; capping every cell at 3,000 mm and rescaling to 800 gives 620 and 55,687. So no setting
+  the design lets tuning change puts the largest river over 1,000. The fault is how little moisture
+  reaches the interiors, which is the rain model.
+- **The wetland cutoff** comes from run 4's own wetness: 22.3 puts wetland on 6.5% of land, where
+  17 gave 19.7%. Salt flats cover 2.3% of land, against Earth's roughly 1%.
+- Iron (2.3×) and nitrate (3.1×) cover more land than on the small planet in every run.
+
 ### What building it would take
 
 By simulating at 1 km:
