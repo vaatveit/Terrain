@@ -242,3 +242,43 @@ def test_passes_share_one_sinking_budget():
     r = coupled.run(g, crust.elevation, uplift, ~land, p, passes=3, steps_per_pass=10)
     drop = (crust.elevation - r.elevation)[sinking]
     assert drop.max() == pytest.approx(200.0, abs=1.0)
+
+
+# --------------------------------------------------------------------------------------
+# running until settled
+# --------------------------------------------------------------------------------------
+
+
+def test_passes_stop_once_settled(setup):
+    """`passes` is the minimum: a pass under `settle_m` after it ends the loop."""
+    g, crust = setup
+    r = coupled.run(g, crust.elevation, crust.uplift, ~crust.land_mask, passes=2,
+                    steps_per_pass=10, max_passes=5, settle_m=1e9)
+    assert r.passes == 2 and len(r.convergence) == 2
+
+
+def test_passes_go_on_until_the_limit(setup):
+    g, crust = setup
+    r = coupled.run(g, crust.elevation, crust.uplift, ~crust.land_mask, passes=2,
+                    steps_per_pass=10, max_passes=4, settle_m=1e-9)
+    assert r.passes == 4 and len(r.convergence) == 4
+    assert [p for p, *_ in r.convergence] == [0, 1, 2, 3]
+
+
+def test_without_a_settling_limit_nothing_changes(setup):
+    """settle_m 0 runs exactly `passes`, whatever max_passes says: today's behaviour."""
+    g, crust = setup
+    a = coupled.run(g, crust.elevation, crust.uplift, ~crust.land_mask, passes=2,
+                    steps_per_pass=10)
+    b = coupled.run(g, crust.elevation, crust.uplift, ~crust.land_mask, passes=2,
+                    steps_per_pass=10, max_passes=4, settle_m=0.0)
+    assert a.passes == b.passes == 2
+    assert np.array_equal(a.elevation, b.elevation)
+    assert np.array_equal(a.climate.precipitation_mm, b.climate.precipitation_mm)
+
+
+def test_a_limit_below_the_minimum_does_not_cut_it(setup):
+    g, crust = setup
+    r = coupled.run(g, crust.elevation, crust.uplift, ~crust.land_mask, passes=3,
+                    steps_per_pass=5, max_passes=2, settle_m=1e-9)
+    assert r.passes == 3

@@ -63,6 +63,36 @@ def load_or_build(n, radius_km=None):
         area=(g.area * f * f).astype(g.area.dtype))
 
 
+def recorded_radius_km(world_dir):
+    """The radius a saved world was made at, as `load_or_build` takes it: None for 100 m cells.
+
+    Read from the manifest's `grid.radius_km`, or from the archive's `_radius_km` when there
+    is no manifest. A radius equal to the 100 m-cell one for that n is the small planet, and
+    so is a world that records none.
+    """
+    world_dir = pathlib.Path(world_dir)
+    manifest = world_dir / "manifest.json"
+    n = radius = None
+    if manifest.exists():
+        g = json.loads(manifest.read_text()).get("grid", {})
+        n, radius = g.get("n"), g.get("radius_km")
+    if radius is None or n is None:
+        with np.load(world_dir / "world.npz", allow_pickle=False) as d:
+            n = int(d["_n"])
+            radius = float(d["_radius_km"]) if "_radius_km" in d.files else None
+    if radius is None or np.isclose(radius, radius_for_cell_km(int(n)), rtol=1e-9):
+        return None
+    return float(radius)
+
+
+def load_world_grid(world_dir):
+    """The grid a saved world was made on, at the radius it records."""
+    world_dir = pathlib.Path(world_dir)
+    with np.load(world_dir / "world.npz", allow_pickle=False) as d:
+        n = int(d["_n"])
+    return load_or_build(n, recorded_radius_km(world_dir))
+
+
 # Named bundles of the world-shape flags. A flag passed explicitly beats the preset, and
 # the preset beats the dataclass default, so `--preset continents --plate-count 24` is the
 # preset with fewer plates.
@@ -169,7 +199,11 @@ def main():
     ap.add_argument("--n", type=int, default=256)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--steps", type=int, default=600)
-    ap.add_argument("--passes", type=int, default=3)
+    ap.add_argument("--passes", type=int, default=3,
+                    help="erosion passes, at least; an Earth-size world goes on, up to its "
+                         "size's limit, until a pass moves land by under its settling "
+                         "height. --steps is shared among these first passes, and any "
+                         "further pass is as long (default %(default)s)")
     ap.add_argument("--size", choices=sorted(scale.SIZES), default="earth",
                     help="planet size: 'earth' is radius 6,371 km, 'small' the 100 m-cell "
                          "planet every stage default was tuned on (default %(default)s)")
@@ -262,16 +296,28 @@ def main():
         f"{lithology.NAMES[k]} {grid.area[rock == k].sum() / grid.area[land].sum():.0%}"
         for k in sorted(lithology.NAMES) if k != lithology.WATER))
 
-    print(f"[2-4] landscape evolution, {args.passes} passes coupled with climate")
+    # `passes` is the minimum. The size says how far beyond it to go and what counts as
+    # settled; a small world's limit is 3 and its settling height 0, which is exactly
+    # `passes` passes, as before. A --passes above the limit raises the limit.
+    max_passes = max(size.max_passes, args.passes)
+    if size.settle_m > 0:
+        print(f"[2-4] landscape evolution, {args.passes} to {max_passes} passes coupled with "
+              f"climate, until a pass moves land under {size.settle_m:.0f} m")
+    else:
+        print(f"[2-4] landscape evolution, {args.passes} passes coupled with climate")
     per_pass = max(1, args.steps // args.passes)
     cres = coupled.run(grid, crust.elevation, crust.uplift, is_ocean,
                        lem=size.lem, passes=args.passes, steps_per_pass=per_pass,
                        clim=clim_params, hydro=hyd_params,
                        erodibility=lithology.erodibility(rock, grid.area, land, size.lithology),
-                       verbose=True)
+                       verbose=True, max_passes=max_passes, settle_m=size.settle_m)
     z, clim = cres.elevation, cres.climate
     sediment = cres.sediment_m
-    print(f"    {cres.seconds:.0f} s, peaks {z[land].max():,.0f} m")
+    last_dz = cres.convergence[-1][1]
+    print(f"    {cres.seconds:.0f} s, {cres.passes} passes, peaks {z[land].max():,.0f} m")
+    if size.settle_m > 0 and last_dz > size.settle_m:
+        print(f"    NOT SETTLED: the last pass moved land {last_dz:.1f} m on average, "
+              f"against {size.settle_m:.0f} m")
 
     if not args.no_glacial:
         print("[5] glacial erosion")
@@ -284,6 +330,10 @@ def main():
         sediment = np.maximum(sediment - np.maximum(z - gres.elevation, 0.0), 0.0)
         z = gres.elevation
     rock = lithology.relabel_sediment(rock, sediment)
+    # Starting land now more than 100 m below the sea, before the reflood lets the sea into
+    # some of it: troughs that sank where deposition should have filled them.
+    sunk = float(grid.area[crust.land_mask & (z < -100.0)].sum()
+                 / grid.area[crust.land_mask].sum())
 
     # The coastline is not a constant of the pipeline. Erosion -- glacial erosion above
     # all, which cuts below its own outlet -- leaves ground below the datum that is joined
@@ -321,7 +371,8 @@ def main():
     clim = climate.compute_seasons(grid, z, land, clim_params, discharge=q, lake_mask=lakes)
     print(f"    land mean {clim.temperature_c[land].mean():.1f} C, "
           f"precip median "
-          f"{climate._area_median(clim.precipitation_mm, grid.area, land):,.0f} mm")
+          f"{climate._area_median(clim.precipitation_mm, grid.area, land):,.0f} mm, mean "
+          f"{np.average(clim.precipitation_mm[land], weights=grid.area[land]):,.0f} mm")
 
     # The ice that ships, on the coastline and climate that ship. Stage 5's own mask is of
     # the ice that did the carving, before the reflood.
@@ -496,6 +547,12 @@ def main():
             "field_craton by minerals.invent_cratons. The model has none of its own."),
         "steps": args.steps, "passes": args.passes,
     }
+    if size.name != "small":
+        # How the erosion loop ended, for scripts/check_earth.py. Earth only, so a small
+        # world's record is as it was before the loop could run on.
+        params["erosion"] = {
+            "max_passes": max_passes, "settle_m": size.settle_m, "passes_run": cres.passes,
+            "last_pass_mean_dz_m": last_dz, "sunk_start_land_share": sunk}
     res = export.export_world(
         out_dir, grid, z, land, args.seed, slope=slope, drainage_km2=fr.acc,
         temperature_c=clim.temperature_c, precipitation_mm=clim.precipitation_mm,

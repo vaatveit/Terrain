@@ -170,7 +170,8 @@ def routed_discharge(grid, z, weight, is_ocean):
 def run(grid, z0, uplift_m_per_myr, is_ocean, lem: stage2.LemParams = None,
         clim: climate_mod.ClimateParams = None, passes=3, steps_per_pass=200,
         discharge_floor=DISCHARGE_FLOOR, verbose=False, seasonal=True,
-        erodibility=None, hydro: hydrology.HydrologyParams = None) -> CoupledResult:
+        erodibility=None, hydro: hydrology.HydrologyParams = None,
+        max_passes: int = None, settle_m: float = 0.0) -> CoupledResult:
     """Alternate erosion and climate until the pair stops moving.
 
     The loop now runs in both directions. Climate drives erosion through discharge, as it
@@ -187,6 +188,13 @@ def run(grid, z0, uplift_m_per_myr, is_ocean, lem: stage2.LemParams = None,
     out permanently dry, and erosion would then be coupled to a year that never happens.
 
     `hydro` sizes the lakes each pass; None is the stage default.
+
+    `passes` is the minimum. With `settle_m` above zero the loop goes on, up to
+    `max_passes`, until a pass moves land by `settle_m` or less on average (the last entry
+    of `convergence`); a `max_passes` below `passes` is raised to it. `settle_m` 0 is no
+    settling test: exactly `passes` run, whatever `max_passes` says, as before it existed.
+    The test reads heights only, never the clock, so a world is the same on any machine.
+    `CoupledResult.passes` is the number that ran.
     """
     lem = lem or stage2.LemParams()
     land_mask = ~np.asarray(is_ocean)
@@ -208,8 +216,9 @@ def run(grid, z0, uplift_m_per_myr, is_ocean, lem: stage2.LemParams = None,
     sediment = subsided = None
     # Likewise the lakes: hydrology's water balance on the last pass's climate sizes them.
     lakes = None
+    limit = passes if settle_m <= 0 else max(passes, max_passes or passes)
 
-    for p_i in range(passes):
+    for p_i in range(limit):
         # Climate on the CURRENT topography -- this is the half of the loop that makes it
         # a loop rather than a one-off post-process.
         cl = solve(grid, z, land_mask, clim, discharge=discharge, setup=setup, lake_mask=lakes)
@@ -232,6 +241,8 @@ def run(grid, z0, uplift_m_per_myr, is_ocean, lem: stage2.LemParams = None,
         if verbose:
             print(f"    pass {p_i}: mean |dz| between passes {moved:8.1f} m   "
                   f"max z {z[land_mask].max():7.0f} m", flush=True)
+        if p_i + 1 >= passes and settle_m > 0 and moved <= settle_m:
+            break
 
     # One last climate pass so the returned fields describe the returned topography. Through
     # `solve`, not `compute_climate` -- calling the plain one here left the loop eroding on
@@ -239,6 +250,6 @@ def run(grid, z0, uplift_m_per_myr, is_ocean, lem: stage2.LemParams = None,
     # differ by 22% at the median cell.
     cl = solve(grid, z, land_mask, clim, discharge=discharge, setup=setup, lake_mask=lakes)
     return CoupledResult(elevation=z, climate=cl, discharge_weight=weight,
-                         discharge=discharge, passes=passes,
+                         discharge=discharge, passes=len(convergence),
                          seconds=time.perf_counter() - t0, convergence=convergence,
                          sediment_m=sediment, lake_mask=lakes)

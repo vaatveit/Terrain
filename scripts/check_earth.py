@@ -1,0 +1,291 @@
+"""An Earth-size world against the targets of the Earth-scale design.
+
+Every numeric row of the targets table in
+docs/superpowers/specs/2026-12-15-earth-scale-terrain-design.md, with its bounds, plus how
+the erosion loop ended. Rows that rest on the land shares inside each cell print "not yet"
+on a world that has none. `--baseline` names the small-planet world made with the same seed
+and settings (a `_v3` world), and adds the land-share row and each resource's coverage
+against it, which passes between half and twice. The run time is not in the world's files,
+so it is passed in from the generation log with `--minutes`.
+
+How each is measured, as in spikes/earth_rain.py where that script has the same row:
+
+    highest peak, mean and SD of land height    over land, mean and SD weighted by area
+    total river flow                            runoff (hydrology.runoff_mm) x area, over land
+    largest river                               largest discharge on land
+    land cells with a river                     share of land cells with a river width
+    neighbours whose rain differs 2x or more    share of land-land edges
+    wettest 1% gets at least                    99th percentile of land cells' rain
+    dry climates                                Koppen B, share of land area
+    starting land > 100 m below the sea         recorded by generate_world for Earth worlds
+    land share against the small planet's       land share minus the baseline's, of the globe
+    floor of rivers draining >= 1,000 km^2      floor share whose river drains that much
+    rainfall check                              land median / land mean of the year's rain
+
+Run:  .venv\\Scripts\\python.exe scripts\\check_earth.py data/world_42_e
+      .venv\\Scripts\\python.exe scripts\\check_earth.py data/world_42_e
+            --baseline C:\\Projects\\Data\\world_42_v3 --minutes 64
+"""
+
+import argparse
+import dataclasses
+import json
+import math
+import pathlib
+import sys
+
+import numpy as np
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+
+from terrain import climate, export, hydrology, koppen  # noqa: E402
+
+INF = math.inf
+
+# The design's targets table, row by row, as (low, high). "At most" has a low of 0, since
+# none of those can go below it.
+TARGETS: dict[str, tuple[float, float]] = {
+    "peak_m": (6000.0, 10000.0),
+    "mean_land_m": (400.0, 1000.0),
+    "sd_land_m": (500.0, 1000.0),
+    "total_flow_km3_yr": (30000.0, 60000.0),
+    "largest_river_km3_yr": (1000.0, 10000.0),
+    "river_cell_share": (0.10, 0.25),
+    "rain_jump_share": (0.0, 0.05),
+    "wettest1_mm": (0.0, 7000.0),
+    "koppen_b_share": (0.20, 0.40),
+    "sunk_start_land_share": (0.0, 0.01),
+    "land_share_change": (-0.03, 0.03),           # within 3 points
+    "big_river_floor_share": (0.05, 0.08),
+    "floor_vs_tiles": (0.75, 1.25),               # within a quarter of the fitted tiles
+    "rain_anchor_ratio": (climate.MIN_ANCHOR_RATIO, INF),   # the rainfall check passes
+    "run_minutes": (0.0, 120.0),                  # about 60, never over 120
+}
+
+LABELS = {
+    "peak_m": "highest peak, m",
+    "mean_land_m": "mean land height, m",
+    "sd_land_m": "spread of land heights (SD), m",
+    "total_flow_km3_yr": "total river flow, km3/yr",
+    "largest_river_km3_yr": "largest river, km3/yr",
+    "river_cell_share": "land cells with a river",
+    "rain_jump_share": "neighbours whose rain differs 2x or more",
+    "wettest1_mm": "wettest 1% of land gets at least, mm",
+    "koppen_b_share": "dry climates (Koppen B), share of land",
+    "sunk_start_land_share": "starting land more than 100 m below the sea",
+    "land_share_change": "land share, against the small planet's",
+    "big_river_floor_share": "floor of rivers draining 1,000 km2 or more",
+    "floor_vs_tiles": "all valley floor, against the fitted tiles",
+    "rain_anchor_ratio": "rainfall check (land median / mean)",
+    "run_minutes": "run time, minutes",
+}
+
+PERCENT = {"river_cell_share", "rain_jump_share", "koppen_b_share", "sunk_start_land_share",
+           "land_share_change", "big_river_floor_share"}
+
+# "Peaks, rivers, rain and floor hold", and no run is over 2 hours (the owner's limit).
+MUST_HOLD = ("peak_m", "total_flow_km3_yr", "largest_river_km3_yr", "river_cell_share",
+             "rain_jump_share", "wettest1_mm", "rain_anchor_ratio", "big_river_floor_share",
+             "floor_vs_tiles", "run_minutes")
+# If targets conflict, these give way, first to last.
+GIVES_WAY = ("mean_land_m", "sd_land_m", "koppen_b_share")
+# Rows that rest on the land shares inside each cell, which come later.
+NEEDS_SHARES = ("big_river_floor_share", "floor_vs_tiles")
+
+# A resource covers a cell where its score is above this: the measure generate_world prints.
+RESOURCE_SCORE = 0.1
+MINERAL_BOUNDS = (0.5, 2.0)   # coverage against the small planet's, with the same seed
+SHARE_FULL = 65535            # u16 shares: parts of 65,535
+BIG_RIVER_KM2 = 1000.0        # SHIFT (2024): floodplains of rivers draining this or more
+
+
+def land_edges(neighbours, land):
+    """Each land-land edge once, as two index arrays."""
+    nbr = np.asarray(neighbours)
+    i = np.repeat(np.arange(nbr.shape[0]), nbr.shape[1])
+    j = nbr.ravel()
+    ok = (j >= 0) & (i < j)
+    i, j = i[ok], j[ok]
+    ok = land[i] & land[j]
+    return i[ok], j[ok]
+
+
+def _hydrology_params(meta):
+    rec = (meta.get("params") or {}).get("hydrology") or {}
+    known = {f.name for f in dataclasses.fields(hydrology.HydrologyParams)}
+    return hydrology.HydrologyParams(**{k: v for k, v in rec.items() if k in known})
+
+
+def _covered(score):
+    return np.asarray(score, dtype=np.float64) / SHARE_FULL > RESOURCE_SCORE
+
+
+def measure(grid, fields, meta, baseline=None) -> dict[str, float]:
+    """The measures of the targets table, nan where the world lacks what one rests on.
+
+    `baseline` is the fields of the small-planet world (land_mask and resource_*), on the
+    same mesh as `grid`. The two differ only in radius, which scales every area alike, so
+    shares are the same on either grid's areas.
+
+    Also returned: `land_fraction`, `passes_run`, `last_pass_mean_dz_m`, and with a baseline
+    `mineral_<name>`, each resource's land coverage over the baseline's.
+    """
+    nan = float("nan")
+    area = grid.area.astype(np.float64)
+    land = np.asarray(fields["land_mask"]).astype(bool)
+    land_area = area[land].sum()
+    z = np.asarray(fields["elevation"], dtype=np.float64)[land]
+    a = area[land]
+    out = dict.fromkeys(TARGETS, nan)
+
+    def has(name):
+        return fields.get(name) is not None
+
+    out["peak_m"] = float(z.max())
+    mean = float((z * a).sum() / land_area)
+    out["mean_land_m"] = mean
+    out["sd_land_m"] = float(math.sqrt(((z - mean) ** 2 * a).sum() / land_area))
+
+    if has("precipitation_mm"):
+        rain = np.asarray(fields["precipitation_mm"], dtype=np.float64)
+        if has("temperature_c"):
+            runoff = hydrology.runoff_mm(rain, fields["temperature_c"], _hydrology_params(meta))
+            out["total_flow_km3_yr"] = float((runoff[land] * 1e-6 * a).sum())
+        i, j = land_edges(grid.neighbours, land)
+        if i.size:
+            jump = np.abs(np.log(np.maximum(rain[i], 1e-3) / np.maximum(rain[j], 1e-3)))
+            out["rain_jump_share"] = float((jump >= np.log(2.0)).mean())
+        out["wettest1_mm"] = float(np.percentile(rain[land], 99))
+        out["rain_anchor_ratio"] = float(climate._area_median(rain, area, land)
+                                         / ((rain[land] * a).sum() / land_area))
+    if has("discharge_km3_per_yr"):
+        out["largest_river_km3_yr"] = float(np.max(fields["discharge_km3_per_yr"][land]))
+    if has("river_width_m"):
+        out["river_cell_share"] = float((fields["river_width_m"][land] > 0).mean())
+    if has("koppen"):
+        dry = [c for c, name in koppen.NAMES.items() if name.startswith("B")]
+        out["koppen_b_share"] = float(a[np.isin(fields["koppen"][land], dry)].sum()
+                                      / land_area)
+
+    erosion = (meta.get("params") or {}).get("erosion") or {}
+    out["sunk_start_land_share"] = float(erosion.get("sunk_start_land_share", nan))
+    out["passes_run"] = float(erosion.get("passes_run", nan))
+    out["last_pass_mean_dz_m"] = float(erosion.get("last_pass_mean_dz_m", nan))
+    out["settle_m"] = float(erosion.get("settle_m", nan))
+    out["run_minutes"] = float(meta.get("run_minutes", nan))
+
+    if has("share_floor") and has("floor_river") and has("drainage_km2"):
+        owner = np.asarray(fields["floor_river"])
+        drain = np.asarray(fields["drainage_km2"], dtype=np.float64)
+        big = (owner >= 0) & (drain[np.maximum(owner, 0)] >= BIG_RIVER_KM2)
+        floor = np.asarray(fields["share_floor"], dtype=np.float64) / SHARE_FULL
+        out["big_river_floor_share"] = float((area * floor)[land & big].sum() / land_area)
+    # "floor_vs_tiles" stays nan until the rules fitted to real tiles exist (Part 4).
+
+    out["land_fraction"] = float(land_area / area.sum())
+    if baseline is not None:
+        base_land = np.asarray(baseline["land_mask"]).astype(bool)
+        if base_land.shape != land.shape:
+            raise ValueError("the baseline is on a different mesh")
+        out["land_share_change"] = float((land_area - area[base_land].sum()) / area.sum())
+        base_area = area[base_land].sum()
+        for key in sorted(k for k in fields if k.startswith("resource_")):
+            if key not in baseline:
+                continue
+            share = area[land & _covered(fields[key])].sum() / land_area
+            base = area[base_land & _covered(baseline[key])].sum() / base_area
+            out["mineral_" + key[len("resource_"):]] = float(share / base) if base > 0 else nan
+    return out
+
+
+def _fmt(key, v):
+    if math.isnan(v):
+        return "-"
+    if key in PERCENT:
+        return f"{v:.1%}"
+    if key in ("rain_anchor_ratio", "floor_vs_tiles"):
+        return f"{v:.3f}"
+    if key == "run_minutes":
+        return f"{v:,.1f}"
+    return f"{v:,.0f}"
+
+
+def _target(key):
+    lo, hi = TARGETS[key]
+    if key in PERCENT:
+        return f"{lo:.0%} to {hi:.0%}" if lo > 0 or key == "land_share_change" else f"<= {hi:.0%}"
+    if hi == INF:
+        return f">= {lo:g}"
+    if key == "floor_vs_tiles":
+        return f"{lo:g}x to {hi:g}x"
+    return f"{lo:,.0f} to {hi:,.0f}" if lo > 0 else f"<= {hi:,.0f}"
+
+
+def verdict(key, value):
+    if math.isnan(value):
+        if key in NEEDS_SHARES:
+            return "not yet"
+        return {"land_share_change": "needs --baseline", "run_minutes": "needs --minutes",
+                "sunk_start_land_share": "not recorded"}.get(key, "not measured")
+    lo, hi = TARGETS[key]
+    return "ok" if lo <= value <= hi else "MISSES"
+
+
+def report(m) -> str:
+    lines = [f"{'measure':46s} {'value':>10s} {'target':>16s}  verdict"]
+    for key in TARGETS:
+        note = ("  (must hold)" if key in MUST_HOLD
+                else f"  (gives way {GIVES_WAY.index(key) + 1})" if key in GIVES_WAY else "")
+        lines.append(f"{LABELS[key]:46s} {_fmt(key, m[key]):>10s} {_target(key):>16s}  "
+                     f"{verdict(key, m[key])}{note}")
+    dz, settle = m.get("last_pass_mean_dz_m", math.nan), m.get("settle_m", math.nan)
+    if not math.isnan(dz):
+        state = ("settled" if not math.isnan(settle) and dz <= settle
+                 else f"NOT SETTLED (limit {settle:g} m)")
+        lines.append(f"erosion: {m['passes_run']:.0f} passes, the last moved land "
+                     f"{dz:.1f} m on average: {state}")
+    minerals = sorted(k for k in m if k.startswith("mineral_"))
+    if minerals:
+        lo, hi = MINERAL_BOUNDS
+        lines.append(f"resource coverage against the baseline, passes {lo:g}x to {hi:g}x:")
+        for k in minerals:
+            v = m[k]
+            ok = "-" if math.isnan(v) else "ok" if lo <= v <= hi else "MISSES"
+            lines.append(f"    {k[len('mineral_'):]:10s} {v:6.2f}x  {ok}")
+    return "\n".join(lines)
+
+
+def _baseline_fields(world_dir):
+    with np.load(pathlib.Path(world_dir) / "world.npz", allow_pickle=False) as d:
+        return {k[len("field_"):]: d[k] for k in d.files
+                if k == "field_land_mask" or k.startswith("field_resource_")}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("world", help="world directory holding world.npz and manifest.json")
+    ap.add_argument("--baseline", help="the small-planet world with the same seed and settings")
+    ap.add_argument("--minutes", type=float, help="the run's time, from its log")
+    ap.add_argument("--json", help="also write the measures to this file")
+    args = ap.parse_args()
+
+    from generate_world import load_world_grid
+
+    grid = load_world_grid(args.world)
+    grid, fields, meta = export.load_native(pathlib.Path(args.world) / "world.npz",
+                                            grid=grid, monthly=False)
+    if args.minutes is not None:
+        meta["run_minutes"] = args.minutes
+    baseline = _baseline_fields(args.baseline) if args.baseline else None
+    m = measure(grid, fields, meta, baseline)
+    size = (meta.get("params") or {}).get("size", "small")
+    print(f"{args.world}: n={meta['n']}, seed {meta['seed']}, size {size}, "
+          f"radius {grid.radius_km:,.1f} km, land {m['land_fraction']:.1%}")
+    print(report(m))
+    if args.json:
+        pathlib.Path(args.json).write_text(json.dumps(m, indent=2))
+
+
+if __name__ == "__main__":
+    main()

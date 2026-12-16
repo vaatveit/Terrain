@@ -27,7 +27,7 @@ class Scale:
     hydrology: hydrology.HydrologyParams
     minerals: minerals.MineralParams
     lithology: lithology.LithologyParams
-    max_passes: int           # most erosion passes; not used by coupled.run yet
+    max_passes: int           # most erosion passes (coupled.run); --passes is the least
     settle_m: float           # mean |dz| a pass under which erosion counts as settled
 
 
