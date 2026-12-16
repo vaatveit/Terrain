@@ -381,6 +381,11 @@ def test_bands_rise_and_average_back_to_the_cell():
         np.testing.assert_allclose(back, z, atol=0.01)
         if f < 1.0:
             assert (bands[3] > bands[0]).all(), "real spread gives real bands"
+    # A cell (almost) all floor: the bands sit at the floor height, which is z.
+    for f in (1.0, 0.9995):
+        floor, bands = shares.heights_inside(z, spread, np.full(z.size, f), RULES)
+        np.testing.assert_array_equal(floor, z.astype(np.float32))
+        np.testing.assert_array_equal(bands, np.broadcast_to(floor, (4, z.size)))
 
 
 def test_low_coasts_and_ground_below_the_sea_stay_finite_and_ordered():
@@ -392,21 +397,28 @@ def test_low_coasts_and_ground_below_the_sea_stay_finite_and_ordered():
         assert (np.diff(bands, axis=0) >= 0).all()
         assert (floor <= bands[0] + 1e-3).all()
         above = z >= 0
-        assert (floor[above] >= -1e-3).all() and (bands[:, above] >= -1e-3).all()
+        assert (floor[above] >= 0).all() and (bands[:, above] >= 0).all()
+        back = f * floor.astype(np.float64) + (1 - f) * bands.astype(np.float64).mean(axis=0)
+        np.testing.assert_allclose(back, z, atol=0.01)
         assert bands[0, 0] < -5.0, "ground below the sea keeps its spread"
     floor, _ = shares.heights_inside(z, spread, np.zeros(3), RULES)
     assert floor[2] == pytest.approx(0.0, abs=1e-3), "the lowest ground of a 1 m cell is at the sea"
+    # Many low cells where the limit binds: none of their ground dips below 0 m.
+    z = np.linspace(0.0, 50.0, 5001)
+    for f in (0.0, 0.2):
+        floor, bands = shares.heights_inside(z, np.full(z.size, 500.0), np.full(z.size, f), RULES)
+        assert (floor >= 0).all() and (bands >= 0).all()
 
 
 def test_a_one_cell_island_has_level_bands():
-    z = np.array([5.0, 700.0])
+    z = np.array([5.0, 700.0, 300.0])
     for f in (0.0, 0.4):
-        floor, bands = shares.heights_inside(z, np.zeros(2), np.full(2, f), RULES)
+        floor, bands = shares.heights_inside(z, np.zeros(3), np.full(3, f), RULES)
         np.testing.assert_allclose(floor, z)
-        np.testing.assert_allclose(bands, np.broadcast_to(z, (4, 2)))
-    _, _, cold = shares.split_dry_ground(z, np.zeros(2), np.zeros(2), np.array([9.9, 10.1]),
-                                         RULES)
-    np.testing.assert_allclose(cold, [1.0, 0.0])
+        np.testing.assert_allclose(bands, np.broadcast_to(z, (4, 3)))
+    _, _, cold = shares.split_dry_ground(z, np.zeros(3), np.zeros(3),
+                                         np.array([9.9, 10.1, 10.0]), RULES)
+    np.testing.assert_allclose(cold, [1.0, 0.0, 0.0])    # exactly 10 C is not cold
 
 
 def test_cold_ground_is_the_part_above_the_tree_line():
@@ -488,8 +500,8 @@ def test_shares_add_up_exactly():
     # Largest remainder, ties to the lower row; and a total of 255 for byte shares.
     third = np.full((3, 1), 1.0 / 3.0)
     np.testing.assert_array_equal(shares.to_u16(third, total=255)[:, 0], [85, 85, 85])
-    half = np.array([[0.25], [0.25], [0.25], [0.25]])
-    np.testing.assert_array_equal(shares.to_u16(half, total=255)[:, 0], [64, 64, 64, 63])
+    quarters = np.array([[0.25], [0.25], [0.25], [0.25]])
+    np.testing.assert_array_equal(shares.to_u16(quarters, total=255)[:, 0], [64, 64, 64, 63])
     np.testing.assert_array_equal(shares.to_u16(np.array([[0.1], [0.9]]), total=255)[:, 0],
                                   [26, 229])
 

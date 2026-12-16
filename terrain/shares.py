@@ -260,6 +260,9 @@ def heights_inside(z, spread_m, floor_share, rules: ShareRules | None = None, dr
     full = f >= FULL_FLOOR
     floor = np.where(full, z, floor)
     bands = np.where(full, z, bands)
+    # Where the sea limit binds, rounding leaves the lowest ground a hair (~1e-14 m) below 0.
+    floor = np.where(z >= 0.0, np.maximum(floor, 0.0), floor)
+    bands = np.where(z >= 0.0, np.maximum(bands, 0.0), bands)
     on = _dry(dry, z.size)
     return (np.where(on, floor, 0.0).astype(np.float32),
             np.where(on, bands, 0.0).astype(np.float32))
