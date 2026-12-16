@@ -50,6 +50,48 @@ def _haversine_km(lat1, lon1, lat2, lon2):
     return 2 * R_EARTH_KM * np.arcsin(np.sqrt(np.clip(a, 0, 1)))
 
 
+def raster_graph(lat, lon, dlat, dlon, connectivity=8):
+    """The spherical cell graph of a lat/lon raster: neighbours, arc distances, areas, border.
+
+    `lat` (H,) row centres running north to south, `lon` (W,) column centres, `dlat` and
+    `dlon` the positive spacings in degrees. Returns (neighbours (N, k) i32, arc_dist (N, k)
+    f32 km, area (N,) f32 km^2, is_border (N,) bool), cells numbered row by row.
+    """
+    h, w = len(lat), len(lon)
+    lat_top = float(lat[0]) + 0.5 * dlat
+
+    # Spherical cell area: R^2 * dlon * (sin(lat_north) - sin(lat_south)). Row-dependent only.
+    lat_n = np.radians(lat_top - np.arange(h) * dlat)
+    lat_s = np.radians(lat_top - (np.arange(h) + 1) * dlat)
+    row_area = (R_EARTH_KM**2 * np.radians(dlon) * (np.sin(lat_n) - np.sin(lat_s))).astype(np.float32)
+    area = np.repeat(row_area, w)
+
+    offsets = D8 if connectivity == 8 else D4
+    k = len(offsets)
+    n = h * w
+
+    rows = np.arange(h)[:, None]
+    cols = np.arange(w)[None, :]
+    nbr = np.full((h, w, k), -1, dtype=np.int32)
+    dist_rows = np.zeros((h, k), dtype=np.float32)
+
+    for s, (dr, dc) in enumerate(offsets):
+        r2, c2 = rows + dr, cols + dc
+        ok = (r2 >= 0) & (r2 < h) & (c2 >= 0) & (c2 < w)
+        nbr[..., s] = np.where(ok, r2 * w + c2, -1)
+        # Distance depends only on the row and the offset, not the column.
+        rr = np.clip(np.arange(h) + dr, 0, h - 1)
+        dist_rows[:, s] = _haversine_km(lat, 0.0, lat[rr], dc * dlon).astype(np.float32)
+
+    arc = np.broadcast_to(dist_rows[:, None, :], (h, w, k)).reshape(n, k).copy()
+    nbr = nbr.reshape(n, k)
+
+    is_border = np.zeros((h, w), dtype=bool)
+    is_border[0, :] = is_border[-1, :] = True
+    is_border[:, 0] = is_border[:, -1] = True
+    return nbr, arc, area.astype(np.float32), is_border.reshape(n)
+
+
 def best_window(path, size, probe=16):
     """Pick the window with the most relief.
 
@@ -114,39 +156,10 @@ def load_window(path, size=2048, row0=None, col0=None, connectivity=8, name=None
 
     lat = lat_top - (np.arange(h) + 0.5) * dlat
     lon = lon_left + (np.arange(w) + 0.5) * dlon
-
-    # Spherical cell area: R^2 * dlon * (sin(lat_north) - sin(lat_south)). Row-dependent only.
-    lat_n = np.radians(lat_top - np.arange(h) * dlat)
-    lat_s = np.radians(lat_top - (np.arange(h) + 1) * dlat)
-    row_area = (R_EARTH_KM**2 * np.radians(dlon) * (np.sin(lat_n) - np.sin(lat_s))).astype(np.float32)
-    area = np.repeat(row_area, w)
-
-    offsets = D8 if connectivity == 8 else D4
-    k = len(offsets)
+    nbr, arc, area, is_border = raster_graph(lat, lon, dlat, dlon, connectivity)
     n = h * w
 
-    rows = np.arange(h)[:, None]
-    cols = np.arange(w)[None, :]
-    nbr = np.full((h, w, k), -1, dtype=np.int32)
-    dist_rows = np.zeros((h, k), dtype=np.float32)
-
-    for s, (dr, dc) in enumerate(offsets):
-        r2, c2 = rows + dr, cols + dc
-        ok = (r2 >= 0) & (r2 < h) & (c2 >= 0) & (c2 < w)
-        nbr[..., s] = np.where(ok, r2 * w + c2, -1)
-        # Distance depends only on the row and the offset, not the column.
-        rr = np.clip(np.arange(h) + dr, 0, h - 1)
-        dist_rows[:, s] = _haversine_km(lat, 0.0, lat[rr], dc * dlon).astype(np.float32)
-
-    arc = np.broadcast_to(dist_rows[:, None, :], (h, w, k)).reshape(n, k).copy()
-    nbr = nbr.reshape(n, k)
-
     z = np.ascontiguousarray(z.reshape(n), dtype=np.float32)
-
-    is_border = np.zeros((h, w), dtype=bool)
-    is_border[0, :] = is_border[-1, :] = True
-    is_border[:, 0] = is_border[:, -1] = True
-    is_border = is_border.reshape(n)
 
     is_sink = is_border.copy()
     if nodata is not None:
@@ -160,6 +173,6 @@ def load_window(path, size=2048, row0=None, col0=None, connectivity=8, name=None
     return DemWindow(
         name=name or f"{path.split(chr(92))[-1]}[{row0},{col0}+{size}]",
         z=z, shape=(h, w), lat=lat, lon=lon, neighbours=nbr,
-        arc_dist=arc, area=area.astype(np.float32),
+        arc_dist=arc, area=area,
         is_sink=is_sink, is_border=is_border,
     )
