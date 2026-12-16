@@ -82,10 +82,11 @@ def earth() -> Scale:
         glacial=glacial.GlacialParams(K=2e-2, slope_baseline_km=120.0,
                                       min_flux_km3_per_yr=1e-2, max_incision_per_step_m=25.0),
         # spikes/earth_radius.py: HYDROLOGY. The wetland cutoff from the tuned world's own
-        # wetness: 22.3 puts wetland on 6.5% of land (Earth 5-8%), where 17 gave 19.7%.
+        # wetness (run 5, rain aloft): 24.65 puts wetland on 6.5% of land (Earth 5-8%), where
+        # run 4's 22.3 gave 12.2% and 17 gave 33.2%.
         hydrology=hydrology.HydrologyParams(endorheic_margin_m=5.0,
                                             channel_threshold_km3_per_yr=0.5,
-                                            min_lake_area_km2=400.0, wetland_wetness=22.3),
+                                            min_lake_area_km2=400.0, wetland_wetness=24.65),
         # The uplift cutoffs keep their place against the uplift range, as on the small
         # planet (design, Part 1): coal at 5 x the craton floor, old belts at 0.3 x the
         # ceiling, and limestone buried by sinking faster than 0.03 x the ceiling.

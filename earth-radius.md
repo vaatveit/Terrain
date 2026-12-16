@@ -627,9 +627,12 @@ river by a quarter or more; it was not kept.
 | land share against the small planet's (± 3 points) | +1.7 | +1.7 |
 | rainfall check, median / mean (≥ 0.03) * | 0.490 | 0.610 |
 | resources outside 0.5–2× | iron 2.33×, nitrate 3.09× | nitrate 0.00× (accepted) |
-| wetland, salt flat, share of land | 19.7%, 2.34% | 12.2%, 1.89% |
+| wetland, salt flat, share of land | 19.7%, 2.34% | 12.2%, 1.89% (cutoff 22.3) |
 
 - **Run 5 is the best world** and is now `C:/Projects/Data/world_42_e`.
+- **The wetland cutoff moved to 24.65,** from run 5's own wetness (land off lakes and ice,
+  area-weighted): 5% of land at 25.82, 6% at 25.01, 6.5% at 24.65, 7% at 24.32, 8% at 23.80.
+  Run 4's 22.3 gave run 5 12.2%. The world on disk still carries 22.3; 24.65 applies to new worlds.
 - **Three misses are accepted by the owner:** river cells at 9.5% (10% at least) and the highest
   peak at 10,432 m (10,000 at most) as near misses, and nitrate at 0.00× because pre-industrial
   nitrate came mostly from saltpeter. No land now gets under the 15 mm nitrate needs.
