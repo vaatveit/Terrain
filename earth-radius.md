@@ -463,6 +463,32 @@ Landforms are by position.
   not run, so its 10% of mixed cells says little. On landmass 83, 43% of cells hold two or more
   zones.
 
+### Rain at Earth size
+
+On 2026-12-15 rain gained drift downwind (`rain_drift_km`) and a mean anchor
+(`target_mean_precip_mm`), both off on the small planet. Measured with
+[spikes/earth_rain.py](spikes/earth_rain.py) on the saved `n` = 2 world above, solving only the
+climate on its heights. "Earth, drift 20" is the design's first value: lift loss 4e-4 per metre,
+drift 20 km, land mean 800 mm. The spread and 10 km rows change one thing from it. The first-solve
+ratio is on raw crust, before any erosion.
+
+| | now | Earth, drift 20 | spread 0.25 | spread 0.5 | drift 10 km | **drift 30 km (chosen)** |
+|---|--:|--:|--:|--:|--:|--:|
+| neighbours whose rain differs 2× or more (≤ 5%) | 55.4% | 5.6% | 5.7% | 5.8% | 13.7% | **3.6%** |
+| mean land rain, mm | 2,135 | 800 | 800 | 800 | 800 | **800** |
+| wettest 1% of land gets at least, mm (≤ 7,000) | 19,732 | 7,262 | 7,131 | 6,960 | 7,831 | **6,924** |
+| total river flow, km³/yr (30,000–60,000) | 243,838 | 54,453 | 54,046 | 53,622 | 56,055 | **53,618** |
+| largest river, km³/yr | 17,642 | 2,584 | 2,665 | 2,755 | 2,809 | **2,447** |
+| Köppen B (20–40%) | 28.1% | 37.1% | 36.8% | 36.4% | 38.8% | **36.2%** |
+| land median / mean (≥ 0.03) | 0.281 | 0.511 | 0.519 | 0.525 | 0.487 | **0.525** |
+| the same, first solve on raw crust (≥ 0.03) | 0.068 | 0.218 | 0.223 | 0.229 | 0.216 | **0.220** |
+
+- **Drift 30 km passes every check** and is the Earth setting. Sideways spread barely moved the
+  neighbours, so it stays 0.
+- **The largest river is small:** 2,447 km³/yr against Earth's Amazon at about 6,600. Erosion did
+  not react to the new rain here, so heights and rivers will move.
+- **Dry climate is high but in range,** 36% against Earth's 30%.
+
 ### What building it would take
 
 By simulating at 1 km:

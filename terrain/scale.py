@@ -32,7 +32,9 @@ class Scale:
 
 # Settings added for Earth size. A small world leaves them out of its record, so its
 # files stay as they were before the settings existed.
-NEW_SETTINGS: dict[type, tuple[str, ...]] = {}
+NEW_SETTINGS: dict[type, tuple[str, ...]] = {
+    climate.ClimateParams: ("rain_drift_km", "rain_drift_spread", "target_mean_precip_mm"),
+}
 
 
 def small() -> Scale:
@@ -55,7 +57,12 @@ def earth() -> Scale:
         # D and max_subsidence_m from spikes/earth_radius.py LEM. n, m and K from the design:
         # slope exponent 2, theta 0.45 kept. G starts at 0, as in the spike; Task 5 tests 0.5.
         lem=stage2.LemParams(n=2.0, m=0.9, K=1.14e-8, D=0.05, G=0.0, max_subsidence_m=1500.0),
-        climate=climate.ClimateParams(),
+        # Rain from the design, Part 2: rain lost per metre of climb from real air's water
+        # scale height, the land mean anchored at 800 mm. Drift 30 km, the one setting that
+        # passed every check in spikes/earth_rain.py (earth-radius.md). Runoff is the 50,827
+        # km^3 that gave over the test world's 153 million km^2 of land.
+        climate=climate.ClimateParams(orographic_coeff=4e-4, rain_drift_km=30.0,
+                                      target_mean_precip_mm=800.0, river_runoff_mm=330.0),
         # spikes/earth_radius.py: GLACIAL.
         glacial=glacial.GlacialParams(K=2e-2, slope_baseline_km=120.0,
                                       min_flux_km3_per_yr=1e-2, max_incision_per_step_m=25.0),

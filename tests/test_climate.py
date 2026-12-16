@@ -492,6 +492,134 @@ def test_a_degenerate_anchor_is_refused_rather_than_divided_by(world):
         climate._annual_anchor_scale(broken, area, land, target)
 
 
+def _world_rain(world):
+    """(precip, nbr, rev, out_w) of one annual-mean solve of the fixture world."""
+    g, _, _, cl = world
+    nbr = np.ascontiguousarray(g.neighbours)
+    out_w = np.zeros(nbr.shape, dtype=np.float64)
+    climate._outgoing_weights(np.ascontiguousarray(g.xyz), nbr,
+                              np.ascontiguousarray(cl.wind, dtype=np.float64),
+                              climate.ClimateParams().eddy, out_w)
+    rev = climate._reverse_slots(nbr, np.empty(nbr.shape, dtype=np.int32))
+    return cl.precipitation_mm.astype(np.float64), nbr, rev, out_w
+
+
+def _east_wind(g):
+    """A uniform eastward wind of unit speed: the tangent of increasing longitude."""
+    xyz = g.xyz.astype(np.float64)
+    east = np.stack([-xyz[:, 1], xyz[:, 0], np.zeros(len(xyz))], axis=1)
+    norm = np.linalg.norm(east, axis=1, keepdims=True)
+    return np.ascontiguousarray(east / np.where(norm > 0, norm, 1.0))
+
+
+def test_drift_over_no_distance_is_todays_rain(world):
+    """A drift of 0 km is not run at all, whatever the sideways spread, and a drift kernel
+    told that everything falls at once hands the rain back untouched."""
+    g, z, land, _ = world
+    today = climate.compute_climate(g, z, land, climate.ClimateParams())
+    zero = climate.compute_climate(
+        g, z, land, climate.ClimateParams(rain_drift_km=0.0, rain_drift_spread=0.5))
+    np.testing.assert_array_equal(zero.precipitation_mm, today.precipitation_mm)
+
+    precip, nbr, rev, out_w = _world_rain(world)
+    np.testing.assert_array_equal(climate.drift_rain(precip, nbr, rev, out_w, 1.0), precip)
+
+
+@pytest.mark.parametrize("spread", [0.0, 0.5])
+def test_drifting_rain_keeps_its_water(world, spread):
+    """Drift moves rain; it neither makes nor loses any. Cells where the wind's weights do
+    not sum to one keep the shortfall where they are rather than dropping it."""
+    precip, nbr, rev, out_w = _world_rain(world)
+    moved = climate.drift_rain(precip, nbr, rev, out_w, 0.2, spread)
+    assert not np.allclose(moved, precip)
+    assert moved.sum() == pytest.approx(precip.sum(), rel=1e-9)
+    assert moved.min() >= 0.0
+
+
+def test_drifting_rain_moves_downwind_by_the_drift_distance():
+    """One wet cell in a uniform eastward wind at the equator: the rain lands east of it.
+
+    With fall = 1 / (1 + drift / spacing) a parcel takes drift / spacing hops on average.
+    On a hex grid a hop does not advance a whole spacing along the wind -- with eddy 0 the
+    aligned neighbours split the weight -- so the expected eastward displacement is
+    `rain_drift_km` times the mean downwind advance per hop over the spacing, the advance
+    read from `out_w` at the source cell. The landed-rain-weighted mean displacement must
+    be within 15% of that.
+    """
+    g = build_goldberg(64)
+    xyz = np.ascontiguousarray(g.xyz, dtype=np.float64)
+    nbr = np.ascontiguousarray(g.neighbours)
+    out_w = np.zeros(nbr.shape, dtype=np.float64)
+    climate._outgoing_weights(xyz, nbr, _east_wind(g), 0.0, out_w)
+    rev = climate._reverse_slots(nbr, np.empty(nbr.shape, dtype=np.int32))
+
+    src = int(np.argmax(xyz @ np.array([1.0, 0.0, 0.0])))
+    lon = np.arctan2(xyz[:, 1], xyz[:, 0])
+    east_km = (np.angle(np.exp(1j * (lon - lon[src])))
+               * g.radius_km * np.cos(np.radians(g.lat[src])))
+    spacing = climate.mean_spacing_km(g)
+    ok = nbr[src] >= 0
+    advance = float(np.sum(out_w[src, ok] * east_km[nbr[src, ok]]))
+    assert 0.5 * spacing < advance < spacing
+
+    drift_km = 8.0 * spacing
+    precip = np.zeros(g.cell_count)
+    precip[src] = 1.0
+    landed = climate.drift_rain(precip, nbr, rev, out_w, 1.0 / (1.0 + drift_km / spacing))
+    moved = float(np.sum(landed * east_km) / landed.sum())
+    expected = drift_km * advance / spacing
+    assert moved == pytest.approx(expected, rel=0.15), (
+        f"rain moved {moved:.3f} km east, expected {expected:.3f}")
+
+
+def test_drift_is_in_real_kilometres(monkeypatch):
+    """The same drift distance means the same kilometres on any sphere, so the share that
+    falls each hop differs with the cell spacing. Every other length in ClimateParams is
+    scaled by the radius; this one must not be."""
+    seen = []
+    real = climate.drift_rain
+
+    def spy(precip, nbr, rev, out_w, fall, spread=0.0):
+        seen.append(fall)
+        return real(precip, nbr, rev, out_w, fall, spread)
+
+    monkeypatch.setattr(climate, "drift_rain", spy)
+    p = climate.ClimateParams(rain_drift_km=20.0)
+    expected = []
+    for radius in (65.0, 6371.0):
+        g = build_goldberg(32, radius_km=radius)
+        land = g.lat > 30.0
+        z = np.where(land, 200.0, -3000.0).astype(np.float32)
+        t = np.full(g.cell_count, 15.0)
+        climate.precipitation(g, z, land, t, _east_wind(g), p, anchor=False)
+        expected.append(1.0 / (1.0 + 20.0 / climate.mean_spacing_km(g)))
+    assert seen == pytest.approx(expected, rel=1e-12)
+    assert seen[0] < 0.5 < seen[1]
+
+
+def test_a_mean_anchor_sets_the_land_mean(world):
+    g, z, land, _ = world
+    cs = climate.compute_seasons(g, z, land, climate.ClimateParams(target_mean_precip_mm=800.0))
+    mean = np.average(cs.precipitation_mm[land].astype(np.float64), weights=g.area[land])
+    assert mean == pytest.approx(800.0, rel=1e-3)
+
+
+def test_the_degenerate_anchor_is_refused_with_a_mean_anchor_too(world):
+    """The ratio check guards the field, not the statistic it is anchored on: a median in
+    the numerical floor is as wrong under a mean anchor as under a median one."""
+    g, _, land, cl = world
+    area = g.area
+    p = cl.precipitation_mm.astype(np.float64)
+    mean = np.average(p[land], weights=area[land])
+    assert climate._annual_anchor_scale(p, area, land, 600.0, target_mean_mm=800.0) \
+        == pytest.approx(800.0 / mean)
+
+    broken = np.full(land.shape, 1e-30)
+    broken[np.flatnonzero(land)[:np.count_nonzero(land) // 4]] = 500.0
+    with pytest.raises(ValueError, match="degenerate"):
+        climate._annual_anchor_scale(broken, area, land, 600.0, target_mean_mm=800.0)
+
+
 def test_moisture_never_exceeds_saturation(world):
     """The saturation cap is what makes the fixed-point iteration converge at all.
 

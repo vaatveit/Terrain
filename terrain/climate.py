@@ -319,6 +319,12 @@ class ClimateParams:
     # inland. The raw number is almost entirely the coast-to-interior gradient. An earlier
     # version of this file reported 1.9-2.9x "rain shadows" that were nothing of the kind.
     orographic_coeff: float = 0.004
+    # Mean distance rain travels downwind between forming and landing, in REAL km. Unlike
+    # the other lengths in this class it does NOT scale with the radius: rain forms and
+    # falls over about 10-30 km on any planet. 0 lands it where it forms. See `drift_rain`.
+    rain_drift_km: float = 0.0
+    # Share of the drift that spreads equally to every neighbour instead of along the wind.
+    rain_drift_spread: float = 0.0
     # Distance over which airborne moisture decays to 1/e, in the same units as
     # `continentality_scale_km` -- world km at the reference radius, so 8.33 here is 818 km
     # on Earth. It used to be a fraction lost per advection STEP, which is a length in CELLS
@@ -467,6 +473,10 @@ class ClimateParams:
     # rainfall runs off more efficiently than an even one. No anchor fixes that; see the
     # note on why the shape does not respond to tuning in `_advect_step`.
     target_median_precip_mm: float = 600.0
+    # Above 0, anchor the area-weighted land MEAN here instead, and the median target is
+    # unused. For Earth size, where fixing the median inflates the total: see the design
+    # docs/superpowers/specs/2026-12-15-earth-scale-terrain-design.md, Part 2.
+    target_mean_precip_mm: float = 0.0
 
 
 @dataclasses.dataclass
@@ -1341,6 +1351,53 @@ def _advect_step(moisture, nbr, rev, out_w, lift_loss, retain, source, capacity,
     return new_m, precip
 
 
+@njit(cache=True, parallel=True)
+def drift_rain(precip, nbr, rev, out_w, fall, spread=0.0):
+    """Carry rain downwind before it lands: `fall` of what is aloft lands each hop.
+
+    The rest moves on through w = (1 - spread) * out_w + spread / degree. A row of w that
+    sums to less than one (calm air, where only the eddy share leaves) lands its shortfall
+    where it is, so no water is made or lost. A parcel takes (1 - fall) / fall hops on
+    average, so fall = 1 / (1 + drift / spacing) carries it `drift` on average.
+    """
+    n, k = nbr.shape
+    w = np.zeros((n, k), dtype=np.float64)
+    stay = np.zeros(n, dtype=np.float64)
+    for i in prange(n):
+        degree = 0
+        for s in range(k):
+            if nbr[i, s] >= 0:
+                degree += 1
+        row = 0.0
+        for s in range(k):
+            if nbr[i, s] >= 0:
+                w[i, s] = (1.0 - spread) * out_w[i, s] + spread / degree
+                row += w[i, s]
+        stay[i] = 1.0 - row if row < 1.0 else 0.0
+
+    landed = np.zeros(n, dtype=np.float64)
+    aloft = precip.astype(np.float64)
+    rest = np.empty(n, dtype=np.float64)
+    limit = 1e-12 * np.sum(aloft)
+    while np.sum(aloft) >= limit and limit > 0.0:
+        for i in prange(n):
+            landed[i] += fall * aloft[i]
+            rest[i] = (1.0 - fall) * aloft[i]
+            landed[i] += stay[i] * rest[i]
+        for i in prange(n):
+            incoming = 0.0
+            for s in range(k):
+                j = nbr[i, s]
+                t = rev[i, s]
+                if j < 0 or t < 0:
+                    continue
+                incoming += rest[j] * w[j, t]
+            aloft[i] = incoming
+    for i in prange(n):
+        landed[i] += aloft[i]
+    return landed
+
+
 # --------------------------------------------------------------------------------------
 # Solving the moisture fixed point in far fewer sweeps.
 #
@@ -1671,14 +1728,27 @@ def precipitation(grid, elevation_m, land_mask, temperature_c, wind, p: ClimateP
                  new_m, precip)
     moisture = new_m
 
+    # All the rain drifts, not only what a climb wrung out: the rest varies smoothly, so
+    # drift hardly moves it. `rain_drift_km` is real km, so it is not scaled to the radius.
+    if p.rain_drift_km > 0.0:
+        fall = 1.0 / (1.0 + p.rain_drift_km / spacing_km)
+        precip = drift_rain(precip, nbr, rev, out_w, fall, p.rain_drift_spread)
+
     # Scale to a realistic annual total. Absolute units are not derivable from this model;
     # what it produces is a spatial pattern, and the pattern is what Stage 4 needs. The
     # anchor is the area-weighted land MEDIAN, not the mean, because the mean here is a
     # statistic of the wet tail rather than of the world -- see `target_median_precip_mm`.
+    # `target_mean_precip_mm` overrides that at Earth size.
     if anchor:
-        ref = _area_median(precip, grid.area, land_mask)
+        if p.target_mean_precip_mm > 0.0:
+            ref = (float(np.average(precip[land_mask], weights=grid.area[land_mask]))
+                   if np.any(land_mask) else 0.0)
+            target = p.target_mean_precip_mm
+        else:
+            ref = _area_median(precip, grid.area, land_mask)
+            target = p.target_median_precip_mm
         if ref > 0:
-            precip *= p.target_median_precip_mm / ref
+            precip *= target / ref
     return precip.astype(np.float32), moisture.astype(np.float32)
 
 
@@ -1688,8 +1758,11 @@ def precipitation(grid, elevation_m, land_mask, temperature_c, wind, p: ClimateP
 MIN_ANCHOR_RATIO = 0.03
 
 
-def _annual_anchor_scale(precip, area, land_mask, target_mm):
+def _annual_anchor_scale(precip, area, land_mask, target_mm, target_mean_mm=0.0):
     """One factor for the whole year, checked before it is used.
+
+    `target_mean_mm` above 0 anchors the land mean there instead of the median at
+    `target_mm`, after the same ratio check.
 
     TWO CHANGES LIVE HERE, and the second is the reason the first is safe.
 
@@ -1797,6 +1870,8 @@ def _annual_anchor_scale(precip, area, land_mask, target_mm):
             "distribution. The continents are too wide for a surface-only moisture model to "
             "carry water across. Lower continental_fraction or target_land_fraction, or "
             "break the continents up with a higher crust_frequency.")
+    if target_mean_mm > 0.0:
+        return target_mean_mm / mean
     return target_mm / ref
 
 
@@ -1982,7 +2057,8 @@ def _lake_vapour(grid, land_mask, lake_mask, seasons, p: ClimateParams):
     from terrain import hydrology
 
     precip = np.mean([s.precipitation_mm for s in seasons], axis=0)
-    mm_per_unit = _annual_anchor_scale(precip, grid.area, land_mask, p.target_median_precip_mm)
+    mm_per_unit = _annual_anchor_scale(precip, grid.area, land_mask, p.target_median_precip_mm,
+                                       p.target_mean_precip_mm)
     pet = hydrology.potential_evapotranspiration(
         np.mean([s.temperature_c for s in seasons], axis=0), hydrology.HydrologyParams())
     return np.where(lake_mask, p.river_evaporation * pet / mm_per_unit, 0.0)
@@ -2033,7 +2109,8 @@ def compute_seasons(grid, elevation_m, land_mask, params: ClimateParams = None,
     # single factor is what puts the year in millimetres. Carrying it into the season stack
     # unchanged is what preserves the seasonal SHAPE, which is what Koppen reads -- and now
     # the seasonal AMPLITUDE too, which self-normalising seasons destroyed.
-    scale = _annual_anchor_scale(precip, grid.area, land_mask, p.target_median_precip_mm)
+    scale = _annual_anchor_scale(precip, grid.area, land_mask, p.target_median_precip_mm,
+                                 p.target_mean_precip_mm)
     precip = precip * scale
     stack_p = stack_p * scale
     precip = precip.astype(np.float32)
