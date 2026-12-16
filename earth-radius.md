@@ -520,7 +520,7 @@ was checked against an Earth-size world: cells 98 times wider, uplift up to 12 t
 | `metrics.report` `channel_threshold_km2` default | 1 km² | Not used by `generate_world`, which passes its own | fine, because only the SRTM and stage scripts use the default |
 | `metrics.zonality` `band_deg` | 2° | An angle | fine, because it scales with the radius |
 | `lithology` `suture_km` | 0.5 km | Already multiplied by `radius_km / R_WORLD_KM` | fine, because it scales with the radius |
-| `lithology` `carbonate_max_sinking` | 3 m/Myr | Sinking is shape × `u_max`, so at Earth size ground sinking at 0.0025 of the ceiling, not 0.03, loses its limestone | **needs to be carried by the scale; not changed.** `LithologyParams` is not in `Scale`; the matching Earth value is 36 |
+| `lithology` `carbonate_max_sinking` | 3 m/Myr | Sinking is shape × `u_max`, so at Earth size ground sinking at 0.0025 of the ceiling, not 0.03, loses its limestone | **rescaled** to 36: 0.03 × the ceiling, as on the small planet. `Scale` now carries `LithologyParams` |
 | `soil` THIN slope | 0.25 | Almost no Earth cell is that steep, so thin upland soil disappears | moved to shares: the steep share (Task 11) |
 | `biomes.RIPARIAN_WIDTH_M` | 2 m | The narrowest Earth river is about 29 m, so every river cell in dry country and its neighbours turns riparian | moved to shares: the floor share (Task 11) |
 

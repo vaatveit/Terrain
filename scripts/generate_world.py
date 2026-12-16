@@ -256,7 +256,7 @@ def main():
           f"{grid.area[land & (crust.uplift > 20.0)].sum() / grid.area[land].sum():.1%} "
           f"of land uplifting > 20 m/Myr")
 
-    rock = lithology.build(grid, crust, crust.fossil, seed=args.seed,
+    rock = lithology.build(grid, crust, crust.fossil, size.lithology, seed=args.seed,
                            plate_params=plate_params)
     print("[1b] rocks: " + ", ".join(
         f"{lithology.NAMES[k]} {grid.area[rock == k].sum() / grid.area[land].sum():.0%}"
@@ -267,7 +267,7 @@ def main():
     cres = coupled.run(grid, crust.elevation, crust.uplift, is_ocean,
                        lem=size.lem, passes=args.passes, steps_per_pass=per_pass,
                        clim=clim_params, hydro=hyd_params,
-                       erodibility=lithology.erodibility(rock, grid.area, land),
+                       erodibility=lithology.erodibility(rock, grid.area, land, size.lithology),
                        verbose=True)
     z, clim = cres.elevation, cres.climate
     sediment = cres.sediment_m
@@ -489,7 +489,7 @@ def main():
         "lem": record(size.lem), "climate": record(clim_params),
         "glacial": None if args.no_glacial else record(size.glacial),
         "hydrology": record(hyd_params),
-        "lithology": lithology.LithologyParams().__dict__,
+        "lithology": record(size.lithology),
         "minerals": record(size.minerals),
         "minerals_invented": (
             "field_resource_iron rests on iron-formation provinces drawn from noise inside "

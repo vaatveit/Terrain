@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import dataclasses
 
-from terrain import climate, glacial, hydrology, minerals, plates, stage1, stage2
+from terrain import climate, glacial, hydrology, lithology, minerals, plates, stage1, stage2
 from terrain.grid import R_EARTH_KM
 
 
@@ -26,6 +26,7 @@ class Scale:
     glacial: glacial.GlacialParams
     hydrology: hydrology.HydrologyParams
     minerals: minerals.MineralParams
+    lithology: lithology.LithologyParams
     max_passes: int           # most erosion passes; not used by coupled.run yet
     settle_m: float           # mean |dz| a pass under which erosion counts as settled
 
@@ -42,7 +43,7 @@ def small() -> Scale:
                  plates=plates.PlateParams(), lem=stage2.LemParams(),
                  climate=climate.ClimateParams(), glacial=glacial.GlacialParams(),
                  hydrology=hydrology.HydrologyParams(), minerals=minerals.MineralParams(),
-                 max_passes=3, settle_m=0.0)
+                 lithology=lithology.LithologyParams(), max_passes=3, settle_m=0.0)
 
 
 def earth() -> Scale:
@@ -70,9 +71,11 @@ def earth() -> Scale:
         hydrology=hydrology.HydrologyParams(endorheic_margin_m=5.0,
                                             channel_threshold_km3_per_yr=0.5,
                                             min_lake_area_km2=400.0),
-        # The two uplift cutoffs keep their place against the uplift range: coal at 5 x the
-        # craton floor, old belts at 0.3 x the ceiling, as on the small planet (design, Part 1).
+        # The uplift cutoffs keep their place against the uplift range, as on the small
+        # planet (design, Part 1): coal at 5 x the craton floor, old belts at 0.3 x the
+        # ceiling, and limestone buried by sinking faster than 0.03 x the ceiling.
         minerals=minerals.MineralParams(coal_max_uplift=100.0, old_belt_max_uplift=360.0),
+        lithology=lithology.LithologyParams(carbonate_max_sinking=36.0),
         max_passes=6, settle_m=40.0)
 
 

@@ -13,7 +13,7 @@ import numpy as np
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from terrain import (  # noqa: E402
-    climate, coupled, glacial, hydrology, minerals, scale, stage1, stage2,
+    climate, coupled, glacial, hydrology, lithology, minerals, scale, stage1, stage2,
 )
 from terrain.grid import build_goldberg  # noqa: E402
 
@@ -110,3 +110,6 @@ def test_earth_uplift_cutoffs_keep_their_place():
     for x in (s, e):
         assert x.minerals.coal_max_uplift == 5 * x.plates.craton_floor_m_per_myr
         assert x.minerals.old_belt_max_uplift == 0.3 * x.plates.u_max_m_per_myr
+        assert x.lithology.carbonate_max_sinking == 0.03 * x.plates.u_max_m_per_myr
+    assert e.lithology.carbonate_max_sinking == 36.0
+    assert s.lithology == lithology.LithologyParams()
