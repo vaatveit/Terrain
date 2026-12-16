@@ -321,3 +321,84 @@ def to_u16(parts, total: int = 65535) -> np.ndarray:
     out = base + (rank < left)
     dtype = np.uint8 if total <= 255 else np.uint16
     return out.astype(dtype)
+
+
+# --------------------------------------------------------------------------------------
+# Climate zones inside a cell
+# --------------------------------------------------------------------------------------
+
+
+def zones(grid, z, land, lake, floor_share, floor_height_m, band_height_m, temperature_season,
+          precipitation_season, precipitation_mm, rules: ShareRules | None = None):
+    """Up to three Koppen zones in each dry land cell: (zone_code (3, N) i8, zone_share (3, N) u8).
+
+    Each dry cell is split into 5 heights x 3 rain levels = 15 parts. The heights are the
+    floor and the four bands (weights floor share, then (1 - floor share) / 4 each), with
+    temperature shifted 6.5 C per km from the cell's height `z`. The rain levels scale every
+    season's rain and the annual total by exp(-sqrt(3) s), 1, exp(+sqrt(3) s) (weights 1/6,
+    2/3, 1/6), divided by their weighted mean so the cell keeps its rain; s is `rain_gain`
+    x the SD of log annual rain over the cell and its dry land neighbours (0 with none).
+    Each part is classified by `koppen.classify`, weights are summed by zone, and the three
+    largest are kept (ties to the lower code), renormalised and rounded to sum to 255,
+    largest first. Zones past the third are dropped. Empty slots, and every slot off dry land
+    (sea, lake), are code -1, share 0; a zone whose share rounds to 0 is dropped too.
+    """
+    from terrain import koppen
+
+    rules = rules or ShareRules()
+    n = grid.cell_count
+    dry = np.asarray(land, dtype=bool) & ~np.asarray(lake, dtype=bool)
+    z = np.asarray(z, dtype=np.float64)
+    f = np.clip(np.asarray(floor_share, dtype=np.float64), 0.0, 1.0)
+    floor_h = np.asarray(floor_height_m, dtype=np.float64)
+    band_h = np.asarray(band_height_m, dtype=np.float64)
+    t_season = np.asarray(temperature_season)
+    p_season = np.asarray(precipitation_season)
+    p_annual = np.asarray(precipitation_mm, dtype=np.float64)
+
+    # Rain spread: SD of log rain over the cell and its dry land neighbours.
+    nbr = np.asarray(grid.neighbours)
+    log_p = np.log(np.maximum(p_annual, 1.0))
+    ok = (nbr >= 0) & dry[np.where(nbr >= 0, nbr, 0)]
+    ln = np.where(ok, log_p[np.where(ok, nbr, 0)], 0.0)
+    count = 1.0 + ok.sum(axis=1)
+    mean = (log_p + ln.sum(axis=1)) / count
+    var = ((log_p - mean) ** 2
+           + (np.where(ok, ln - mean[:, None], 0.0) ** 2).sum(axis=1)) / count
+    spread = np.where(ok.any(axis=1), rules.rain_gain * np.sqrt(var), 0.0)
+
+    rain_w = np.array([1.0 / 6.0, 2.0 / 3.0, 1.0 / 6.0])
+    n_zone = max(koppen.NAMES) + 1
+    code = np.full((3, n), -1, dtype=np.int8)
+    share = np.zeros((3, n), dtype=np.uint8)
+    cells = np.flatnonzero(dry)
+    step = max(1, koppen.CHUNK // 15)
+    for a in range(0, cells.size, step):
+        c = cells[a:a + step]
+        m = c.size
+        h = np.concatenate([floor_h[c][None, :], band_h[:, c]])             # (5, m)
+        hw = np.concatenate([f[c][None, :], np.repeat(((1.0 - f[c]) / 4.0)[None, :], 4, 0)])
+        k = np.sqrt(3.0) * spread[c]
+        factor = np.stack([np.exp(-k), np.ones(m), np.exp(k)])               # (3, m)
+        factor /= (rain_w[:, None] * factor).sum(axis=0)
+        # Parts ordered (height, rain, cell); seasons first as koppen takes them.
+        t = (t_season[:, c][:, None, None, :]
+             - LAPSE_C_PER_M * (h - z[c])[None, :, None, :])
+        t = np.broadcast_to(t, (t_season.shape[0], 5, 3, m)).reshape(-1, 15 * m)
+        p = (p_season[:, c][:, None, None, :] * factor[None, None, :, :])
+        p = np.broadcast_to(p, (p_season.shape[0], 5, 3, m)).reshape(-1, 15 * m)
+        pa = np.broadcast_to(p_annual[c][None, :] * factor, (5, 3, m)).reshape(-1)
+        lat = np.broadcast_to(np.asarray(grid.lat)[c], (15, m)).reshape(-1)
+        k15 = koppen.classify(t, p, np.ones(15 * m, dtype=bool), lat, annual_precip_mm=pa)
+        w15 = (hw[:, None, :] * rain_w[None, :, None]).reshape(-1)
+        cell = np.broadcast_to(np.arange(m), (15, m)).reshape(-1)
+        acc = np.bincount(cell * n_zone + k15.astype(np.int64), weights=w15,
+                          minlength=m * n_zone).reshape(m, n_zone)
+        acc = np.round(acc, 12)                     # sums in another order tie exactly
+        top = np.argsort(-acc, axis=1, kind="stable")[:, :3]                  # ties: lower code
+        top_w = np.take_along_axis(acc, top, axis=1).T                       # (3, m)
+        top_w = np.where(top_w > 0, top_w, 0.0)
+        s8 = to_u16(top_w, total=255)
+        share[:, c] = s8
+        code[:, c] = np.where(s8 > 0, top.T, -1).astype(np.int8)
+    return code, share

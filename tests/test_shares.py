@@ -507,3 +507,134 @@ def test_shares_add_up_exactly():
 
     floor, bands = shares.heights_inside(z, spread, f, RULES, dry=dry)
     assert (floor[~dry] == 0).all() and (bands[:, ~dry] == 0).all()
+
+
+# --------------------------------------------------------------------------------------
+# Climate zones inside a cell
+# --------------------------------------------------------------------------------------
+
+from terrain import koppen  # noqa: E402
+
+# A warm, wet climate: four seasons, rate in mm per year like the annual field.
+WARM_T = np.array([22.0, 28.0, 24.0, 18.0])
+WET_P = np.array([1500.0, 1700.0, 1500.0, 1300.0])
+
+
+def _climate(n, t=WARM_T, p=WET_P):
+    ts = np.repeat(np.asarray(t, dtype=np.float64)[:, None], n, axis=1)
+    ps = np.repeat(np.asarray(p, dtype=np.float64)[:, None], n, axis=1)
+    return ts, ps, ps.mean(axis=0)
+
+
+def _flat_world(g, z0=200.0, f=0.2):
+    n = g.cell_count
+    z = np.full(n, z0)
+    land = np.ones(n, dtype=bool)
+    lake = np.zeros(n, dtype=bool)
+    share = np.full(n, f)
+    floor = np.full(n, z0, dtype=np.float32)
+    bands = np.full((4, n), z0, dtype=np.float32)
+    return z, land, lake, share, floor, bands
+
+
+def _check_layout(code, share):
+    assert code.dtype == np.int8 and share.dtype == np.uint8
+    assert code.shape == share.shape and code.shape[0] == 3
+
+
+def test_a_uniform_cell_has_one_zone_the_cells_own(g):
+    z, land, lake, f, floor, bands = _flat_world(g)
+    ts, ps, pa = _climate(g.cell_count)
+    code, share = shares.zones(g, z, land, lake, f, floor, bands, ts, ps, pa, RULES)
+    _check_layout(code, share)
+    own = koppen.classify(ts, ps, land, g.lat, annual_precip_mm=pa)
+    np.testing.assert_array_equal(code[0], own)
+    assert (share[0] == 255).all()
+    assert (code[1:] == -1).all() and (share[1:] == 0).all()
+
+
+def test_a_tall_cell_mixes_zones_by_height(g):
+    c = _centre(g)
+    z, land, lake, f, floor, bands = _flat_world(g, z0=1700.0, f=0.2)
+    floor[c] = 300.0
+    bands[:, c] = [900.0, 1500.0, 2400.0, 4000.0]          # the climb inside the cell
+    ts, ps, pa = _climate(g.cell_count)
+    code, share = shares.zones(g, z, land, lake, f, floor, bands, ts, ps, pa, RULES)
+    zc, sc = code[:, c], share[:, c]
+    assert (zc[:2] >= 0).all() and zc[0] != zc[1], "two or more zones"
+    assert (np.diff(sc.astype(int)) <= 0).all(), "largest first"
+    # Expected weights from classifying the five heights by hand at 6.5 C per km.
+    h = np.array([300.0, 900.0, 1500.0, 2400.0, 4000.0])
+    w = np.array([0.2] + [0.2] * 4)
+    t5 = WARM_T[:, None] - 0.0065 * (h[None, :] - 1700.0)
+    p5 = np.repeat(WET_P[:, None], 5, axis=1)
+    k5 = koppen.classify(t5, p5, np.ones(5, bool), np.full(5, g.lat[c]),
+                         annual_precip_mm=p5.mean(axis=0))
+    assert len(set(k5.tolist())) >= 2
+    weight = {k: w[k5 == k].sum() for k in set(k5.tolist())}
+    assert zc[0] == max(sorted(weight), key=lambda k: weight[k])
+    # The base is warm and wet, the top is cold.
+    assert k5[0] in (koppen.AF, koppen.AM, koppen.AW, koppen.CFA)
+    assert k5[-1] in (koppen.ET, koppen.EF, koppen.DFC, koppen.CFB, koppen.DFB)
+
+
+def test_uneven_rain_mixes_zones_on_flat_ground(g):
+    c = _centre(g)
+    n = g.cell_count
+    z, land, lake, f, floor, bands = _flat_world(g, z0=100.0, f=0.0)
+    # Mild all year, rain near the dry line (20 x 15 + 140 = 440 mm).
+    t = np.array([15.0, 15.0, 15.0, 15.0])
+    ts, ps, pa = _climate(n, t=t, p=np.full(4, 450.0))
+    # Neighbours a world apart in rain.
+    ring = _rings(g, c, 1)[1]
+    scale = np.where(np.arange(ring.size) % 2 == 0, 0.15, 6.0)
+    ps[:, ring] *= scale[None, :]
+    pa[ring] *= scale
+    code, share = shares.zones(g, z, land, lake, f, floor, bands, ts, ps, pa, RULES)
+    zc, sc = code[:, c], share[:, c]
+    assert (zc[:2] >= 0).all() and zc[0] != zc[1], "two or more zones"
+    assert (np.diff(sc.astype(int)) <= 0).all()
+    assert sc.astype(int).sum() == 255
+    groups = {koppen.NAMES[k][0] for k in zc if k >= 0}
+    assert "B" in groups and groups - {"B"}, "dry and not dry ground in one cell"
+    # Far from the uneven ring the rain is even: one zone.
+    far = _rings(g, c, 4)[4][0]
+    assert share[0, far] == 255 and (code[1:, far] == -1).all()
+
+
+def test_zone_shares_add_up_to_255(g, monkeypatch):
+    rng = np.random.default_rng(3)
+    n = g.cell_count
+    z = rng.uniform(-200, 4000, n)
+    land = rng.random(n) > 0.3
+    lake = land & (rng.random(n) < 0.1)
+    dry = land & ~lake
+    f = rng.random(n) ** 2
+    f[rng.random(n) < 0.1] = 0.0
+    spread = rng.uniform(0, 1200, n)
+    floor, bands = shares.heights_inside(z, spread, f, RULES, dry=dry)
+    lat = np.abs(g.lat.astype(np.float64))
+    base = 30.0 - 0.5 * lat - 0.0065 * np.maximum(z, 0.0)
+    swing = rng.uniform(0, 20, n)
+    ts = base[None, :] + swing[None, :] * np.array([0.0, 1.0, 0.0, -1.0])[:, None]
+    ps = rng.uniform(0, 3000, n)[None, :] * rng.uniform(0.2, 1.8, (4, n))
+    pa = ps.mean(axis=0)
+
+    code, share = shares.zones(g, z, land, lake, f, floor, bands, ts, ps, pa, RULES)
+    _check_layout(code, share)
+    s = share.astype(np.int64)
+    assert (s[:, dry].sum(axis=0) == 255).all()
+    assert (code[:, ~dry] == -1).all() and (share[:, ~dry] == 0).all()
+    assert (np.diff(s[:, dry], axis=0) <= 0).all(), "largest first"
+    assert ((code == -1) == (share == 0)).all(), "an empty slot has code -1 and share 0"
+    assert code[0, dry].min() >= 0 and code.max() <= max(koppen.NAMES)
+    for a, b in ((0, 1), (0, 2), (1, 2)):
+        both = (code[a] >= 0) & (code[b] >= 0)
+        assert (code[a][both] != code[b][both]).all(), "each zone once"
+    assert ((code[1, dry] >= 0).mean()) > 0.1, "a rough world has mixed cells"
+
+    # Working in pieces changes nothing.
+    monkeypatch.setattr(koppen, "CHUNK", 1000)
+    code2, share2 = shares.zones(g, z, land, lake, f, floor, bands, ts, ps, pa, RULES)
+    np.testing.assert_array_equal(code2, code)
+    np.testing.assert_array_equal(share2, share)
