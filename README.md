@@ -127,7 +127,9 @@ which is what "4096 cells around the equator" works out to. `--size` picks the p
 | `small` | follows `n`: 64.9 km at n=785 | 100 m, at every `n` | 0.0086 km² |
 
 At Earth size a lower `n` gives the same planet with coarser cells. On the small planet it
-gives a smaller planet with the same cells.
+gives a smaller planet with the same cells. **Earth size is fitted and checked at n=785
+only:** the land-share rules are fitted to 9.81 km cells, so at any other `n` (the default 256
+gives 30 km cells) the run prints a warning, and nothing is known of how good the world is.
 
 **On the small planet, cell size is fixed, not the radius.** Every grid it builds —
 production or test fixture — has **100 m cells**, and the radius follows from `n`
@@ -175,7 +177,7 @@ by under 40 m on average, up to 6 passes. A small-planet run does exactly `--pas
 | `--seed` | 1 | world seed; same seed gives the same world on any machine |
 | `--steps` | 600 | erosion timesteps, split across the first `--passes` passes; any further pass at Earth size is as long |
 | `--passes` | 3 | climate–erosion coupling passes; at Earth size the least, not the exact number |
-| `--out` | `data/world_n<N>_s<S>` | output directory |
+| `--out` | `data/world_n<N>_s<S>_earth`, or `data/world_n<N>_s<S>` with `--size small` | output directory |
 | `--no-glacial` | off | skip stage 5 |
 | `--export-monthly` | off | also store the twelve monthly rows of temperature and rainfall, which `load_native` otherwise rebuilds; about 0.6 GB more at n=785 |
 | `--preset` | `earth` | named world shape: `earth` (the dataclass defaults) or `continents` (below). Any world-shape flag passed explicitly overrides it |
@@ -307,7 +309,7 @@ grid, fields, meta = load_native("data/world01/world.npz")
 | `field_share_floor`, `field_share_gentle`, `field_share_steep`, `field_share_cold` | uint16 | 0–65535 | **Format 3 only.** Share of the cell that is each kind of ground, in parts of 65,535; divide by 65,535 for a fraction. The four add up to exactly 65,535 on dry land (land that is not lake) and are 0 elsewhere. See [Format 3](#format-3-what-an-earth-size-cell-says-about-itself) |
 | `field_floor_width_m` | float32 | m | **Format 3 only.** Full width of the valley floor along the cell's own river, before any of it spills into neighbouring cells |
 | `field_floor_height_m` | float32 | m | **Format 3 only.** Height of the valley floor |
-| `field_floor_river` | int32 | — | **Format 3 only.** **Cell id** whose river or lake made most of this cell's floor; −1 if none |
+| `field_floor_river` | int32 | — | **Format 3 only.** **Cell id** whose river or lake made most of this cell's floor; −1 if none. The floor is sized by drainage area, not flow, so read `field_discharge_km3_per_yr` at this cell for how much water it carries |
 | `field_band_height_m` | float32 | m | **Format 3 only.** **(4, N)**: the cell's ground outside the floor cut into four bands of equal area, and the mean height of each, lowest first |
 | `field_zone_code` | int8 | code | **Format 3 only.** **(3, N)**: up to three Köppen zones inside the cell, largest first; −1 for an empty slot |
 | `field_zone_share` | uint8 | 0–255 | **Format 3 only.** **(3, N)**: the share of each of those zones; they add up to 255 on dry land |
@@ -340,13 +342,16 @@ salt flats. At Earth size the shares then decide two other things, and nothing e
   covers half the cell or more. This replaces the small planet's rule of a river at least 2 m
   wide.
 - **Thin upland soil:** its slope test becomes "half or more of the ground outside the floor
-  is steep". This replaces the small planet's test of a slope of 0.25.
+  is steep", cold ground included. This replaces the small planet's test of a slope of 0.25.
+  It reads how steep the ground is before cold ground is taken out
+  (`shares.steep_fraction`), not `field_share_steep`: above the tree line cold ground takes
+  nearly the whole cell, so `field_share_steep` is about 0 on the steepest mountains.
 
 The four kinds of ground, worked out in this order:
 
 | kind | what it is |
 |---|---|
-| **floor** | low, flat ground beside a river, stream or lake |
+| **floor** | low, flat ground beside a river, stream or lake, sized by the river's drainage area, not its flow |
 | **cold** | other ground whose warmest month averages under 10 °C, the usual tree-line rule |
 | **gentle** | the rest, where the ground is flatter than 8.5° (a 15% slope) and could be ploughed |
 | **steep** | the rest |
@@ -354,9 +359,17 @@ The four kinds of ground, worked out in this order:
 - **Floor in a cold cell stays floor.** Tell how cold it is from the cell's temperature and
   `field_floor_height_m`.
 - **The rules are fitted to real land.** The floor width, the spread of heights and the steep
-  share come from rules fitted on 32 real elevation tiles and checked on 20 more held back
-  (`scripts/fit_shares.py`). The fitted numbers are in `terrain/share_rules.json`, and the
-  measurements in [earth-radius.md](earth-radius.md), "Share rules refitted on 32 tiles".
+  share come from rules fitted on 32 real elevation tiles and checked once on 20 more held
+  back (`scripts/fit_shares.py`). That check failed on the spread of heights inside a cell:
+  33.8% typical error, against a 30% limit. The owner accepted it, and the rules were not
+  refitted. The other two parts of the check passed. The fitted numbers are in
+  `terrain/share_rules.json`, and the measurements in [earth-radius.md](earth-radius.md),
+  "Share rules refitted on 32 tiles".
+- **Valley floor does not read river flow.** The design asked for floors sized by flow. The
+  fit to real land chose drainage area alone (flow did worse), so a floor says how big the
+  river's catchment is, not how much water it carries: a dry wadi gets the floor of a river
+  with the same catchment. On the three checked worlds 29–35% of floor area belongs to a river under 1 m³/s, and in
+  true desert (Köppen BW) 78–84%.
 - **Soil** stays one class per cell and describes the ground outside the floor.
 - On the three checked worlds, dry land was 6.9–8.2% floor, 63–67% gentle, 14–18% steep and
   8–15% cold.
@@ -372,7 +385,9 @@ to:
   and 96.3 km² it uses now;
 - decide "too cold for crops" from the height bands;
 - treat floor as land that can be watered from the river when the flow at its
-  `field_floor_river` is large enough;
+  `field_floor_river` is large enough. Check that flow, `field_discharge_km3_per_yr` at
+  `field_floor_river`: floor is sized by drainage area and ignores flow, so much of it,
+  most of all in deserts, belongs to rivers that carry little or no water;
 - give travel a valley route between a cell and the one it drains to (`field_flow_receiver`);
 - settle `move_farm_bonus`, since valleys will not draw people who cannot see the better
   harvest. The owner has this planned.
@@ -439,10 +454,11 @@ stood, and stops with an error if the generator has since changed them. `terrain
 build. `manifest.json` → `params.minerals` records the weights that were used.
 
 Those weights are tuned, not chosen: `scripts/tune_mineral_weights.py` measures how much
-ground each deposit type covers on production worlds and sets each weight so the type is
-sampled as often as intended. A weight is therefore not a share. Placer gold is weighted 0.91
-to be picked 55% of the time, because it covers so little ground. Re-run the script on
-production worlds only; the result does not transfer from small ones.
+ground each deposit type covers on production small-planet worlds and sets each weight so the
+type is sampled as often as intended. A weight is therefore not a share. Placer gold is
+weighted 0.91 to be picked 55% of the time, because it covers so little ground. Re-run the
+script on production small-planet worlds (`--size small`, n=785) only; the result does not
+transfer from lower `n`, and the script refuses an Earth-size world.
 
 ```python
 from terrain import minerals, plates
@@ -973,11 +989,25 @@ table is in [earth-radius.md](earth-radius.md), "Three Earth-size worlds".
   mountain belts, and their outlines look straight-sided. Uplift jumps along the lines midway
   between plate boundaries. Each cell drains to its one steepest neighbour, so rivers run
   straight along the cell grid. A fix has been suggested to the owner and not decided.
-- **Summers at 30–40 S are about 3 °C too warm:** 25.5–26.4 °C in the warmest month on lowland,
-  against 23.5 °C in real data. The temperature formula gives both hemispheres the same yearly
-  swing, and real southern land is small and surrounded by sea.
+- **Southern summers are too warm:** at 30–40 S 25.5–26.4 °C in the warmest month on
+  lowland, against 23.5 °C in real data, and at 40–50 S 22.0–23.7 °C against 16.7. The
+  temperature formula gives both hemispheres the same yearly swing, and real southern land is
+  small and surrounded by sea.
+- **Summers at 60–70 N are about 2 °C too cold:** 10.8–11.5 °C in the warmest month on
+  lowland, against 13.2 °C.
 - **Mean land height is a little low:** 349–396 m against a 400–1,000 m target. It is the first
-  target allowed to give way.
+  target allowed to give way. Seed 1's spread of land heights is also low, 468 m against at
+  least 500, the second target allowed to give way.
+- **Seed 149 has too little dry land and too much polar land:** Köppen B is 18.7% of land,
+  against 20–40%, and polar land 15.0%, against Earth's 7.8%. Less of its land lies in the dry
+  subtropics, and more near the poles.
+- **Too few river cells:** 9.3% and 9.0% of land on seeds 42 and 1, against 10–25%. Seed 42's
+  is accepted.
+- **The spread of heights inside a cell failed its check** on 20 real tiles held back from the
+  fit: 33.8% typical error, against a 30% limit. The owner accepted it.
+- **Valley floor does not read river flow.** Floors are sized by drainage area alone, so
+  29–35% of floor area belongs to a river under 1 m³/s, 78–84% in true desert (Köppen BW). See
+  [Format 3](#format-3-what-an-earth-size-cell-says-about-itself).
 
 ### Small planet
 

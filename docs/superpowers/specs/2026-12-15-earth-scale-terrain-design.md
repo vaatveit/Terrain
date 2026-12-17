@@ -1,6 +1,8 @@
 # Earth-scale terrain with land shares inside each cell (design)
 
-Status: approved by the owner, 2026-12-15. Nothing here is built yet.
+Status: approved by the owner, 2026-12-15. Built on branch `claude/cell-size-earth-radius-8e338b`, 2026-12-15 to
+2026-12-17. The text is left as approved. A dated note under "Valley floor" records where the build reverses it; how
+the built worlds measure against these targets is in earth-radius.md, "Three Earth-size worlds".
 
 It replaces Part 1, and the land-share half of Part 2, of BotWorld5's
 `2026-12-13-earth-terrain-land-shares-design.md`. That was approved before the owner decided that Terrain itself
@@ -195,6 +197,16 @@ They are worked out in this order and always add up to the whole cell:
 
 1. **Width** is a power of river flow, made narrower where the surroundings are steep. Flow is used, not drainage area,
    so a river keeps its floor across a desert. The smallest stream counted is a cell's own, about 83 km² of land.
+
+   *Note, 2026-12-17: built the other way round. Floors are sized by drainage area alone and read no flow
+   (`floor_by = "area"` in `terrain/share_rules.json`). Fitted on real tiles and left out tile by tile, flow alone put
+   22.7% of the area in the wrong kind against 20.5% for area, and its power fell to about 0.05, nearly flat. Given the
+   larger of flow and a least flow × area, the fit put the least flow at 0.86 m³/s per km², above any real river's
+   runoff, so flow never bound and the form was area again. The floodplain measure is itself area-based, so this may be
+   partly circular (Tasks 10 and 10b; earth-radius.md, "Share rules refitted on 32 tiles"). The cost: a desert river
+   keeps its floor whether or not it carries water. On the three checked worlds 29–35% of floor area belongs to a river
+   under 1 m³/s, 78–84% in true desert (Köppen BW). A reader that wants watered floor checks the flow at
+   `field_floor_river`.*
 2. **Share** is width × river length in the cell ÷ cell area. Every cell has some flow, so small streams are included.
 3. **A floor too wide for its cell spills** into neighbouring land, nearest first, as far as the width reaches. It only
    covers ground close to the river's height, and never water. This is what makes broad plains.

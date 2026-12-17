@@ -792,7 +792,8 @@ Only the Brahmaputra moves a number by more than 20% when it is left out: `width
 | typical inside-spread error | 33.8% | 28.3–41.7% | ≤ 30% | **fail** |
 | total floor | −4.2% (14.3% true, 13.7% predicted) | −21.5 to +22.8% | within 25% | **pass** |
 
-**The check fails on inside spread, so this fit waits on the owner.** It was not refitted.
+**The check fails on inside spread.** The owner accepted the miss on 2026-12-16, and the fit
+was not refitted.
 Breakdowns of less-wrong / inside error / floor error:
 - by side: west 41% / 35% / +44%, east 37% / 29% / +16%, interior 42% / 40% / −22%;
 - weather sides 32% / 32% / +1%, lee sides 51% / 29% / +68%;
@@ -843,7 +844,7 @@ across a 10 km cell, so it smooths nothing. Dry land is rougher than wet (88 m m
 16 m over 2,000 mm), as Q^(-0.45) says, but rain was left alone.
 
 **What-ifs**, scaling heights by sqrt(U'/U) with seed 42's uplift rebuilt without a floor,
-predicted both runs within 1% at the median.
+predicted both runs at the median within about 1% (1.1% on run 6, 0.5% on run 7).
 
 | | 5 (before) | 6: floor 12 | 7: floor 15, K 6.6e-8 (kept) |
 |---|--:|--:|--:|
@@ -871,8 +872,9 @@ predicted both runs within 1% at the median.
 - Run 6's peak rose 470 m in one hyperarid range in its last pass, though the 99.9th percentile
   did not move. K x1.1 brought run 7 under run 5's peak.
 - Mean land height gives way, at 379 m (aim 400). Floor share rose from 6.0% to 8.25%, still
-  well under the tiles' 13%. The top of the distribution and the high ground were not touched:
-  real land over 1,500 m is mostly smooth plateau, which steady-state erosion does not make.
+  well under the tiles' 13%. No change was aimed at the top of the distribution or the high
+  ground, though K x1.1 lowers all relief, high ground too, by about 5% (1/sqrt(1.1)). Real land
+  over 1,500 m is mostly smooth plateau, which steady-state erosion does not make.
 - **The wetland cutoff moved to 25.33,** 6.5% of land on run 7 (5% at 26.52, 8% at 24.48).
 - `scripts/check_earth.py` now reports the spread percentiles beside real land.
 
@@ -913,7 +915,7 @@ The cos^1.5 profile is too cold between the tropics and the poles, land's summer
 **Why the rain moved.** Warmer land gives more water back to the air (Turc-Pike, PET grows with temperature). With the rain held at 800 mm, seed 42's largest river was predicted at 941 km³/yr, under its floor of 1,000. The design lets the mean rain sit anywhere from 800 to 1,000 mm. At 875 mm the prediction was 56,300 km³/yr total and 1,120 for the largest river; the run gave 56,878 and 1,057.
 
 **Where it is tested.**
-- **Held out by continent, the fit is only partly stable.** Fitted on the Americas alone, its warmest month on the rest of the world is -2.5 C (annual -2.1). Fitted on the rest, it is +1.0 C on the Americas (annual -0.05).
+- **Held out by continent, the fit is only partly stable.** Fitted on the Americas alone, its warmest month on the rest of the world is -2.5 C (annual -2.1). Fitted on the rest, it is +0.95 C on the Americas (annual -0.05).
   - The -2.5 C is outside the 1.5 C aim. So the settings are not fully pinned down by one continent's data.
   - The pole and the power trade off along a flat valley. The Americas fit lands at pole -23, power 1.20 and seasonal gain 1.50; the rest-of-world fit lands at -25, 1.06 and 1.33.
   - The kept settings were fitted on all land. The aims on the real map are met with data from every continent, but a world whose land sits differently could be off by up to about 2.5 C.
@@ -927,7 +929,7 @@ The cos^1.5 profile is too cold between the tropics and the poles, land's summer
   - Two more southern bands miss by more, but lie outside that range: 40-50 S at +5.1 and 50-60 S at +7.2.
   - The miss is in the yearly swing, not the mean. For lowland at 30-40 S the annual mean is +0.7 C. The swing is 18.7 C against 13.2 real: summers +3.2, winters -2.3.
   - The swing is too wide at every distance from the coast and on every continent. Within 25 km of the sea the real swing is 9.7 C against the model's 16.8; at 300-1,000 km it is 15.0 against 20.3. In South America, Australia, the Cape and New Zealand the model's swing runs 4.7 to 8.5 C too wide.
-  - The model's swing does grow inland about as the real one does. What it lacks is the hemisphere. At 30-40 N, at the same distances from the coast, the real swing is 18.3 C and 24.1 C, and the model gets it nearly right (16.7 and 22.3). Real southern land at the same latitude swings 6-9 C less, because it is small and surrounded by ocean.
+  - The model's swing grows inland too, but less: by 3.5 C from the coast to 300-1,000 km, against 5.3 C in the data. What it mostly lacks is the hemisphere. At 30-40 N, at the same distances from the coast, the real swing is 18.3 C and 24.1 C, and the model gets it nearly right (16.7 and 22.3). Real southern land at the same latitude swings about 8-9 C less at each of those distances (9.7 against 18.3, 15.0 against 24.1), because it is small and surrounded by ocean.
   - The formula sees only latitude and distance from the coast, so it gives both hemispheres the same swing. The northern land, which is most of the area, sets the fit. No setting of this form fixes it. At 40-60 S the gap is wider: 10.3 C real against 21.9.
 
 Real land under 300 m (CRU CL 2.0), the old formula and the new one on the real map, and seed 42's lowland. Each cell is annual / warmest month / coldest month, C:
@@ -1054,7 +1056,7 @@ Rows marked * must hold. **Bold** is a miss. Seed 42's peak, river cells and lar
   - The largest basin on any world is 3.7 M km², against the Amazon's 6-7 (from memory).
   - The largest landmasses are 46-66 M km², bigger than Africa (about 30, from memory). On each world's largest landmass, the largest basin covers only 3-8% of it.
   - Seed 42 passes only because a 2.2 M km² basin in the southern westerlies gets 476 mm.
-  - Land whose water mostly never reaches the sea (closed basins): 2.9%, 2.8% and 0.5% (seeds 42, 1, 149). So inland drainage is not taking area or water from the big rivers.
+  - Land whose water mostly never reaches the sea (closed basins): 2.9%, 2.8% and 0.5% (seeds 42, 1, 149). So inland drainage is not taking water from the big rivers.
 
   The five largest basins on each world, as area in M km², mean runoff in mm, largest discharge in km³/yr, and mean latitude:
 
@@ -1063,15 +1065,15 @@ Rows marked * must hold. **Bold** is a miss. Seed 42's peak, river cells and lar
   | 1 | 3.66, 21, 50, 19 N | 3.38, 138, 466, 61 N | 1.93, 36, 69, 72 N |
   | 2 | 3.31, 207, 676, 46 S | 2.59, 11, 12, 25 N (mostly closed) | 1.79, 57, 102, 75 S |
   | 3 | 2.23, 476, 1,057, 44 S | 1.92, 131, 243, 8 S | 1.71, 269, 461, 13 S |
-  | 4 | 1.87, 101, 188, 40 N | 1.86, 14, 0, 36 S (closed) | 1.41, 94, 113, 41 N |
+  | 4 | 1.87, 101, 188, 40 N | 1.86, 14, 22, 36 S (closed) | 1.41, 94, 113, 41 N |
   | 5 | 1.73, 80, 138, 9 N | 1.61, 82, 122, 3 N | 1.33, 114, 150, 56 N |
-- **Mean height (all three) and SD (seed 1).** These are the rows that give way. Seed 1 has half seed 42's mountain cells.
+- **Mean height (all three) and SD (seed 1).** These are the rows that give way. Seed 1 has half seed 42's mountain cells, which fits its low SD. It does not explain the mean: seed 149 has the most mountain cells of the three and its mean is low as well. The cause of the low mean is not known.
 - **Köppen B and polar land, seed 149 (18.7% and 15.0%).** The main cause is where its land lies.
   - Only 19% of its dry land lies at 20-40 degrees, the dry subtropics, against 33% on seed 42 and 31% on seed 1.
   - Its land mean is 11.2 C, against 14.7-14.8 C.
-  - 19% of its dry land lies poleward of 60 degrees, against 11% on the other two. That extra polar land explains only about 3 of the 13-17 points of B it lacks. Cold land is rarely dry by Köppen, because the dry line is 20 x the temperature.
+  - 19% of its dry land lies poleward of 60 degrees, against 11% on the other two. By a rough estimate, not a measurement, that extra polar land explains only about 3 of the 13-17 points of B it lacks. Cold land is rarely dry by Köppen, because the dry line is 20 x the temperature.
 - **Large-river floor (all three).** Wide floor appears mainly on the straight-sided flats of filled foreland troughs. Seed 149's three largest rivers reach widths of only 4, 2 and 2 cells. River 1 is 3 or more cells wide at a single cell, a confluence. Seeds 42 and 1 each have one large river at 1-2 cells.
-- **River cells (seed 1, 9.0%).** This is the same as the tuned seed; nothing moved it.
+- **River cells (seed 1, 9.0%).** This is close to the tuned seed's 9.3%. The cause is not known.
 - **Rows watched as thin hold:** iron peaks at 1.91x on seed 42 (limit 2x), and ice on land is 0.3-2.0%.
 
 **Straight edges and straight rivers** have three sources in the model. All were measured on these worlds, and none is changed here.
@@ -1140,11 +1142,24 @@ Use `--size small` only to remake or compare the 100 m-cell worlds. Its files ar
   mountain belts, and their outlines look straight-sided. Uplift jumps along the lines midway
   between plate boundaries. Each cell drains to its one steepest neighbour, so rivers run
   straight along the cell grid. A fix has been suggested to the owner and not decided.
-- **Summers at 30–40 S are about 3 °C too warm:** 25.5–26.4 °C in the warmest month on
-  lowland, against 23.5 °C in the CRU data. The formula gives both hemispheres the same yearly
-  swing; real southern land is small and surrounded by sea.
+- **Southern summers are too warm:** at 30–40 S 25.5–26.4 °C in the warmest month on
+  lowland, against 23.5 °C in the CRU data, and at 40–50 S 22.0–23.7 °C against 16.7. The
+  formula gives both hemispheres the same yearly swing; real southern land is small and
+  surrounded by sea.
+- **Summers at 60–70 N are about 2 °C too cold:** 10.8–11.5 °C in the warmest month on
+  lowland, against 13.2 °C.
 - **Mean land height is a little low:** 349–396 m against 400–1,000 m. It is the first target
-  allowed to give way.
+  allowed to give way. Seed 1's SD of land heights, 468 m against at
+  least 500, is the second.
+- **Seed 149 has too little dry land and too much polar land:** Köppen B is 18.7% of land,
+  against 20–40%, and polar land 15.0%, against Earth's 7.8%. Less of its land lies in the dry
+  subtropics, and more near the poles.
+- **Too few river cells:** 9.3% and 9.0% of land on seeds 42 and 1, against 10–25%. Seed 42's
+  is accepted.
+- **The spread of heights inside a cell failed its check** on the 20 held-back tiles: 33.8%
+  typical error, against a 30% limit. The owner accepted it.
+- **Valley floor does not read river flow.** Floors are sized by drainage area alone, so
+  29–35% of floor area belongs to a river under 1 m³/s, 78–84% in true desert (Köppen BW).
 
 The first experiment's advice, to stay at 100 m cells and use Earth radius only for
 whole-planet maps, was written before this work and no longer applies.
