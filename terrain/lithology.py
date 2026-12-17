@@ -102,9 +102,14 @@ def build(grid, crust, fossil, params: LithologyParams = None, seed: int = 0,
     def suture(dist, subduction):
         return subduction * np.clip(1.0 - dist / suture_km, 0.0, 1.0)
 
-    collision, arc = crust.convergence.weights()
     old_collision, old_arc = old.weights()
-    axis = strength * belt(d, collision)
+    inf = getattr(crust, "influence", None)
+    if inf is None:
+        collision, arc = crust.convergence.weights()
+        axis, volcanic = strength * belt(d, collision), strength * arc_band(d, arc)
+    else:                                       # Earth size: the averages uplift was made from
+        near = inf.dist_km.astype(np.float64)
+        axis, volcanic = belt(near, inf.collision), arc_band(near, inf.arc)
 
     # Low ground joined to the sea: `filled` is the lowest level at which water coming in
     # from the coast would reach a cell.
@@ -120,7 +125,7 @@ def build(grid, crust, fossil, params: LithologyParams = None, seed: int = 0,
     scores = {
         OPHIOLITE: np.maximum(np.minimum(strength, 1.0) * suture(d, crust.convergence.subduction),
                               suture(old_d, fossil.subduction)),
-        VOLCANIC: strength * arc_band(d, arc),
+        VOLCANIC: volcanic,
         METAMORPHIC: axis,
         GRANITE: np.maximum(axis, np.maximum(arc_band(old_d, old_arc),
                                              belt(old_d, old_collision))),

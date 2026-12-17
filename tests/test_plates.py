@@ -13,7 +13,7 @@ import pytest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from terrain import plates, stage1  # noqa: E402
-from terrain.grid import R_WORLD_KM, build_goldberg  # noqa: E402
+from terrain.grid import R_EARTH_KM, R_WORLD_KM, build_goldberg  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -609,3 +609,93 @@ def test_ground_sinks_outboard_of_a_collision(belt_width):
 def test_no_foreland_on_ocean_crust():
     g, pl, cont = ocean_under_continent()
     assert (plates.foreland(pl, cont)[~cont] == 0).all()
+
+
+# --------------------------------------------------------------------------------------
+# Blended boundary influence (Earth size)
+# --------------------------------------------------------------------------------------
+
+
+def _earth_crust(blend=True, n=96, seed=3):
+    from terrain import scale, stage1
+
+    e = scale.earth()
+    # Belts three times as wide, as the `continents` preset has them.
+    pp = dataclasses.replace(e.plates, orogen_decay_km=3.0 * e.plates.orogen_decay_km,
+                             arc_width_km=3.0 * e.plates.arc_width_km)
+    if not blend:
+        pp = dataclasses.replace(pp, blend_km=0.0)
+    g = build_goldberg(n, radius_km=R_EARTH_KM)
+    return g, pp, stage1.generate_crust_tectonic(g, e.crust, plate_params=pp, seed=seed,
+                                                 with_fossil=False)
+
+
+def test_blending_is_off_by_default():
+    assert plates.PlateParams().blend_km == 0.0 and plates.PlateParams().wander_km == 0.0
+    _, _, crust = _earth_crust(blend=False)
+    assert crust.influence is None
+
+
+def test_blended_influence_stays_inside_what_the_boundaries_hold():
+    g, pp, crust = _earth_crust()
+    inf = crust.influence
+    for k in ("collision", "arc", "load", "opening", "sliding", "dist_km"):
+        v = getattr(inf, k)
+        assert v.shape == (g.cell_count,) and np.isfinite(v).all() and v.min() >= 0.0, k
+    near_type, strength = plates.boundary_strength(crust.plates, pp)
+    top = strength[near_type > 0].max()
+    assert (inf.load + inf.opening + inf.sliding).max() <= top * 1.0001
+
+
+def test_blending_takes_most_of_the_jumps_out_of_uplift():
+    def jumps(crust, g):
+        land = crust.land_mask
+        i = np.repeat(np.arange(g.cell_count), 6)
+        j = g.neighbours.ravel()
+        ok = j >= 0
+        i, j = i[ok], j[ok]
+        ok = land[i] & land[j] & (crust.plates.boundary_dist_km[i] > 500.0)
+        i, j = i[ok], j[ok]
+        return (np.abs(crust.uplift[i] - crust.uplift[j]) > 200.0).mean()
+
+    g, _, old = _earth_crust(blend=False)
+    _, _, new = _earth_crust()
+    assert np.array_equal(old.plates.boundary_type, new.plates.boundary_type)
+    assert jumps(old, g) > 0.0
+    assert jumps(new, g) < 0.5 * jumps(old, g)
+
+
+def test_a_boundary_of_one_kind_keeps_its_uplift_when_blended():
+    """Nothing to mix: a belt that closes alike along its length rises as before, plus the
+    background uplift that is now added everywhere."""
+    g, pl, _ = ocean_under_continent()
+    n = g.cell_count
+    stress = np.where(pl.boundary_type > 0, 50.0, 0.0).astype(np.float32)
+    kind = np.where(pl.boundary_type > 0, plates.CONVERGENT, 0).astype(np.uint8)
+    pl = dataclasses.replace(pl, boundary_stress=stress, boundary_type=kind)
+    land = np.ones(n, dtype=bool)
+    p = dataclasses.replace(plates.PlateParams(), blend_km=0.3 * g.radius_km / 64.9,
+                            blend_share=0.3)
+    conv = plates.Convergence(subduction=np.zeros(n, np.float32), overriding=pl.plate_id == 1)
+    inf = plates.influence(g, pl, conv, p, seed=1)
+    reached = pl.nearest_boundary >= 0
+    assert inf.collision[reached] == pytest.approx(1.0, abs=1e-5)
+    assert (inf.collision[~reached] == 0).all()
+    old = plates.derive_uplift(pl, land, land, p, convergence=conv)
+    new = plates.derive_uplift(pl, land, land, p, convergence=conv, influence=inf)
+    rising = old > 10.0
+    gap = (new - old)[rising]
+    assert gap.min() >= -1e-3 and gap.max() <= p.craton_floor_m_per_myr + 1e-3
+    assert new[~reached] == pytest.approx(p.craton_floor_m_per_myr)
+
+
+def test_influence_is_zero_for_kinds_of_boundary_that_are_not_there():
+    g, pl, _ = ocean_under_continent()
+    n = g.cell_count
+    kind = np.where(pl.boundary_type > 0, plates.TRANSFORM, 0).astype(np.uint8)
+    pl = dataclasses.replace(pl, boundary_type=kind)
+    conv = plates.Convergence(np.zeros(n, np.float32), np.zeros(n, dtype=bool))
+    inf = plates.influence(g, pl, conv, dataclasses.replace(plates.PlateParams(), blend_km=0.5),
+                           seed=1)
+    assert not inf.collision.any() and not inf.arc.any() and not inf.opening.any()
+    assert inf.sliding.any()

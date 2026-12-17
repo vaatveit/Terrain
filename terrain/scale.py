@@ -36,6 +36,7 @@ class Scale:
 NEW_SETTINGS: dict[type, tuple[str, ...]] = {
     climate.ClimateParams: ("rain_drift_km", "rain_drift_spread", "target_mean_precip_mm",
                             "aloft_share", "aloft_rainout_km", "profile_power"),
+    plates.PlateParams: ("blend_km", "blend_share", "wander_km"),
 }
 
 
@@ -61,7 +62,9 @@ def earth() -> Scale:
                                   # goes as sqrt(U/K). 40 made them twice as rough as real
                                   # land (median spread under 500 m 27.9 m against 13.7);
                                   # 15, with K 6.6e-8, gives 19.5 and mean land 379 m.
-                                  craton_floor_m_per_myr=15.0),
+                                  craton_floor_m_per_myr=15.0,
+                                  # See PlateParams.blend_km and the design of 2026-12-17.
+                                  blend_km=30.0, blend_share=0.3, wander_km=150.0),
         # D and max_subsidence_m from spikes/earth_radius.py LEM. n and m from the design:
         # slope exponent 2, theta 0.45 kept. Deposition at the small planet's 0.5 fills the
         # troughs beside the belts (5.8% of starting land sank without it, 0.4% with it), but

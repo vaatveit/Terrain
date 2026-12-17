@@ -289,6 +289,7 @@ class TectonicCrust(Crust):
     convergence: object = None      # plates.Convergence
     foreland: np.ndarray = None     # plates.foreland
     fossil: object = None           # fossil.FossilEpoch
+    influence: object = None        # plates.Influence, with PlateParams.blend_km above 0
 
 
 def generate_crust_tectonic(grid, params: CrustParams = None,
@@ -367,12 +368,19 @@ def generate_crust_tectonic(grid, params: CrustParams = None,
         else pp.orogen_decay_km
     decay = np.exp(-pl.boundary_dist_km / decay_km)
 
-    thickness = thickness + np.where(
-        near_type == plates_mod.CONVERGENT,
-        pp.convergent_thickening_km * decay * strength * c * collision, 0.0)
-    thickness = thickness - np.where(
-        near_type == plates_mod.DIVERGENT,
-        pp.divergent_thinning_km * decay * strength * c, 0.0)
+    inf = None
+    if pp.blend_km > 0.0:
+        inf = plates_mod.influence(grid, pl, conv, pp, seed, cells=c > 0.0)
+        decay = np.exp(-inf.dist_km / decay_km)
+        thickness = thickness + pp.convergent_thickening_km * decay * c * inf.collision
+        thickness = thickness - pp.divergent_thinning_km * decay * c * inf.opening
+    else:
+        thickness = thickness + np.where(
+            near_type == plates_mod.CONVERGENT,
+            pp.convergent_thickening_km * decay * strength * c * collision, 0.0)
+        thickness = thickness - np.where(
+            near_type == plates_mod.DIVERGENT,
+            pp.divergent_thinning_km * decay * strength * c, 0.0)
     thickness = np.maximum(thickness, 1.0)
     log("tectonic thickening applied")
 
@@ -405,7 +413,7 @@ def generate_crust_tectonic(grid, params: CrustParams = None,
     margin = plates_mod.classify_margins(grid, land, pl)
     uplift = plates_mod.derive_uplift(pl, is_continental, land, pp,
                                       contrast_cap=uplift_contrast_cap,
-                                      convergence=conv)
+                                      convergence=conv, influence=inf)
     log(f"uplift {uplift[land].min():.0f}..{uplift[land].max():.0f} m/Myr")
 
     return TectonicCrust(
@@ -424,7 +432,8 @@ def generate_crust_tectonic(grid, params: CrustParams = None,
         uplift=uplift,
         is_continental=is_continental,
         convergence=conv,
-        foreland=plates_mod.foreland(pl, is_continental, pp, conv),
+        foreland=plates_mod.foreland(pl, is_continental, pp, conv, inf),
+        influence=inf,
         fossil=(fossil_mod.fossil_epoch(grid, is_continental, pl, pp, seed)
                 if with_fossil else None),
     )

@@ -20,7 +20,7 @@ import dataclasses
 import itertools
 
 import numpy as np
-from numba import njit
+from numba import njit, prange
 
 # boundary_type encoding
 NONE, CONVERGENT, DIVERGENT, TRANSFORM = 0, 1, 2, 3
@@ -164,6 +164,18 @@ class PlateParams:
     # continent on both sides. See `convergence`.
     subduction_full_km: float = 2.0
     subduction_none_km: float = 6.0
+
+    # Blending (`influence`), off at 0, on at Earth size. A cell then reads every boundary
+    # near it and not its single nearest one, weighted by exp(-(d - nearest) / range) with
+    # range = blend_km + blend_share x nearest. From one boundary cell, uplift jumped along a
+    # straight line wherever the nearest boundary changed kind: on seed 42 those lines were
+    # 23-40% of the sinking basins' rims, the basins' straight sides, and they cut mountain
+    # belts into slices. `wander_km` moves the place a cell reads from by noise of about this
+    # size, fading to nothing at the boundary itself, so rims are not smooth offset curves.
+    # These are kilometres on the planet itself: `for_radius` leaves them alone.
+    blend_km: float = 0.0
+    blend_share: float = 0.0
+    wander_km: float = 0.0
 
     def for_radius(self, radius_km):
         """Copy with the WORLD-SCALE lengths rescaled from the production sphere.
@@ -765,8 +777,149 @@ def convergence(grid, plates: Plates, is_continental, params: PlateParams = None
     return Convergence(subduction=subduction, overriding=overriding)
 
 
+@dataclasses.dataclass
+class Influence:
+    """What the boundaries near each cell do to it, averaged over them: see `influence`.
+
+    Each is a closing, opening or sliding rate over `full_uplift_rate_mm_per_yr`, (N,) f32,
+    0 beyond the uplift reach.
+    """
+    collision: np.ndarray   # closing, times the collision weight of `Convergence.weights`
+    arc: np.ndarray         # closing, times the arc weight
+    load: np.ndarray        # closing, times the larger of the two: what bends a foreland
+    opening: np.ndarray
+    sliding: np.ndarray
+    dist_km: np.ndarray     # distance to the nearest boundary from where the cell reads
+
+
+@njit(cache=True, parallel=True)
+def _blend(cells, plate, q, at, count, upper, closing, sub, opening, sliding, radius_km,
+           reach_km, blend_km, blend_share, out):
+    """The weighted averages of `influence`, one cell at a time, so the thread count does
+    not change them."""
+    m = at.shape[0]
+    for t in prange(cells.shape[0]):
+        i = cells[t]
+        best = -2.0
+        for k in range(m):
+            c = q[t, 0] * at[k, 0] + q[t, 1] * at[k, 1] + q[t, 2] * at[k, 2]
+            if c > best:
+                best = c
+        near = radius_km * np.arccos(min(1.0, best))
+        if near > reach_km:
+            continue
+        span = blend_km + blend_share * near
+        least = np.cos(min(np.pi, (near + 6.0 * span) / radius_km))
+        total = 0.0
+        s0 = s1 = s2 = s3 = s4 = 0.0
+        for k in range(m):
+            c = q[t, 0] * at[k, 0] + q[t, 1] * at[k, 1] + q[t, 2] * at[k, 2]
+            if c < least:
+                continue
+            w = np.exp(-(radius_km * np.arccos(min(1.0, c)) - near) / span)
+            total += w * count[k]
+            if closing[k] > 0.0:
+                # Convergence.weights, for this cell's plate at that boundary.
+                if upper[k] == plate[i]:
+                    col, arc = closing[k] - 0.6 * sub[k], sub[k]
+                else:
+                    col, arc = closing[k] - sub[k], 0.0
+                s0 += w * col
+                s1 += w * arc
+                s2 += w * max(col, arc)
+            s3 += w * opening[k]
+            s4 += w * sliding[k]
+        if total > 0.0:
+            out[0, i] = s0 / total
+            out[1, i] = s1 / total
+            out[2, i] = s2 / total
+            out[3, i] = s3 / total
+            out[4, i] = s4 / total
+
+
+def influence(grid, plates: Plates, conv: Convergence, params: PlateParams = None, seed=0,
+              cells=None) -> Influence:
+    """Closing, opening and sliding at each cell, averaged over the boundaries near it.
+
+    `PlateParams.blend_km` says how near. Boundary cells are first gathered into clumps of
+    about `blend_km`, kept apart by which plate is on top, which changes the averages little
+    and makes the sum affordable. A cell counts as upper or lower at each boundary by its own
+    plate, whichever pair the boundary belongs to. `cells` limits the work to a mask; the rest
+    get 0 and their plain distance.
+    """
+    from scipy.spatial import cKDTree
+
+    from terrain import noise
+
+    p = params or PlateParams()
+    radius = float(plates.radius_km or grid.radius_km)
+    n = grid.cell_count
+    xyz = np.ascontiguousarray(grid.xyz, dtype=np.float64)
+    out = np.zeros((5, n), dtype=np.float32)
+    dist = plates.boundary_dist_km.astype(np.float32).copy()
+    b = np.flatnonzero(plates.boundary_type != NONE)
+    todo = np.arange(n) if cells is None else np.flatnonzero(cells)
+    if b.size == 0 or todo.size == 0:
+        return Influence(*out, dist_km=dist)
+
+    # Which plate is on top at each boundary cell; -1 where the boundary does not close.
+    plate = plates.plate_id.astype(np.int64)
+    partner = np.full(b.size, -1, dtype=np.int64)
+    for s in range(grid.neighbours.shape[1]):
+        j = np.maximum(grid.neighbours[b, s], 0)
+        ok = (partner < 0) & (grid.neighbours[b, s] >= 0) & (plate[j] != plate[b])
+        partner[ok] = plate[j[ok]]
+    kind = plates.boundary_type[b]
+    upper = np.where(kind == CONVERGENT,
+                     np.where(conv.overriding[b], plate[b], partner), -1)
+
+    rate = np.clip(np.abs(plates.boundary_stress[b].astype(np.float64))
+                   / p.full_uplift_rate_mm_per_yr, 0.0, 1.5)
+    clump = np.floor(xyz[b] * radius / max(p.blend_km, 1e-9)).astype(np.int64)
+    _, at = np.unique(np.column_stack([clump, upper]), axis=0, return_inverse=True)
+    at = at.ravel()
+    m = int(at.max()) + 1
+
+    def total(v):
+        return np.bincount(at, weights=v, minlength=m)
+
+    centre = np.column_stack([total(xyz[b, a]) for a in range(3)])
+    centre /= np.linalg.norm(centre, axis=1)[:, None]
+    top = np.empty(m, dtype=np.int64)
+    top[at] = upper
+
+    q = xyz[todo].copy()
+    if p.wander_km > 0.0:
+        shift = np.empty(n, dtype=np.float64)
+        fade = (dist[todo] / (dist[todo] + p.wander_km)).astype(np.float64)
+        for a, tag in enumerate(("influence_x", "influence_y", "influence_z")):
+            noise.fbm(xyz, noise.permutation(noise.sub_seed(tag, seed)), noise.GRAD3, 6, 8.0,
+                      2.0, 0.5, shift)
+            q[:, a] += p.wander_km / radius * fade * shift[todo]
+        q /= np.linalg.norm(q, axis=1)[:, None]
+        chord, _ = cKDTree(xyz[b]).query(q, workers=-1)
+        near = 2.0 * radius * np.arcsin(np.clip(chord * 0.5, 0.0, 1.0))
+        # Cells past the reach keep the far value build_plates gives them.
+        near = np.where(plates.nearest_boundary[todo] >= 0, near, dist[todo])
+        dist[todo] = near
+    closes = kind == CONVERGENT
+    _blend(todo, plate, np.ascontiguousarray(q), np.ascontiguousarray(centre),
+           total(np.ones(b.size)), top, total(np.where(closes, rate, 0.0)),
+           total(np.where(closes, rate * conv.subduction[b], 0.0)),
+           total(np.where(kind == DIVERGENT, rate, 0.0)),
+           total(np.where(kind == TRANSFORM, rate, 0.0)),
+           radius, UPLIFT_REACH_R * radius, p.blend_km, p.blend_share, out)
+    out[:, plates.nearest_boundary < 0] = 0.0
+    return Influence(*out, dist_km=dist)
+
+
+def _foreland_band(dist_km, p: PlateParams):
+    off = (dist_km / p.orogen_decay_km - 2.5) / 0.6
+    return np.exp(-off ** 2)
+
+
 def foreland(plates: Plates, is_continental, params: PlateParams = None,
-             convergence: Convergence = None):
+             convergence: Convergence = None, influence: Influence = None):
     """(N,) f32: how strongly the load of a mountain belt bends this ground down.
 
     A trough 2.5 decay lengths from a closing boundary, on continental crust either side of
@@ -778,6 +931,9 @@ def foreland(plates: Plates, is_continental, params: PlateParams = None,
     p = params or PlateParams()
     if plates.radius_km:
         p = p.for_radius(plates.radius_km)
+    if influence is not None:
+        return np.where(is_continental, _foreland_band(influence.dist_km, p) * influence.load,
+                        0.0).astype(np.float32)
     near_type, strength = boundary_strength(plates, p)
     weight = 1.0 if convergence is None else np.maximum(*convergence.weights())
     off = (plates.boundary_dist_km / p.orogen_decay_km - 2.5) / 0.6
@@ -786,7 +942,8 @@ def foreland(plates: Plates, is_continental, params: PlateParams = None,
 
 
 def derive_uplift(plates: Plates, is_continental, land_mask, params: PlateParams = None,
-                  contrast_cap=None, convergence: Convergence = None):
+                  contrast_cap=None, convergence: Convergence = None,
+                  influence: Influence = None):
     """Uplift from boundary type, stress and distance. A separate operator on purpose.
 
     Splitting it from crust generation means uplift models can be swapped without
@@ -807,10 +964,18 @@ def derive_uplift(plates: Plates, is_continental, land_mask, params: PlateParams
     `convergence` says where a closing boundary subducts and which plate is on top. Without
     it every continental cell beside a closing boundary gets both the collision belt and
     the arc, on both plates.
+
+    `influence` (Earth size) replaces the one nearest boundary by an average of those near,
+    and the background uplift is then added everywhere instead of being a minimum. As a
+    minimum it left every weak trough sinking once troughs had no hard edge: 16% of land on
+    seed 42, against 5% before and 3% with it added.
     """
     p = params or PlateParams()
     if plates.radius_km:  # 0.0 means a Plates built without one; leave params alone
         p = p.for_radius(plates.radius_km)
+    if influence is not None:
+        return _blended_uplift(influence, is_continental, land_mask, p,
+                               foreland(plates, is_continental, params, influence=influence))
     d = plates.boundary_dist_km
     near_type, strength = boundary_strength(plates, p)
     collision_weight, arc_weight = ((1.0, 1.0) if convergence is None
@@ -858,6 +1023,23 @@ def derive_uplift(plates: Plates, is_continental, land_mask, params: PlateParams
             u[rising] = np.maximum(u[rising], u[rising].max() / contrast_cap)
 
     u[~land_mask] = 0.0  # ocean is base level
+    return u.astype(np.float32)
+
+
+def _blended_uplift(inf: Influence, is_continental, land_mask, p: PlateParams, sink):
+    """`derive_uplift` from averaged boundaries: the same shapes, all of them at once."""
+    d = inf.dist_km.astype(np.float64)
+    belt = inf.collision * np.exp(-d / p.orogen_decay_km)
+    arc = 0.6 * inf.arc * np.exp(-((d - p.arc_offset_km) / p.arc_width_km) ** 2)
+    shoulder = np.exp(-((d - p.rift_shoulder_km) / p.rift_shoulder_km) ** 2)
+    graben = np.exp(-(d / (0.5 * p.rift_shoulder_km)) ** 2)
+    u = np.where(is_continental,
+                 belt + arc - p.foreland_share * sink
+                 + inf.opening * (0.45 * shoulder - 0.35 * graben), 0.0)
+    u += 0.12 * inf.sliding * np.exp(-d / p.transform_decay_km)
+    u = np.clip(u, -1.0, 1.0) * p.u_max_m_per_myr + p.craton_floor_m_per_myr
+    u = np.minimum(u, p.u_max_m_per_myr)
+    u[~np.asarray(land_mask, dtype=bool)] = 0.0  # ocean is base level
     return u.astype(np.float32)
 
 
