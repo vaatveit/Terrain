@@ -3,6 +3,13 @@
 A batch world generator on a sphere. Nine stages — tectonics, landscape evolution, climate,
 glaciation, hydrology, biomes — producing a georeferenced elevation model and its climate.
 
+**It makes planets of two sizes.** The default is **Earth size**: radius 6,371 km, with cells
+about 9.8 km apart at n=785. Each land cell of an Earth-size world also says what share of it is
+valley floor, gentle slope, steep ground and cold ground, how wide its valley floor is, how high
+its ground runs and which climates it holds (file format 3). The other size is the **small
+planet**, `--size small`: cells 100 m apart, so the radius follows `n` (64.9 km at n=785). Every
+stage default was first tuned on it, and its files have not changed (format 2).
+
 The design rationale, the measurements behind every parameter, and an honest record of what
 does and does not reproduce real terrain are in **[terrain-algorithms.md](terrain-algorithms.md)**.
 This file is the operational reference: how to run it, what every knob does, and what comes out.
@@ -24,11 +31,21 @@ python -m venv .venv
 .venv\Scripts\python.exe -m pip install numpy numba scipy rasterio matplotlib pytest pyshp
 ```
 
-Generate a world:
+Generate an Earth-size world. This is the command the three checked Earth-size worlds were
+made with; it takes 40 to 47 minutes and nearly 10 GB of memory (see
+[Resolution and runtime](#resolution-and-runtime)):
 
 ```bash
-.venv\Scripts\python.exe scripts\generate_world.py --n 256 --seed 1 --out data/world01
+.venv\Scripts\python.exe scripts\generate_world.py --n 785 --seed 42 --preset continents --target-land-fraction 0.35 --continental-fraction 0.39 --crust-frequency 1.1 --out data/world_42_e
 ```
+
+Or a quick small-planet world:
+
+```bash
+.venv\Scripts\python.exe scripts\generate_world.py --n 256 --seed 1 --size small --out data/world01
+```
+
+The first line the script prints says which size it is making.
 
 Render it from the exported rasters:
 
@@ -39,7 +56,7 @@ Render it from the exported rasters:
 Or compare two worlds side by side on 3D globes in the browser:
 
 ```bash
-.venv\Scripts\python.exe scripts\view_worlds.py data/world_n256_s1_continents data/world_n256_s2_earth
+.venv\Scripts\python.exe scripts\view_worlds.py C:\Projects\Data\world_42_e C:\Projects\Data\world_42_v3
 ```
 
 Both worlds are optional. The page's two pickers list every world in `data/` and in the
@@ -50,14 +67,20 @@ these features:
 - **Linked views.** Both globes share one camera until you untick *link views*.
 - **Colour modes.** Elevation, Köppen, biome, temperature, precipitation, discharge, uplift,
   plates, landmasses (the ten largest, each in its own colour) and rock.
+- **Land shares.** *Valley floor*, *gentle*, *steep* and *cold* colour each land cell by that
+  share of it, from 0 to 100%. Only Earth-size worlds (format 3) have them. A small-planet
+  world shows its land hatched grey in these modes, and the four buttons are greyed out while
+  no loaded world has shares. River cells are drawn as rivers on top; untick *rivers* to see
+  their shares.
 - **Shared colour scale.** Each mode's range is the union of the two worlds', so a colour
   means the same value on both globes.
 - **Stats strip.** Above each globe: land fraction, landmasses holding at least 5% of land,
   peak, plates, belt width and Hack's *h*. The higher value of a comparable pair is shown
   in green.
-- **Hover.** Hovering either globe reads that cell off both worlds and rings it on both. When
-  both worlds are on one grid, an *A − B* column shows the differences in elevation,
-  temperature and uplift, and the precipitation ratio.
+- **Hover.** Hovering either globe reads that cell off both worlds and rings it on both. The
+  readout includes the four land shares and the floor width; a small-planet world reads
+  "n/a (format 2)" there. When both worlds are on one grid, an *A − B* column shows the
+  differences in elevation, temperature, uplift and the shares, and the precipitation ratio.
 - **Difference mode.** Tick *A − B* to recolour globe B as A − B, still drawn on B's relief,
   with globe A left as the reference.
   - Elevation, temperature and uplift use a diverging scale: red where A is higher, blue
@@ -66,6 +89,7 @@ these features:
   - The scale saturates at the 98th percentile of the difference, so a few extreme cells
     don't wash out the rest.
   - Köppen, biome, plates and rock mark the cells whose class differs.
+  - The land shares use the diverging scale too, in percentage points of the cell.
   - Landmasses shows the coastline change: land in A only (orange), B only (blue) or both.
   - Difference mode needs both worlds on the same grid (same `n`), where a cell id is the
     same place. It is most useful for one seed run with different settings, such as
@@ -73,8 +97,9 @@ these features:
 
 The first view of a world exports it to `data/viewer_cache/`, which is git-ignored, and
 nothing is ever written next to the world itself. This takes a few seconds at n=256 and
-about 10 s at n=785. An n=785 world's cache is about 0.4 GB, plus 0.25 GB of geometry shared
-by every world on that grid. A cache is rebuilt when its `world.npz` changes.
+under a minute at n=785. An n=785 world's cache is about 0.4 GB (0.52 GB at Earth size, which
+adds the shares), plus 0.26 GB of geometry shared by every world on that grid. A cache is
+rebuilt when its `world.npz` changes.
 
 Both sizes run side by side. Two n=785 worlds load in about 10 s on an RTX 4080. Hovering
 compares cells only between worlds on the same grid; a world on another grid shows
@@ -94,10 +119,18 @@ Run the tests:
 ### Resolution and runtime
 
 `--n` is the geodesic grid frequency; the grid has `10n²+2` cells. Production is **n=785**,
-which is what "4096 cells around the equator" works out to.
+which is what "4096 cells around the equator" works out to. `--size` picks the planet:
 
-**Cell size is the invariant of this world, not the radius.** Every grid the pipeline
-builds — production or test fixture — has **100 m cells**, and the radius follows from `n`
+| `--size` | radius | cells apart at n=785 | area of a cell |
+|---|---|---|---|
+| `earth` (default) | 6,371 km, at every `n` | 9.81 km | about 82.8 km² |
+| `small` | follows `n`: 64.9 km at n=785 | 100 m, at every `n` | 0.0086 km² |
+
+At Earth size a lower `n` gives the same planet with coarser cells. On the small planet it
+gives a smaller planet with the same cells.
+
+**On the small planet, cell size is fixed, not the radius.** Every grid it builds —
+production or test fixture — has **100 m cells**, and the radius follows from `n`
 (`radius_for_cell_km`). Lower `n` therefore gives a *smaller sample of the same world*, not
 a coarser version of it, so every tuned length scale keeps its meaning at every resolution.
 
@@ -107,7 +140,7 @@ a coarser version of it, so every tuned length scale keeps its meaning at every 
 | 384 | 1,474,562 | 31.8 km | 12,676 km² | 100 m |
 | 785 | 6,162,252 | 64.9 km | 52,973 km² | 100 m |
 
-Three specs were asked of the production grid — 100 m cells, 4096 cells around the equator,
+Three specs were asked of the small planet's production grid — 100 m cells, 4096 cells around the equator,
 and `R = 65.19 km` — and the 12 pentagons mean they cannot all hold at once. Measured,
 `n × mean angular spacing` converges to 1.209055, so holding the radius exact gives 100.40 m
 cells and holding cell size exact gives 4080 equatorial cells. **Cell size wins**, because it
@@ -119,21 +152,32 @@ domain and `D` acted as a numerical smoother. See **[Cell size](#cell-size)** be
 
 The grid is cached to `data/grid_n<N>_r<R>m.npz` on first build (34 s and 650 MB at n=785)
 and reused. The radius is in the filename because a grid cached before the rescale has the
-same `n` and a 98× larger sphere, and would otherwise be loaded silently.
+same `n` and a 98× larger sphere, and would otherwise be loaded silently. Earth size reads
+the same file and stretches it to Earth's radius; it saves no second file.
 
-A default n=785 run took 24 to 34 minutes and up to 5.7 GB of memory over six runs, using
-every core. Erosion is most of it.
+**Run time and memory at n=785.** Erosion is most of the time.
+
+| size | run | time | peak memory | `world.npz` |
+|---|---|---|---|---|
+| Earth | seeds 1 and 149, 10 threads | 42 and 40 minutes | 9.83 GB | about 475 MB |
+| Earth | seed 42, half the cores | 47 minutes | 9.16 GB | about 475 MB |
+| small | six runs, every core | 24 to 34 minutes | up to 5.7 GB | about 380 to 410 MB |
+
+An Earth-size run does at least `--passes` erosion passes, then goes on until a pass moves land
+by under 40 m on average, up to 6 passes. A small-planet run does exactly `--passes`.
 
 ### Command-line options
 
 | flag | default | meaning |
 |---|---|---|
 | `--n` | 256 | grid frequency |
+| `--size` | `earth` | planet size: `earth` (radius 6,371 km) or `small` (100 m cells). The first line printed says which |
 | `--seed` | 1 | world seed; same seed gives the same world on any machine |
-| `--steps` | 600 | total erosion timesteps, split across passes |
-| `--passes` | 3 | climate–erosion coupling passes |
+| `--steps` | 600 | erosion timesteps, split across the first `--passes` passes; any further pass at Earth size is as long |
+| `--passes` | 3 | climate–erosion coupling passes; at Earth size the least, not the exact number |
 | `--out` | `data/world_n<N>_s<S>` | output directory |
 | `--no-glacial` | off | skip stage 5 |
+| `--export-monthly` | off | also store the twelve monthly rows of temperature and rainfall, which `load_native` otherwise rebuilds; about 0.6 GB more at n=785 |
 | `--preset` | `earth` | named world shape: `earth` (the dataclass defaults) or `continents` (below). Any world-shape flag passed explicitly overrides it |
 | `--target-land-fraction` | 0.29 | share of the globe above sea level |
 | `--continental-fraction` | 0.40 | share of surface that is continental crust |
@@ -146,7 +190,8 @@ every core. Erosion is most of it.
 **`--preset continents` gives up some Earth-likeness for a more useful map:** several large
 landmasses instead of one dominant one plus islands, and about twice the land in mountain
 belts. It sets `--crust-frequency 1.0 --crust-octaves 2 --continental-fraction 0.33
---plate-count 30 --belt-width 3`. Measured on Stage 1 at n=256, seeds 1–3:
+--plate-count 30 --belt-width 3`. The three checked Earth-size worlds use it, with the
+"bigger landmasses" flags below. Measured on the small planet, Stage 1 at n=256, seeds 1–3:
 
 | | `earth` | `continents` |
 |---|---|---|
@@ -155,8 +200,8 @@ belts. It sets `--crust-frequency 1.0 --crust-octaves 2 --continental-fraction 0
 | landmasses kept | 50–56 | 49–76 |
 | land uplifting > 20 m/Myr | 9–13% | 21–25% |
 
-**The figures in the rest of this section were measured before uplift, rock and deposition
-changed in December 2026, and have not been repeated.** Through the full pipeline (n=256,
+**The figures in the rest of this section are the small planet's, measured before uplift, rock
+and deposition changed in December 2026, and have not been repeated.** Through the full pipeline (n=256,
 seed 2) the preset gives 6 landmasses holding ≥5% of land
 against the default's 2, three times the land above 300 m (6% against 2%), and peaks of
 1,565 m against 760 m. **The cost is the rivers:** the largest basin shrinks from 88 to
@@ -190,8 +235,9 @@ value is at `PRESETS` in `scripts/generate_world.py`.
 ### `world.npz` — the native archive
 
 Field arrays over the mesh, plus the little needed to rebuild it. **The grid is not stored**
-— it regenerates from `n`, which saves 650 MB a world. An n=785 archive is about 380 MB. The
-year is stored as the four seasons the climate was solved for, 8 float32 rows; the twelve
+— it regenerates from `n` and the radius, which saves 650 MB a world. An n=785 archive is about
+475 MB at Earth size and 380 to 410 MB on the small planet. The year is stored as the four
+seasons the climate was solved for, 8 float32 rows; the twelve
 months are rebuilt from them on load. Version 1 archives stored 24 monthly rows instead and
 measured 646 MB with fewer fields. They still load.
 
@@ -200,7 +246,7 @@ from terrain.export import load_native
 grid, fields, meta = load_native("data/world01/world.npz")
 # grid   : a rebuilt Grid (geometry, neighbours, areas)
 # fields : dict of (N,) arrays, keys below
-# meta   : {"n": 785, "seed": 1, "params": {...}}
+# meta   : {"format": 3, "n": 785, "seed": 1, "params": {...}}
 ```
 
 | key | dtype | units | meaning |
@@ -258,21 +304,76 @@ grid, fields, meta = load_native("data/world01/world.npz")
 | `field_endorheic` | uint8 | — | 1 where the lake is terminal (no outlet to the sea) |
 | `field_glacier` | uint8 | — | 1 where ice stands on the shipped coastline and climate (`glacial.ice_cover`). The ice biome is this mask, except under lakes |
 | `field_ice_flux_km3_per_yr` | float32 | km³/yr | ice passing through the cell; 0 at sea |
-| `_format` | int64 | — | 2; absent in version 1 archives, which stored months and no seasons |
+| `field_share_floor`, `field_share_gentle`, `field_share_steep`, `field_share_cold` | uint16 | 0–65535 | **Format 3 only.** Share of the cell that is each kind of ground, in parts of 65,535; divide by 65,535 for a fraction. The four add up to exactly 65,535 on dry land (land that is not lake) and are 0 elsewhere. See [Format 3](#format-3-what-an-earth-size-cell-says-about-itself) |
+| `field_floor_width_m` | float32 | m | **Format 3 only.** Full width of the valley floor along the cell's own river, before any of it spills into neighbouring cells |
+| `field_floor_height_m` | float32 | m | **Format 3 only.** Height of the valley floor |
+| `field_floor_river` | int32 | — | **Format 3 only.** **Cell id** whose river or lake made most of this cell's floor; −1 if none |
+| `field_band_height_m` | float32 | m | **Format 3 only.** **(4, N)**: the cell's ground outside the floor cut into four bands of equal area, and the mean height of each, lowest first |
+| `field_zone_code` | int8 | code | **Format 3 only.** **(3, N)**: up to three Köppen zones inside the cell, largest first; −1 for an empty slot |
+| `field_zone_share` | uint8 | 0–255 | **Format 3 only.** **(3, N)**: the share of each of those zones; they add up to 255 on dry land |
+| `_format` | int64 | — | 3 for Earth size, 2 for the small planet; absent in version 1 archives, which stored months and no seasons |
 | `_n` | int64 | — | grid frequency; rebuilds the geometry |
-| `_radius_km` | float64 | km | planet radius (64.927) |
+| `_radius_km` | float64 | km | planet radius: 6,371 at Earth size; on the small planet it follows `n` (64.927 at n=785) |
 | `_seed` | int64 | — | world seed |
 | `_params_json` | str | — | every parameter dataclass, as JSON |
 
 All field arrays are length `10n²+2` and share cell indexing with `grid`; the
 seasonal fields are `(4, 10n²+2)` and the rebuilt monthly ones `(12, 10n²+2)`, so `field[k]`
 is season or month `k` everywhere. Pass `monthly=False` to `load_native` to skip the rebuild.
+The band and zone fields are `(4, N)` and `(3, N)` the same way.
 
 The months are rebuilt from Stage 3's four solves through the year by a two-harmonic fit
 (`koppen.monthly_from_seasons`), which four evenly spaced samples determine exactly — they
 are an interpolation, not twelve independent solves. `manifest.json` → `months` dates each
 row: `year_fraction` is where it sits in the year, and `declination_deg` is the (lagged)
 sun it was solved under, so a positive value is northern summer.
+
+### Format 3: what an Earth-size cell says about itself
+
+An Earth-size cell is about 10 km across. That is too coarse to show the river valleys most
+people live in, so each dry land cell says how much of it is which kind of ground. The shares
+are amounts, not places: they say how much of a cell is valley floor, not where in the cell it
+lies. `terrain/shares.py` works them out after the final climate, rivers and lakes, and
+changes nothing else except soil.
+
+The four kinds of ground, worked out in this order:
+
+| kind | what it is |
+|---|---|
+| **floor** | low, flat ground beside a river, stream or lake |
+| **cold** | other ground whose warmest month averages under 10 °C, the usual tree-line rule |
+| **gentle** | the rest, where the ground is flatter than 8.5° (a 15% slope) and could be ploughed |
+| **steep** | the rest |
+
+- **Floor in a cold cell stays floor.** Tell how cold it is from the cell's temperature and
+  `field_floor_height_m`.
+- **The rules are fitted to real land.** The floor width, the spread of heights and the steep
+  share come from rules fitted on 32 real elevation tiles (`scripts/fit_shares.py`). The fitted
+  numbers are in `terrain/share_rules.json`, and the measurements in
+  [earth-radius.md](earth-radius.md), "Share rules refitted on 32 tiles".
+- **Soil** stays one class per cell and describes the ground outside the floor.
+- On the three checked worlds, dry land was 6.9–8.2% floor, 63–67% gentle, 14–18% steep and
+  8–15% cold.
+
+`manifest.json` → `shares` records the rules the shares were made with, the tiles they were
+fitted on, and the share of dry land in each kind, by area.
+
+**Notes for readers of format 3.** BotWorld5, the simulation these worlds are for, would need
+to:
+
+- read format 3, and drop its own share calculations;
+- use real kilometres, a radius of 6,371 km and 82.8 km² a cell, instead of the 649 km planet
+  and 96.3 km² it uses now;
+- decide "too cold for crops" from the height bands;
+- treat floor as land that can be watered from the river when the flow at its
+  `field_floor_river` is large enough;
+- give travel a valley route between a cell and the cell its water drains to
+  (`field_flow_receiver`): the two share a river, so the route can follow the floor, whose
+  width and height give the route's width and slope;
+- settle `move_farm_bonus`, since valleys will not draw people who cannot see the better
+  harvest. Its owner has this planned.
+
+Nothing here changes BotWorld5; these are notes for planning.
 
 ### Which edge does the water cross?
 
@@ -348,9 +449,10 @@ ore = minerals.resources(scores)
 
 ### `manifest.json`
 
-Grid, seed, land fraction, elevation range, every parameter dataclass, the measured
-metrics, the lake table that `field_lake_id` indexes into, and the dates of the twelve
-monthly rows.
+Grid (with its radius and mean cell spacing), seed, land fraction, elevation range, every
+parameter dataclass, the measured metrics, the lake table that `field_lake_id` indexes into,
+and the dates of the twelve monthly rows. An Earth-size world adds `params.size` = `"earth"`
+and the `shares` record above.
 
 ### No rasters
 
@@ -398,6 +500,14 @@ basin floor sits below sea level exactly as the abyssal plain does. A lake is la
 
 Every stage takes a dataclass. Construct one with overrides and pass it in — anything not
 named keeps its default.
+
+**The defaults in this section are the small planet's.** Earth size starts from them and
+changes 36 values. Lengths that are a share of the world (those marked **world-scale**, and
+the climate's `_km` settings) also grow with the radius on their own. `terrain/scale.py` holds
+both sets (`scale.small()` and `scale.earth()`), and says beside each Earth value where it came
+from; most were measured in [earth-radius.md](earth-radius.md). The example below builds the
+small planet. For Earth size, pass `radius_km=6371.0` to `build_goldberg` and take the
+parameters from `scale.earth()`.
 
 ```python
 from terrain import climate, coupled, stage1, stage2
@@ -715,6 +825,8 @@ tiles via `terrain.dem.load_window`. Reference values are measured over **nine**
 1-arcsec tiles — Appalachians, Olympics, Pyrenees, Sahara, Andes, Tien Shan, Amazon,
 Mindanao, Uintas — each a 63 km window:
 
+These figures are the small planet's.
+
 | metric | SRTM, 9 tiles | typical generated |
 |---|---|---|
 | slope–area concavity θ, per basin | 0.293 ± 0.131 (102 basins) | **0.341 ± 0.003** at n=785 |
@@ -741,6 +853,11 @@ enough for three decades of drainage area and small enough to avoid equirectangu
 distortion.
 
 ## Cell size
+
+**This section is about the small planet (`--size small`).** Earth-size cells are 9.81 km
+apart; [earth-radius.md](earth-radius.md) covers what that changes, and the
+[land shares](#format-3-what-an-earth-size-cell-says-about-itself) stand in for the detail a
+10 km cell cannot show.
 
 The grid is dimensionless. Radius only scales `arc_dist`, `edge_len` and `area`, so moving
 from 9.77 km cells to 100 m changed no graph algorithm and no topology. What it changed is
@@ -838,8 +955,29 @@ take it back.
 
 ## Known limitations
 
+### Earth size
+
+Measured on three n=785 worlds, seeds 42, 1 and 149, against the design's targets. The full
+table is in [earth-radius.md](earth-radius.md), "Three Earth-size worlds".
+
+- **The largest river is too small on two seeds:** 1,057, 754 and 625 km³/yr, against at least
+  1,000. The rain is there; the river basins are too small.
+- **Too little floodplain on large rivers:** the floor of rivers draining 1,000 km² or more
+  covers 3.5–4.6% of land, against 5–8%.
+- **Straight-edged basins and grid-aligned rivers.** Wide flats lie in sinking troughs beside
+  mountain belts, and their outlines look straight-sided. Uplift jumps along the lines midway
+  between plate boundaries. Each cell drains to its one steepest neighbour, so rivers run
+  straight along the cell grid. A fix has been suggested to the owner and not decided.
+- **Summers at 30–40 S are about 3 °C too warm:** 25.5–26.4 °C in the warmest month on lowland,
+  against 23.5 °C in real data. The temperature formula gives both hemispheres the same yearly
+  swing, and real southern land is small and surrounded by sea.
+- **Mean land height is a little low:** 349–396 m against a 400–1,000 m target. It is the first
+  target allowed to give way.
+
+### Small planet
+
 Recorded with measurements in [terrain-algorithms.md](terrain-algorithms.md). "The three
-worlds" are seeds 42, 1 and 149 at n=785, December 2026, in that order. They were made just
+worlds" are the small planet's seeds 42, 1 and 149 at n=785, December 2026, in that order. They were made just
 before the sinking limit became a total for the whole run, which moved peaks by under 1% and
 lakes by up to 0.2 points of land at n=256, and has not been run at n=785. Their savanna and
 salt-flat figures are the present rules applied to them.

@@ -21,7 +21,23 @@ const MODES = [
   { key: 'plates', label: 'plates' },
   { key: 'landmasses', label: 'landmasses' },
   { key: 'rock', label: 'rock' },
+  // The land shares inside each cell, fractions 0..1 of it (terrain/shares.py). Only
+  // Earth-size worlds, file format 3, carry them; `share` is the channel of the uSC table.
+  { key: 'floor', label: 'valley floor', share: 0 },
+  { key: 'gentle', label: 'gentle', share: 1 },
+  { key: 'steep', label: 'steep', share: 2 },
+  { key: 'cold', label: 'cold', share: 3 },
 ];
+const SHARE_MODE0 = MODES.findIndex((m) => m.share === 0);   // uMode of the first share layer
+// [title, colour at a whole cell] per share, in channel order.
+const SHARE_LAYERS = [
+  ['valley floor: low, flat ground beside a river, stream or lake', [0.200, 0.780, 0.560]],
+  ['gentle: ground flat enough to plough (under 8.5°)', [0.900, 0.800, 0.330]],
+  ['steep: ground of 8.5° or more', [0.820, 0.360, 0.220]],
+  ['cold: warmest month below 10 °C, outside the floor', [0.860, 0.920, 1.000]],
+];
+const SHARE_BASE = [0.110, 0.120, 0.140];
+const NO_SHARES_REASON = 'only Earth-size worlds (file format 3) carry land shares';
 const VERTS_PER_CELL = 7;
 const INDICES_PER_CELL = 18;
 const POS_SCALE = 32767;
@@ -47,6 +63,8 @@ in float aElevFlat;
 uniform sampler2D uSA;      // elevation, temperature, precipitation, discharge
 uniform sampler2D uSB;      // uplift, river width, lake level, landmass rank
 uniform sampler2D uCodes;   // biome, flags (land|lake<<1|river<<2|rock<<3), koppen+1, plate
+uniform sampler2D uSC;      // share of floor, gentle, steep, cold, 0..1; format 3 only
+uniform float uHasShares;
 uniform int uTexW;
 uniform int uCellOffset;    // first cell of this chunk
 uniform float uExag;
@@ -59,6 +77,8 @@ uniform float uDiff;
 uniform sampler2D uOtherSA;
 uniform sampler2D uOtherSB;
 uniform sampler2D uOtherCodes;
+uniform sampler2D uOtherSC;
+uniform float uOtherHasShares;
 
 flat out int vCell;
 flat out vec4 vA;
@@ -67,6 +87,10 @@ flat out vec4 vC;
 flat out vec4 vOA;
 flat out vec4 vOB;
 flat out vec4 vOC;
+flat out vec4 vS;
+flat out vec4 vOS;
+// Whether this world (x) and the other (y) carry shares at all.
+flat out vec2 vHasS;
 out vec3 vWorld;
 
 void main() {
@@ -76,12 +100,17 @@ void main() {
   vA = texelFetch(uSA, uv, 0);
   vB = texelFetch(uSB, uv, 0);
   vC = floor(texelFetch(uCodes, uv, 0) * 255.0 + 0.5);
+  // A world without shares is bound to a 1x1 stand-in, which must not be read past its edge.
+  vS = uHasShares > 0.5 ? texelFetch(uSC, uv, 0) : vec4(0.0);
   if (uDiff > 0.5) {
     vOA = texelFetch(uOtherSA, uv, 0);
     vOB = texelFetch(uOtherSB, uv, 0);
     vOC = floor(texelFetch(uOtherCodes, uv, 0) * 255.0 + 0.5);
+    vOS = uOtherHasShares > 0.5 ? texelFetch(uOtherSC, uv, 0) : vec4(0.0);
+    vHasS = vec2(uHasShares, uOtherHasShares);
   } else {
-    vOA = vA; vOB = vB; vOC = vC;
+    vOA = vA; vOB = vB; vOC = vC; vOS = vS;
+    vHasS = vec2(uHasShares);
   }
   int flags = int(vC.y);
   bool land = (flags & 1) != 0;
@@ -105,6 +134,9 @@ flat in vec4 vC;
 flat in vec4 vOA;
 flat in vec4 vOB;
 flat in vec4 vOC;
+flat in vec4 vS;
+flat in vec4 vOS;
+flat in vec2 vHasS;
 in vec3 vWorld;
 
 uniform int uMode;
@@ -121,6 +153,8 @@ uniform sampler2D uKoppenPal;
 uniform sampler2D uRockPal;
 uniform sampler2D uLandPal;
 uniform float uLandPalSize;
+uniform vec3 uShareBase;
+uniform vec3 uShareColour;   // the current share layer's colour at a whole cell
 uniform vec3 uRingDir;
 uniform float uRingRadius;
 uniform float uRingOn;
@@ -155,6 +189,11 @@ vec3 hsv(float h, float s, float v) {
   return v * mix(vec3(1.0), k, s);
 }
 
+/** Grey hatching: this world has no value for the layer, which is not the same as zero. */
+vec3 unavailable() {
+  return mod(gl_FragCoord.x + gl_FragCoord.y, 10.0) < 5.0 ? vec3(0.42) : vec3(0.30);
+}
+
 vec3 sea(float e) {
   return mix(SHALLOW, DEEP, clamp(e / min(uElevRange.x, -1.0), 0.0, 1.0));
 }
@@ -186,6 +225,10 @@ vec3 cellColour() {
     return land ? c : mix(c, DEEP, 0.55);
   }
   if (!land) return sea(vA.x);
+  if (uMode >= ${SHARE_MODE0}) {                       // a land share
+    if (vHasS.x < 0.5) return unavailable();
+    return mix(uShareBase, uShareColour, clamp(vS[uMode - ${SHARE_MODE0}], 0.0, 1.0));
+  }
   if (uMode == 1) {
     int k = int(vC.z) - 1;
     return k < 0 ? DEEP : texelFetch(uKoppenPal, ivec2(k, 0), 0).rgb;
@@ -249,6 +292,10 @@ vec3 diffColour() {
   if (!landA && !landB) return DEEP;
   // Land in one world only: no like-for-like value, so say which world has it, dimmed.
   if (landA != landB) return mix(landA ? ONLY_A : ONLY_B, DEEP, 0.45);
+  if (uMode >= ${SHARE_MODE0}) {
+    if (vHasS.x < 0.5 || vHasS.y < 0.5) return unavailable();
+    return diverge((vOS[uMode - ${SHARE_MODE0}] - vS[uMode - ${SHARE_MODE0}]) / R);
+  }
   if (uMode == 1) return vOC.z == vC.z ? SAME : CHANGED;
   if (uMode == 2) return vOC.x == vC.x ? SAME : CHANGED;
   if (uMode == 9) return (int(vOC.y) >> 3) == (int(vC.y) >> 3) ? SAME : CHANGED;
@@ -364,6 +411,9 @@ function dataTexture(data, texW, type) {
   return tex;
 }
 
+// Bound in place of the shares of a world that has none: a sampler must always be bound.
+const NO_SHARES_TEX = dataTexture(new Float32Array(4), 1, THREE.FloatType);
+
 function paletteTexture(colours) {
   const data = new Uint8Array(Math.max(1, colours.length) * 4);
   colours.forEach((c, i) => data.set([...c.map((v) => Math.round(v * 255)), 255], i * 4));
@@ -396,6 +446,9 @@ async function loadWorld(name, onStatus) {
   const sA = view(Float32Array, 'scalarsA').slice();
   const sB = view(Float32Array, 'scalarsB').slice();
   const codes = view(Uint8Array, 'codes').slice();
+  // Format 3 only: the four shares (fractions of the cell) and the floor width, in metres.
+  const sC = meta.shares ? view(Float32Array, 'scalarsC').slice() : null;
+  const floorWidth = meta.shares ? view(Float32Array, 'floorWidth').slice() : null;
   const elevSmooth = view(Int16Array, 'elevSmooth');
   const elevFlat = view(Int16Array, 'elevFlat');
 
@@ -403,6 +456,8 @@ async function loadWorld(name, onStatus) {
     uSA: { value: dataTexture(sA, texW, THREE.FloatType) },
     uSB: { value: dataTexture(sB, texW, THREE.FloatType) },
     uCodes: { value: dataTexture(codes, texW, THREE.UnsignedByteType) },
+    uSC: { value: sC ? dataTexture(sC, texW, THREE.FloatType) : NO_SHARES_TEX },
+    uHasShares: { value: sC ? 1 : 0 },
     uTexW: { value: texW },
     uRadiusM: { value: meta.stats.radiusKm * 1000 },
     uDiff: { value: 0 },
@@ -412,6 +467,8 @@ async function loadWorld(name, onStatus) {
   own.uOtherSA = { value: own.uSA.value };
   own.uOtherSB = { value: own.uSB.value };
   own.uOtherCodes = { value: own.uCodes.value };
+  own.uOtherSC = { value: own.uSC.value };
+  own.uOtherHasShares = { value: own.uHasShares.value };
   const free = function () { this.array = new Int16Array(0); };
   const group = new THREE.Group();
   const parts = geom.chunks.map((ch) => {
@@ -445,7 +502,7 @@ async function loadWorld(name, onStatus) {
     return seen;
   };
   return {
-    name, meta, geom, own, mesh: group, parts, sA, sB, codes,
+    name, meta, geom, own, mesh: group, parts, sA, sB, codes, sC, floorWidth,
     biomesPresent: present(0, 0), koppenPresent: present(2, 1), rockPresent: present(1, 0, 3),
     usePick(on) {
       for (const p of parts) p.mesh.material = on ? p.pickMaterial : p.material;
@@ -464,6 +521,7 @@ async function loadWorld(name, onStatus) {
         p.pickMaterial.dispose();
       }
       for (const u of [own.uSA, own.uSB, own.uCodes]) u.value.dispose();
+      if (own.uSC.value !== NO_SHARES_TEX) own.uSC.value.dispose();
     },
   };
 }
@@ -502,6 +560,8 @@ const shared = {
   uRingRadius: { value: 0.02 },
   uRingOn: { value: 0 },
   uDiffRange: { value: 1 },
+  uShareBase: { value: new THREE.Vector3(...SHARE_BASE) },
+  uShareColour: { value: new THREE.Vector3(1, 1, 1) },
 };
 
 function makeCamera() {
@@ -582,10 +642,13 @@ for (const [i, m] of MODES.entries()) {
   b.addEventListener('click', () => setMode(i));
   modesEl.append(b);
 }
+updateShareButtons();
 
 function setMode(i) {
   modeIndex = i;
   shared.uMode.value = i;
+  const share = MODES[i].share;
+  if (share !== undefined) shared.uShareColour.value.set(...SHARE_LAYERS[share][1]);
   [...modesEl.children].forEach((b, j) => b.classList.toggle('on', j === i));
   updateRanges();
   applyDiff();
@@ -699,11 +762,23 @@ function afterWorldsChanged() {
   }
   updateRanges();
   applyDiff();
+  updateShareButtons();
   renderStats();
   renderLegend();
   saveUrl();
   resize();
   if (ws.length && !cameraFitted) { cameraFitted = true; fitCamera(); }
+}
+
+/** The share layers are disabled while no loaded world carries shares, and say why. */
+function updateShareButtons() {
+  const any = loadedWorlds().some((w) => w.meta.shares);
+  MODES.forEach((m, j) => {
+    if (m.share === undefined) return;
+    const b = modesEl.children[j];
+    b.disabled = !any;
+    b.title = any ? SHARE_LAYERS[m.share][0] : `unavailable: ${NO_SHARES_REASON}`;
+  });
 }
 
 /** Back the camera off until the whole globe fits the narrower of its two field-of-view axes. */
@@ -756,6 +831,8 @@ function applyDiff() {
     w.own.uOtherSA.value = src.uSA.value;
     w.own.uOtherSB.value = src.uSB.value;
     w.own.uOtherCodes.value = src.uCodes.value;
+    w.own.uOtherSC.value = src.uSC.value;
+    w.own.uOtherHasShares.value = src.uHasShares.value;
   }
   if (diffActive) shared.uDiffRange.value = diffRange(MODES[modeIndex].key);
 }
@@ -767,6 +844,8 @@ function diffRange(key) {
   const B = pB.world;
   const n = A.meta.cells;
   const step = Math.max(1, Math.floor(n / 200000));
+  const share = MODES.find((m) => m.key === key)?.share;
+  if (share !== undefined && !(A.sC && B.sC)) return 1;
   const vals = [];
   for (let i = 0; i < n; i += step) {
     const both = (A.codes[i * 4 + 1] & 1) && (B.codes[i * 4 + 1] & 1);
@@ -777,6 +856,7 @@ function diffRange(key) {
     else if (key === 'precipitation') d = Math.log2(Math.max(A.sA[i * 4 + 2], 1) / Math.max(B.sA[i * 4 + 2], 1));
     else if (key === 'discharge') d = Math.log2(Math.max(A.sA[i * 4 + 3], 1e-9) / Math.max(B.sA[i * 4 + 3], 1e-9));
     else if (key === 'uplift') d = A.sB[i * 4] - B.sB[i * 4];
+    else if (share !== undefined) d = A.sC[i * 4 + share] - B.sC[i * 4 + share];
     else return 1;
     vals.push(Math.abs(d));
   }
@@ -796,6 +876,18 @@ function renderDiffLegend() {
   const R = shared.uDiffRange.value;
   const units = { elevation: ['m', 0], temperature: ['°C', 1], uplift: ['m/Myr', 1] };
   const mixed = [[DIM(ONLY_A), 'land in A only'], [DIM(ONLY_B), 'land in B only']];
+  const share = MODES[modeIndex].share;
+  if (share !== undefined) {
+    if (!(pA.world.sC && pB.world.sC)) {
+      swatches(`A − B ${MODES[modeIndex].label}`, [[[0.36, 0.36, 0.36], `hatched: ${NO_SHARES_REASON}`]]);
+      return;
+    }
+    gradient(`A − B ${MODES[modeIndex].label}, share of the cell: red where A has more`, DIVERGE,
+      `−${fmt(R * 100, 1)} points`, `+${fmt(R * 100, 1)} points`);
+    legendEl.insertAdjacentHTML('beforeend',
+      '<div class="title">land in one world only: orange for A, blue for B, dimmed</div>');
+    return;
+  }
   if (units[key]) {
     const [u, d] = units[key];
     gradient(`A − B ${key}: red where A is higher`, DIVERGE, `−${fmt(R, d)} ${u}`, `+${fmt(R, d)} ${u}`);
@@ -913,6 +1005,16 @@ function renderLegend() {
   } else if (key === 'uplift') {
     gradient('tectonic uplift rate', [[0.20, 0.35, 0.75], [0.85, 0.85, 0.85], [0.93, 0.62, 0.25], [0.62, 0.08, 0.10]],
       `${fmt(r.x)} m/Myr`, `${fmt(r.y)} m/Myr`);
+  } else if (MODES[modeIndex].share !== undefined) {
+    const [title, colour] = SHARE_LAYERS[MODES[modeIndex].share];
+    gradient(`${title}; share of the cell`, [SHARE_BASE, colour], '0%', '100%');
+    const without = panels.filter((p) => p.world && !p.world.meta.shares);
+    if (without.length) {
+      legendEl.insertAdjacentHTML('beforeend', `<div class="title">hatched${ws.length > 1
+        ? ` (${without.map((p) => p.slot.toUpperCase()).join(', ')})` : ''}: ${NO_SHARES_REASON}</div>`);
+    }
+    legendEl.insertAdjacentHTML('beforeend',
+      '<div class="title">with "rivers" ticked, river cells show the river: untick it to see their shares</div>');
   } else if (key === 'plates') {
     legendEl.innerHTML = '<div class="title">tectonic plates — one colour each, dimmed over ocean</div>';
   } else {
@@ -1008,7 +1110,21 @@ function describe(w, cell) {
     uplift: `${fmt(b(0), 1)} m/Myr`,
     plate: String(c(3)),
     landmass: rank > 0 ? `#${rank} (${pct(w.meta.stats.landShares[rank - 1] ?? 0)} of land)` : '—',
+    ...shareRows(w, cell, land && !lake),
   };
+}
+
+/** The four shares and the floor width. A format 2 world has none: say so, never show 0. */
+function shareRows(w, cell, dry) {
+  const out = {};
+  const na = 'n/a (format 2)';
+  MODES.filter((m) => m.share !== undefined).forEach((m) => {
+    out[m.label] = !w.sC ? na : dry ? `${(w.sC[cell * 4 + m.share] * 100).toFixed(1)}%` : '—';
+  });
+  const fw = w.floorWidth ? w.floorWidth[cell] : 0;
+  out['floor width'] = !w.floorWidth ? na
+    : !dry ? '—' : fw >= 1000 ? `${(fw / 1000).toFixed(2)} km` : `${fw.toFixed(0)} m`;
+  return out;
 }
 
 /** A - B at one cell, for the inspector's third column. Precipitation as a ratio, since it
@@ -1024,6 +1140,11 @@ function deltas(A, B, cell) {
     uplift: signed(b(A, 0) - b(B, 0), 1, 'm/Myr'),
   };
   if (land(A) && land(B) && a(B, 2) > 0) out.precipitation = `×${(a(A, 2) / a(B, 2)).toFixed(2)}`;
+  if (land(A) && land(B) && A.sC && B.sC) {
+    for (const m of MODES.filter((x) => x.share !== undefined)) {
+      out[m.label] = signed((A.sC[cell * 4 + m.share] - B.sC[cell * 4 + m.share]) * 100, 1, 'pts');
+    }
+  }
   return out;
 }
 

@@ -1,23 +1,23 @@
 # Earth radius: what happens if the sphere is full size
 
-**Status: an experiment, not a change.** No generator parameter was altered. The one code
-change it led to, a fix for slope exponents other than 1, leaves today's worlds identical. Four
-n=785 worlds were run on 2026-12-13 from the code at commit `b443bb6`, all with seed 42.
-The generator has changed since: uplift, climate, ice, lakes and sediment, and
-`river_full_area_km2` no longer exists. The scripts still run, but will not reproduce these
-numbers; for that, use commit `1056f0c`. The exception is
+**Status: Earth size is now the default.** This document began as an experiment that changed
+no setting. On 2026-12-15 the owner decided to move Terrain to Earth size, under the design in
+[docs/superpowers/specs/2026-12-15-earth-scale-terrain-design.md](docs/superpowers/specs/2026-12-15-earth-scale-terrain-design.md).
+The sections from [Rain at Earth size](#rain-at-earth-size) on record how the Earth-size
+settings in `terrain/scale.py` were chosen and checked. The [Recommendation](#recommendation)
+is current.
+
+**The early sections are kept as measured.** Four n=785 worlds were run on 2026-12-13 from the
+code at commit `b443bb6`, all with seed 42. The generator has changed since: uplift, climate,
+ice, lakes and sediment, and `river_full_area_km2` no longer exists. The scripts still run, but
+will not reproduce those numbers; for that, use commit `1056f0c`. The exception is
 [Rerun on the present generator](#rerun-on-the-present-generator), made on 2026-12-15.
 
-> **Superseded advice.** On 2026-12-15 the owner decided to move Terrain to Earth scale, so the
-> recommendation below no longer applies. The approved design is
-> [docs/superpowers/specs/2026-12-15-earth-scale-terrain-design.md](docs/superpowers/specs/2026-12-15-earth-scale-terrain-design.md).
-> The measurements stand.
-
-**Question:** the world fixes its cell size at 100 m, which gives a radius of 64.9 km at
+**Question:** the world then fixed its cell size at 100 m, which gives a radius of 64.9 km at
 n=785. What if the radius is Earth's instead? What has to be retuned, and what happens to
 relief and rivers?
 
-**Short answer:**
+**Short answer, from that first experiment:**
 
 - Cells become **9.81 km** apart, and about 20 parameters need new values.
 - Retuned, the world has **more** relief, not less: peaks near 10 km against 2.3 km. It is
@@ -28,13 +28,15 @@ relief and rivers?
   erosion from 1 to 2 at both scales lifted mean land height at 10 km from 57 m to 412 m and gave
   plains real relief. Rain that jumps between neighbouring cells is the main problem left. See
   [Inside a 10 km cell](#inside-a-10-km-cell).
-- **Recommendation: don't move the main world to Earth radius at n=785.** It suits a
-  whole-planet map of climate zones, continents and major basins, and would be better as a
-  separate preset. See [Recommendation](#recommendation).
+- The experiment advised against moving the main world to Earth radius. That advice is out of
+  date: the rain, the land shares and the temperatures have since been rebuilt for Earth size,
+  and it is the default. **The current recommendation is to use Earth size for the main world
+  at n=785**, knowing what it still misses. See [Recommendation](#recommendation).
 
 [terrain-algorithms.md](terrain-algorithms.md) ("Cell size: why the sphere shrank to 64.9 km")
 records why the repo left Earth radius in commit `b51bf30`. This document measures the way
-back with today's code, and the result supports that decision.
+back. At first the result supported leaving; the work recorded from
+[Rain at Earth size](#rain-at-earth-size) on is what changed that.
 
 ---
 
@@ -1117,28 +1119,41 @@ against shaded slopes, are not modelled either.
 
 ## Recommendation
 
-**Stay at 100 m cells for any world meant to be explored up close.** Earth radius at n=785
-gives up valleys, hillsides and rivers as places, needs about 20 parameters retuned and a fix
-to the rainfall check, and still has lowlands far below Earth's.
+**Use Earth size, the default, for the main world at n=785.** The rain, the land shares and the
+temperatures were rebuilt for it, and three seeds were checked against the design's targets
+(see [Three Earth-size worlds](#three-earth-size-worlds)). Each cell is about 10 km across, so
+valleys and hillsides are not places on the map; the land shares say how much of each cell
+they cover instead.
 
-**Use Earth radius only for whole-planet maps**, where 10 km cells are enough. Make it a
-separate preset so the current world is untouched. Before relying on it:
+What a world costs, measured on seeds 1 and 149: 42 and 40 minutes on 10 threads, at most
+9.83 GB of memory, and a `world.npz` of about 475 MB.
 
-1. Fix the first-pass rainfall check, rather than waiving it.
-2. Try a slope exponent of 2, which raised mean land height from 57 m to 412 m, then retune
-   `K` and `u_max_m_per_myr` against real land.
-3. Check `max_subsidence_m` and `max_amplitude_m`, which are a guess and untested, and the
-   troughs beside mountain belts, which sink to that limit with deposition off.
-4. Run more seeds.
-5. Fix cell-to-cell rainfall before using within-cell shares. See
-   [What building it would take](#what-building-it-would-take).
+Use `--size small` only to remake or compare the 100 m-cell worlds. Its files are unchanged.
 
-**If the world only feels too small, try a middle size.** At n=785, 1 km cells give a radius
-of about 650 km, ten times today's. A cell would be 0.86 km², near the top of the 0.01–1 km²
-channel-head range, so expect most hillslope detail to go there too. This is untested.
+**Known misses.** These hold on the three checked worlds:
+
+- **The largest river is too small on two seeds:** 1,057, 754 and 625 km³/yr (seeds 42, 1
+  and 149), against at least 1,000. The rain is there; the basins are too small.
+- **Too little floodplain on large rivers:** the floor of rivers draining 1,000 km² or more
+  covers 3.5–4.6% of land, against 5–8%.
+- **Straight-edged basins and grid-aligned rivers.** Wide flats lie in sinking troughs beside
+  mountain belts, and their outlines look straight-sided. Uplift jumps along the lines midway
+  between plate boundaries. Each cell drains to its one steepest neighbour, so rivers run
+  straight along the cell grid. A fix has been suggested to the owner and not decided.
+- **Summers at 30–40 S are about 3 °C too warm:** 25.5–26.4 °C in the warmest month on
+  lowland, against 23.5 °C in the CRU data. The formula gives both hemispheres the same yearly
+  swing; real southern land is small and surrounded by sea.
+- **Mean land height is a little low:** 349–396 m against 400–1,000 m. It is the first target
+  allowed to give way.
+
+The first experiment's advice, to stay at 100 m cells and use Earth radius only for
+whole-planet maps, was written before this work and no longer applies.
 
 ## Limits of this evidence
 
+- **The Earth-size settings were checked on three seeds** (42, 1 and 149), all with one command
+  line (`--preset continents` and the bigger-landmass flags). No other preset is measured here at
+  Earth size. The points below are about the first experiment.
 - **One seed**, with the default `earth` preset. How much these numbers vary between seeds at
   Earth radius is unknown.
 - **Not fully settled.** The retuned worlds still moved by about 32 m on average in the last

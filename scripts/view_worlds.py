@@ -18,8 +18,9 @@ it is two globes rather than one game board, so:
 
 Exports are cached in data/viewer_cache/ -- never beside the world, so a shared Data folder is
 only ever read -- and rebuilt whenever world.npz changes or EXPORT_VERSION does. One takes a
-few seconds at n=256 and about a minute at n=785, where the cache is ~0.4 GB per world plus
-~0.26 GB of geometry shared by every world on that grid.
+few seconds at n=256 and under a minute at n=785, where the cache is ~0.4 GB per world (0.52 GB
+for an Earth-size world, whose land shares add a fourth table) plus ~0.26 GB of geometry shared
+by every world on that grid.
 """
 
 from __future__ import annotations
@@ -44,7 +45,7 @@ from terrain.grid import Grid, build_goldberg  # noqa: E402
 VIEWER_DIR = ROOT / "viewer"
 DATA_DIR = ROOT / "data"
 CACHE_DIR = DATA_DIR / "viewer_cache"
-EXPORT_VERSION = 3
+EXPORT_VERSION = 4
 POS_SCALE = 32767.0
 # Cells per pass. A whole n=785 grid at once would hold several (6.2M, 6, 3) float64
 # temporaries, ~0.9 GB each.
@@ -165,11 +166,16 @@ def export_geometry(grid, path):
 # --------------------------------------------------------------------------------------
 
 # Only the fields drawn here: an n=785 world.npz also carries the seasonal climate.
-FIELDS = ("_n", "_radius_km", "_seed", "field_elevation", "field_land_mask",
+FIELDS = ("_format", "_n", "_radius_km", "_seed", "field_elevation", "field_land_mask",
           "field_lake_mask", "field_river_width_m", "field_temperature_c",
           "field_precipitation_mm", "field_discharge_km3_per_yr", "field_uplift",
           "field_lake_level_m", "field_koppen", "field_biome", "field_plate_id",
-          "field_rock")
+          "field_rock",
+          # Format 3 only: the land shares inside each cell, `terrain/shares.py`.
+          "field_share_floor", "field_share_gentle", "field_share_steep", "field_share_cold",
+          "field_floor_width_m")
+SHARE_FIELDS = ("field_share_floor", "field_share_gentle", "field_share_steep",
+                "field_share_cold")
 
 
 def _palette(module):
@@ -282,6 +288,13 @@ def export_world(world_dir, out_dir, name):
     # The per-cell tables go out already padded to the square texture the page uploads them
     # as, so it can hand the bytes to WebGL without making a second, padded copy.
     tex_w = int(np.ceil(np.sqrt(cells)))
+    # Format 3 says what share of each cell is floor, gentle, steep and cold. A format 2 world
+    # has none, and ships none: the page shows those layers as unavailable, not as zero.
+    fmt = int(f["_format"]) if "_format" in f else 1
+    has_shares = all(k in f for k in SHARE_FIELDS)
+    if has_shares:
+        scalars_c = np.stack([f[k].astype(np.float64) / 65535.0 for k in SHARE_FIELDS], axis=1)
+        floor_width = f.get("field_floor_width_m", zero)
 
     def padded(a):
         out = np.zeros((tex_w * tex_w, a.shape[1]), a.dtype)
@@ -303,9 +316,14 @@ def export_world(world_dir, out_dir, name):
                 e[:, 0] = z[ids]
                 e[:, 1:] = corner_elevation(z, grid.neighbours, ids, how)
                 fh.write(np.clip(np.rint(e), -32767, 32767).astype("<i2").tobytes())
-        for section, arr in (("scalarsA", _f32(padded(scalars_a))),
-                             ("scalarsB", _f32(padded(scalars_b))),
-                             ("codes", padded(codes))):
+        tables = [("scalarsA", _f32(padded(scalars_a))),
+                  ("scalarsB", _f32(padded(scalars_b))),
+                  ("codes", padded(codes))]
+        if has_shares:
+            # Fractions 0..1 of the cell, as a fourth texture; the floor width is read by the
+            # inspector only, so it goes out unpadded.
+            tables += [("scalarsC", _f32(padded(scalars_c))), ("floorWidth", _f32(floor_width))]
+        for section, arr in tables:
             start(section, arr.size)
             fh.write(np.ascontiguousarray(arr).tobytes())
     tmp.replace(out_dir / "world.bin")
@@ -319,6 +337,8 @@ def export_world(world_dir, out_dir, name):
         "name": name,
         "cells": cells,
         "texW": tex_w,
+        "format": fmt,
+        "shares": has_shares,
         "geometry": key,
         "sections": sections,
         "stats": world_stats(f, man, grid, land, areas),

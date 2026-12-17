@@ -29,6 +29,7 @@ select, button {
 select { max-width: 260px; }
 button:hover, select:hover { border-color: #3a4c63; }
 #modes button.on { background: var(--button-on); border-color: #58708f; }
+#modes button:disabled { opacity: 0.45; cursor: not-allowed; }
 .toggles label { display: flex; gap: 4px; align-items: center; color: var(--muted); cursor: pointer; }
 .slider input { width: 110px; }
 output { min-width: 3.4em; color: var(--text); font-variant-numeric: tabular-nums; }
