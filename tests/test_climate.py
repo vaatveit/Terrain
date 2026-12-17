@@ -1228,3 +1228,50 @@ def test_a_lake_rains_no_more_than_it_evaporates(inland_sea):
     pet = hydrology.potential_evapotranspiration(wet.temperature_c, hydrology.HydrologyParams())
     extra = ((wet.precipitation_mm - dry.precipitation_mm) * g.area)[lake].sum()
     assert 0.0 < extra < (pet * g.area)[lake].sum()
+
+
+# --------------------------------------------------------------------------------------
+# Seasons follow the land around (Earth size)
+# --------------------------------------------------------------------------------------
+
+
+def _cap(g, deg, lat=0.0):
+    """Cells within `deg` of the point at (lat, 0 E)."""
+    la = np.radians(lat)
+    return g.xyz @ np.array([np.cos(la), 0.0, np.sin(la)]) > np.cos(np.radians(deg))
+
+
+def test_land_share_runs_from_open_sea_to_the_heart_of_a_continent():
+    g = build_goldberg(48, radius_km=6371.0)
+    n = g.cell_count
+    assert climate.land_share(g, np.ones(n, bool), 2000.0) == pytest.approx(1.0)
+    assert not climate.land_share(g, np.zeros(n, bool), 2000.0).any()
+    big, islet = _cap(g, 40.0, 45.0), _cap(g, 4.0, 45.0)
+    at = np.argmax(g.xyz @ np.array([np.cos(np.pi / 4), 0.0, np.sin(np.pi / 4)]))
+    heart, lone = (climate.land_share(g, m, 2000.0)[at] for m in (big, islet))
+    assert heart > 0.8 and lone < 0.1
+
+
+def test_small_lands_in_a_wide_sea_have_milder_seasons():
+    """Two worlds, one cell, the same latitude, height and distance to the coast: the one
+    with little land round it swings less. With the term off they are alike."""
+    import dataclasses
+
+    g = build_goldberg(48, radius_km=6371.0)
+    n = g.cell_count
+    coast = np.full(n, 300.0, dtype=np.float32)
+    at = np.argmax(g.xyz @ np.array([np.cos(np.pi / 4), 0.0, np.sin(np.pi / 4)]))
+
+    def swing(p, mask):
+        share = climate.land_share(g, mask, 2000.0)
+        mi = climate._mean_annual_insolation(g.lat, p)
+        t = [climate.temperature(g, np.zeros(n), coast, p, decl_deg=d, mean_insol=mi,
+                                 land_mask=np.ones(n, bool), land_share=share)[0][at]
+             for d in (-20.0, 20.0)]
+        return abs(t[1] - t[0])
+
+    on = dataclasses.replace(climate.ClimateParams(), seasonal_land_share=1.0)
+    big, small = _cap(g, 40.0, 45.0), _cap(g, 6.0, 45.0)
+    assert swing(on, small) < 0.75 * swing(on, big)
+    off = climate.ClimateParams()
+    assert off.seasonal_land_share == 0.0 and swing(off, small) == swing(off, big)

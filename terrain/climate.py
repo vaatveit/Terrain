@@ -106,8 +106,8 @@ class ClimateParams:
     t_equator_c: float = 27.0
     t_pole_c: float = -25.0
     # Exponent of cos(latitude) in the annual profile. 1.5 is the small planet's and the
-    # default. Earth size uses 1.08: fitted to CRU CL 2.0 land temperatures (Task 5d), it
-    # also puts the zonal-mean sea within about 2 C of HadCRUT's open sea from 45 S to 45 N,
+    # default. Earth size uses 1.19: fitted to CRU CL 2.0 land temperatures, it
+    # also puts the zonal-mean sea within about 2 C of the real open sea from 50 S to 50 N,
     # where 1.5 ran 2-5 C cold at 25-45 degrees.
     profile_power: float = 1.5
     lapse_rate_c_per_km: float = 6.5      # standard environmental lapse rate
@@ -397,6 +397,12 @@ class ClimateParams:
     # 1.8x deep inland against 0.35x at sea is what opens a thermal low over a summer
     # continent, and without it there is no monsoon to deflect anything.
     seasonal_continentality: float = 0.8
+    # ...and per share of land within about `land_share_km` (`land_share`), in kilometres on
+    # the planet itself. Distance to the coast alone gave small southern lands the swing of
+    # northern ones: at 40-50 S the warmest month came out 5 C too warm against CRU CL 2.0.
+    # Off at 0.
+    seasonal_land_share: float = 0.0
+    land_share_km: float = 2000.0
     sea_seasonal_damping: float = 0.35
     # Fraction of rain over land that evapotranspires and rains again further inland.
     # Without it, every drop that falls on a continent must have arrived from the coast,
@@ -647,8 +653,61 @@ def _mean_annual_insolation(lat_deg, p: ClimateParams, samples=24):
     return total / samples
 
 
+LAND_SHARE_BIN_DEG = 2.0
+
+
+@njit(cache=True, parallel=True)
+def _smooth_bins(at, land, total, radians, out):
+    for i in prange(at.shape[0]):
+        a = b = 0.0
+        for j in range(at.shape[0]):
+            if total[j] <= 0.0:
+                continue
+            c = at[i, 0] * at[j, 0] + at[i, 1] * at[j, 1] + at[i, 2] * at[j, 2]
+            d = np.arccos(min(1.0, max(-1.0, c))) / radians
+            if d < 6.0:
+                w = np.exp(-0.5 * d * d)
+                a += w * land[j]
+                b += w * total[j]
+        out[i] = a / b if b > 0.0 else 0.0
+
+
+def land_share(grid, land_mask, scale_km):
+    """(N,) f64 0..1: share of land around each cell, under a Gaussian of `scale_km`.
+
+    Worked on 2-degree boxes and read back between their centres, which a scale of hundreds
+    of kilometres does not notice. `grid` needs `lat`, `lon`, `area` and `radius_km`.
+    """
+    d = LAND_SHARE_BIN_DEG
+    rows, cols = int(180 / d), int(360 / d)
+    lat = np.asarray(grid.lat, dtype=np.float64)
+    lon = np.asarray(grid.lon, dtype=np.float64)
+    y, x = (lat + 90.0) / d, ((lon + 180.0) % 360.0) / d
+    box = (np.minimum(y.astype(np.int64), rows - 1) * cols
+           + np.minimum(x.astype(np.int64), cols - 1))
+    area = np.asarray(grid.area, dtype=np.float64)
+    total = np.bincount(box, weights=area, minlength=rows * cols)
+    land = np.bincount(box, weights=area * np.asarray(land_mask, dtype=bool),
+                       minlength=rows * cols)
+    la = np.radians((np.repeat(np.arange(rows), cols) + 0.5) * d - 90.0)
+    lo = np.radians((np.tile(np.arange(cols), rows) + 0.5) * d - 180.0)
+    at = np.column_stack([np.cos(la) * np.cos(lo), np.cos(la) * np.sin(lo), np.sin(la)])
+    out = np.empty(rows * cols)
+    _smooth_bins(at, land, total, float(scale_km) / float(grid.radius_km), out)
+    out = out.reshape(rows, cols)
+
+    y, x = np.clip(y - 0.5, 0.0, rows - 1.0), x - 0.5
+    r = np.minimum(y.astype(np.int64), rows - 2)
+    c = np.floor(x).astype(np.int64)
+    fy, fx = y - r, x - c
+    c0, c1 = c % cols, (c + 1) % cols
+    return ((1 - fy) * ((1 - fx) * out[r, c0] + fx * out[r, c1])
+            + fy * ((1 - fx) * out[r + 1, c0] + fx * out[r + 1, c1]))
+
+
 def temperature(grid, elevation_m, coast_distance_km, p: ClimateParams,
-                maritime_anom=None, decl_deg=0.0, mean_insol=None, land_mask=None):
+                maritime_anom=None, decl_deg=0.0, mean_insol=None, land_mask=None,
+                land_share=None):
     """Latitude insolation, elevation lapse rate, continentality, and ocean heat transport.
 
     Continentality affects the annual MEAN, not only the seasonal swing. The latitude
@@ -684,7 +743,9 @@ def temperature(grid, elevation_m, coast_distance_km, p: ClimateParams,
         departure = (equilibrium_temperature(grid, p, decl_deg, mean_insol)
                      - equilibrium_temperature(grid, p, 0.0))
         amplitude = np.where(np.asarray(land_mask),
-                             1.0 + p.seasonal_continentality * inland,
+                             1.0 + p.seasonal_continentality * inland
+                             + (0.0 if land_share is None
+                                else p.seasonal_land_share * np.asarray(land_share)),
                              p.sea_seasonal_damping)
         t += (amplitude - 1.0) * departure
 
@@ -2109,6 +2170,8 @@ class ClimateSetup:
                                  np.empty(grid.cell_count, dtype=np.int32), cap)
         dist[dist > 1e29] = cap
         self.coast_distance_km = dist
+        self.land_share = (land_share(grid, self.land_mask, self.params.land_share_km)
+                           if self.params.seasonal_land_share != 0.0 else None)
         self._mean_insol = None
         self._anomalies = {}
         self._water = None
@@ -2194,7 +2257,7 @@ def compute_climate(grid, elevation_m, land_mask, params: ClimateParams = None,
     t, seasonality = temperature(grid, elevation_m, setup.water_distance_km(lake_mask), p,
                                  maritime_anom=maritime, decl_deg=decl_deg,
                                  mean_insol=setup.mean_insol if decl_deg != 0.0 else None,
-                                 land_mask=land_mask)
+                                 land_mask=land_mask, land_share=setup.land_share)
     wind = monsoon_wind(grid, land_mask, sea_level_temperature(t, elevation_m, p), p,
                         decl_deg=decl_deg, meander=setup.meander)
     precip, moisture = precipitation(grid, elevation_m, land_mask, t, wind, p,

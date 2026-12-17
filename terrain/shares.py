@@ -269,7 +269,7 @@ def valley_floor(grid, z, land, lake, receiver, discharge_km3, rules: ShareRules
 # --------------------------------------------------------------------------------------
 
 
-LAPSE_C_PER_M = 0.0065
+LAPSE_C_PER_KM = 6.5          # unless the caller's climate cools at another rate
 TREE_LINE_C = 10.0
 FULL_FLOOR = 0.999            # floor share above which the bands sit at the floor
 
@@ -365,11 +365,11 @@ def steep_fraction(z, spread_m, rules: ShareRules | None = None) -> np.ndarray:
 
 
 def split_dry_ground(z, spread_m, floor_share, warmest_month_c, rules: ShareRules | None = None,
-                     dry=None):
+                     dry=None, lapse_c_per_km=LAPSE_C_PER_KM):
     """Split the ground outside the floor into (gentle, steep, cold), each (N,) f64.
 
     Cold ground is where the warmest month averages below 10 C: from height
-    z + (warmest_month_c - 10) / 0.0065 up, turned into a rank u_cold by inverting the
+    z + (warmest_month_c - 10) / lapse up, turned into a rank u_cold by inverting the
     profile. Floor takes the lowest ranks and stays floor even where cold, so
     cold = 1 - max(u_cold, floor). Where the cell is below 10 C even at its lowest ground
     u_cold is 0; where it has no inside spread (a one-cell island) it is level, so cold is
@@ -385,7 +385,7 @@ def split_dry_ground(z, spread_m, floor_share, warmest_month_c, rules: ShareRule
     warm = np.asarray(warmest_month_c, dtype=np.float64)
     inside = _inside_spread(z, spread_m, rules)
 
-    above_m = (warm - TREE_LINE_C) / LAPSE_C_PER_M      # tree line over the cell's mean
+    above_m = (warm - TREE_LINE_C) / (lapse_c_per_km / 1000.0)      # tree line over the cell's mean
     level = inside <= 0.0
     q = above_m / np.where(level, 1.0, inside)
     base = np.clip(q * _profile_scale(p) + 1.0 / (p + 1.0), 0.0, 1.0)
@@ -447,12 +447,13 @@ def _rain_spread(neighbours, dry, precipitation_mm):
 
 
 def zones(grid, z, land, lake, floor_share, floor_height_m, band_height_m, temperature_season,
-          precipitation_season, precipitation_mm, rules: ShareRules | None = None):
+          precipitation_season, precipitation_mm, rules: ShareRules | None = None,
+          lapse_c_per_km=LAPSE_C_PER_KM):
     """Up to three Koppen zones in each dry land cell: (zone_code (3, N) i8, zone_share (3, N) u8).
 
     Each dry cell is split into 5 heights x 3 rain levels = 15 parts. The heights are the
     floor and the four bands (weights floor share, then (1 - floor share) / 4 each), with
-    temperature shifted 6.5 C per km from the cell's height `z`. The rain levels scale every
+    temperature shifted `lapse_c_per_km` from the cell's height `z`. The rain levels scale every
     season's rain and the annual total by exp(-sqrt(3) s), 1, exp(+sqrt(3) s) (weights 1/6,
     2/3, 1/6), divided by their weighted mean so the cell keeps its rain; s is `rain_gain`
     x the SD of log annual rain over the cell and its dry land neighbours (0 with none).
@@ -492,7 +493,7 @@ def zones(grid, z, land, lake, floor_share, floor_height_m, band_height_m, tempe
         factor /= (rain_w[:, None] * factor).sum(axis=0)
         # Parts ordered (height, rain, cell); seasons first as koppen takes them.
         t = (t_season[:, c][:, None, None, :]
-             - LAPSE_C_PER_M * (h - z[c])[None, :, None, :])
+             - lapse_c_per_km / 1000.0 * (h - z[c])[None, :, None, :])
         t = np.broadcast_to(t, (t_season.shape[0], 5, 3, m)).reshape(-1, 15 * m)
         p = (p_season[:, c][:, None, None, :] * factor[None, None, :, :])
         p = np.broadcast_to(p, (p_season.shape[0], 5, 3, m)).reshape(-1, 15 * m)
@@ -533,7 +534,7 @@ def warmest_month_c(temperature_season) -> np.ndarray:
 
 def compute(grid, z, land, lake, receiver, discharge_km3, temperature_season,
             precipitation_season, precipitation_mm, rules: ShareRules | None = None,
-            drainage_km2=None) -> dict[str, np.ndarray]:
+            drainage_km2=None, lapse_c_per_km=LAPSE_C_PER_KM) -> dict[str, np.ndarray]:
     """Every land-share field of the design's Part 5, keyed by its field name.
 
     share_floor, share_gentle, share_steep, share_cold  (N,) u16, parts of 65,535 adding up
@@ -549,7 +550,8 @@ def compute(grid, z, land, lake, receiver, discharge_km3, temperature_season,
     each cell's flow receiver (`flow.route(...).rec`), `discharge_km3` its river flow in
     km^3/yr and `drainage_km2` its drainage area, itself included, which rules that size
     floors by area need. The cold rule reads the warmest month (`warmest_month_c`) at the
-    cell's height. `rules` defaults to ShareRules(); Earth-size worlds use
+    cell's height, cooling by `lapse_c_per_km`, which is the climate's own rate
+    (`ClimateParams.lapse_rate_c_per_km`). `rules` defaults to ShareRules(); Earth-size worlds use
     ShareRules.fitted().
     """
     rules = rules or ShareRules()
@@ -561,7 +563,7 @@ def compute(grid, z, land, lake, receiver, discharge_km3, temperature_season,
     spread = neighbour_spread_m(z, grid.neighbours)
     floor_h, bands = heights_inside(z, spread, floor, rules, dry=dry)
     gentle, steep, cold = split_dry_ground(z, spread, floor, warmest_month_c(temperature_season),
-                                           rules, dry=dry)
+                                           rules, dry=dry, lapse_c_per_km=lapse_c_per_km)
     del spread
     kinds = {"floor": np.where(dry, floor, 0.0), "gentle": gentle, "steep": steep,
              "cold": cold}
@@ -570,7 +572,7 @@ def compute(grid, z, land, lake, receiver, discharge_km3, temperature_season,
         u16[:, a:a + CHUNK] = to_u16(np.stack([kinds[k][a:a + CHUNK] for k in KINDS]))
     del kinds, gentle, steep, cold
     code, share8 = zones(grid, z, land, lake, floor, floor_h, bands, temperature_season,
-                         precipitation_season, precipitation_mm, rules)
+                         precipitation_season, precipitation_mm, rules, lapse_c_per_km)
     out = {f"share_{k}": u16[i].copy() for i, k in enumerate(KINDS)}
     out.update(floor_width_m=width_m, floor_height_m=floor_h, floor_river=river,
                band_height_m=bands, zone_code=code, zone_share=share8)

@@ -54,25 +54,27 @@ def test_earth_carries_the_spec_values():
 
 
 def test_earth_temperatures_are_fitted_to_the_real_earth():
-    """Task 5d: the temperature settings refitted on CRU CL 2.0 land temperatures."""
+    """The temperature settings as `scripts/fit_temperature.py` fits them to CRU CL 2.0."""
     c = scale.earth().climate
-    assert (c.t_equator_c, c.t_pole_c, c.profile_power) == (28.0, -25.0, 1.08)
-    assert (c.seasonal_gain, c.seasonal_continentality) == (1.39, 0.64)
+    assert (c.t_equator_c, c.t_pole_c, c.profile_power) == (28.0, -25.0, 1.19)
+    assert (c.seasonal_gain, c.seasonal_continentality) == (0.80, 0.52)
+    assert (c.seasonal_land_share, c.land_share_km) == (1.58, 2000.0)
+    assert c.lapse_rate_c_per_km == 4.06
     assert c.continental_cooling_c == 0.0
     # Stored as the small planet's equivalent, scaled by the radius in compute_climate:
-    # 690 km on Earth.
-    assert c.continentality_scale_km == 7.03
-    assert 685.0 < c.continentality_scale_km * 6371.0 / R_WORLD_KM < 695.0
-    # Left as they were: the lapse rate, the sea's seasonal damping, ocean heat.
+    # 235 km on Earth.
+    assert c.continentality_scale_km == 2.40
+    assert 230.0 < c.continentality_scale_km * 6371.0 / R_WORLD_KM < 240.0
+    # The sea swings as it did at a gain of 1.39 and a damping of 0.35.
+    assert c.seasonal_gain * c.sea_seasonal_damping == pytest.approx(1.39 * 0.35, rel=0.01)
     small = climate.ClimateParams()
-    assert (c.lapse_rate_c_per_km, c.sea_seasonal_damping, c.ocean_heat_c) == (
-        small.lapse_rate_c_per_km, small.sea_seasonal_damping, small.ocean_heat_c)
+    assert c.ocean_heat_c == small.ocean_heat_c
 
 
 def test_the_rain_settings_are_new():
     assert set(scale.NEW_SETTINGS[climate.ClimateParams]) == {
         "rain_drift_km", "rain_drift_spread", "target_mean_precip_mm", "aloft_share",
-        "aloft_rainout_km", "profile_power"}
+        "aloft_rainout_km", "profile_power", "seasonal_land_share", "land_share_km"}
     small = scale.recorded(climate.ClimateParams(), scale.small())
     assert "rain_drift_km" not in small and "target_median_precip_mm" in small
     assert "aloft_share" not in small and "aloft_rainout_km" not in small

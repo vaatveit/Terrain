@@ -844,3 +844,12 @@ def test_working_in_pieces_changes_nothing(g, monkeypatch):
     parts = shares.compute(g, z, land, lake, rec, q, ts, ps, pa, rules, drainage_km2=area)
     for name in whole:
         np.testing.assert_array_equal(parts[name], whole[name], err_msg=name)
+
+
+def test_cold_ground_and_zones_follow_the_cooling_rate_they_are_given():
+    """Slower cooling with height puts the tree line higher, so less ground is cold."""
+    z, spread, floor = np.array([1500.0]), np.array([400.0]), np.array([0.0])
+    cold = [shares.split_dry_ground(z, spread, floor, np.array([11.0]),
+                                    lapse_c_per_km=k)[2][0] for k in (6.5, 4.0)]
+    assert 0.0 < cold[1] < cold[0]
+    assert cold[0] == shares.split_dry_ground(z, spread, floor, np.array([11.0]))[2][0]

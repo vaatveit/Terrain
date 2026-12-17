@@ -266,7 +266,7 @@ def mountain_floor(spread_m, floor_share, dry):
     return float((f > 0).mean()), float((f > MOUNTAIN_FLOOR).mean()), int(f.size)
 
 
-def compute_shares(grid, fields):
+def compute_shares(grid, fields, meta):
     """The land-share fields of a world saved without them, from its saved fields alone,
     with the fitted rules, as generate_world makes them."""
     return shares.compute(
@@ -274,7 +274,9 @@ def compute_shares(grid, fields):
         np.asarray(fields["lake_mask"]).astype(bool), fields["flow_receiver"],
         fields["discharge_km3_per_yr"], fields["temperature_season_c"],
         fields["precipitation_season_mm"], fields["precipitation_mm"],
-        shares.ShareRules.fitted(), drainage_km2=fields["drainage_km2"])
+        shares.ShareRules.fitted(), drainage_km2=fields["drainage_km2"],
+        lapse_c_per_km=((meta.get("params") or {}).get("climate") or {}).get(
+            "lapse_rate_c_per_km", shares.LAPSE_C_PER_KM))
 
 
 def _process_peak_gb():
@@ -610,7 +612,7 @@ def main():
         before = _process_peak_gb()
         tracemalloc.start()
         t0 = time.perf_counter()
-        fields.update(compute_shares(grid, fields))
+        fields.update(compute_shares(grid, fields, meta))
         seconds = time.perf_counter() - t0
         traced = tracemalloc.get_traced_memory()[1] / 1e9
         tracemalloc.stop()

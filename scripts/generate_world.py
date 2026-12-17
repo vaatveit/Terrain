@@ -442,7 +442,7 @@ def main():
             grid, z, land, hyd.lake_mask, fr.rec, hyd.discharge,
             np.asarray(clim.temperature_season, dtype=np.float32),
             np.asarray(clim.precipitation_season, dtype=np.float32), clim.precipitation_mm,
-            share_rules, drainage_km2=fr.acc)
+            share_rules, drainage_km2=fr.acc, lapse_c_per_km=clim_params.lapse_rate_c_per_km)
         dry = land & ~hyd.lake_mask
         floor = cell_shares["share_floor"].astype(np.float64)
         # How steep the ground outside the floor is, cold ground included: share_steep has
