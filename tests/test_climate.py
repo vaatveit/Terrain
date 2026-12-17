@@ -138,6 +138,23 @@ def test_the_equinox_reproduces_the_unseasonal_profile_exactly(world):
     assert np.array_equal(climate.equilibrium_temperature(g, p, 0.0), expected)
 
 
+def test_the_profile_power_sets_the_shape_and_defaults_to_one_and_a_half(world):
+    """`profile_power` is the exponent of cos(latitude) in the annual profile. 1.5 is the
+    small planet's, kept as the default so a small world is bit-identical; Earth size fits
+    1.08 to CRU CL 2.0 (Task 5d)."""
+    g, _, _, _ = world
+    assert climate.ClimateParams().profile_power == 1.5
+    p = climate.ClimateParams(profile_power=1.0)
+    lat = np.radians(g.lat.astype(np.float64))
+    expected = p.t_pole_c + (p.t_equator_c - p.t_pole_c) * np.cos(lat)
+    assert np.array_equal(climate.equilibrium_temperature(g, p, 0.0), expected)
+    # The seasonal departure rides on the same profile, so it moves with it.
+    d = 20.0
+    shift = (climate.equilibrium_temperature(g, p, d)
+             - climate.equilibrium_temperature(g, climate.ClimateParams(), d))
+    assert np.allclose(shift, (p.t_equator_c - p.t_pole_c) * (np.cos(lat) - np.cos(lat) ** 1.5))
+
+
 def test_the_seasons_average_back_to_the_annual_profile(world):
     """`t_equator_c` and `t_pole_c` are calibrated as ANNUAL MEANS, so the seasons have to
     average back to them or every downstream threshold shifts.

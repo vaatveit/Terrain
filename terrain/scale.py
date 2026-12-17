@@ -35,7 +35,7 @@ class Scale:
 # files stay as they were before the settings existed.
 NEW_SETTINGS: dict[type, tuple[str, ...]] = {
     climate.ClimateParams: ("rain_drift_km", "rain_drift_spread", "target_mean_precip_mm",
-                            "aloft_share", "aloft_rainout_km"),
+                            "aloft_share", "aloft_rainout_km", "profile_power"),
 }
 
 
@@ -79,10 +79,27 @@ def earth() -> Scale:
         # coast at 1,700 mm and the interior at 450, and the largest river at 440 km^3/yr.
         # Share and length from re-solves on that world's heights (earth-radius.md, "Rain
         # aloft"); 20 world km is about 2,000 km on Earth where air rises.
+        #
+        # Temperatures fitted to CRU CL 2.0 (1961-90 monthly means, 566,262 land points)
+        # by running this formula on the real Earth's latitudes, heights and coasts (Task 5d,
+        # earth-radius.md "Earth-like temperatures"). The old set left land 6.8 C too cold
+        # over the year and 9.8 C in the warmest month, and 39% of it polar against 8%. The
+        # equator and pole sit on the limits set to keep the sea right (27-28, -25 or
+        # warmer); the profile flattens from cos^1.5 to cos^1.08, land swings 1.39x the old
+        # seasons, and the inland cooling goes: the data has none (sea-level annual means
+        # rise inland at 45-60 N). The scale is 690 km on Earth, stored as the small
+        # planet's equivalent because compute_climate scales it by the radius.
+        # The mean rain rises from 800 to 875 mm, inside the design's 800-1,000: warmer land
+        # gives more back to the air, and at 800 mm the largest river on seed 42 was
+        # predicted at about 940 km^3/yr against the 1,000 it must hold.
         climate=climate.ClimateParams(orographic_coeff=4e-4, rain_drift_km=30.0,
-                                      rain_drift_spread=0.5, target_mean_precip_mm=800.0,
+                                      rain_drift_spread=0.5, target_mean_precip_mm=875.0,
                                       river_runoff_mm=330.0, aloft_share=0.4,
-                                      aloft_rainout_km=20.0),
+                                      aloft_rainout_km=20.0,
+                                      t_equator_c=28.0, t_pole_c=-25.0, profile_power=1.08,
+                                      seasonal_gain=1.39, seasonal_continentality=0.64,
+                                      continental_cooling_c=0.0,
+                                      continentality_scale_km=7.03),
         # spikes/earth_radius.py: GLACIAL.
         glacial=glacial.GlacialParams(K=2e-2, slope_baseline_km=120.0,
                                       min_flux_km3_per_yr=1e-2, max_incision_per_step_m=25.0),

@@ -93,6 +93,65 @@ def test_measure_on_a_made_up_world(made_up):
         assert math.isnan(m[key]), key
 
 
+def test_the_real_temperatures_by_latitude_are_committed():
+    """CRU CL 2.0 lowland temperatures by band, kept small in the script so the check needs
+    no climate files (Task 5d)."""
+    t = check_earth.REAL_LOWLAND_C
+    assert sorted(t) == list(range(-60, 90, 10))
+    assert t[50] == (2.3, 17.3, -13.8) and t[0] == (26.7, 28.0, 25.6)
+    assert t[-40] == (16.9, 23.5, 10.4) and t[70] == (-14.0, 7.2, -32.1)
+    assert all(ann <= warm and cold <= ann for ann, warm, cold in t.values())
+    assert check_earth.REAL_POLAR_SHARE == 0.078 and check_earth.LOWLAND_M == 300.0
+
+
+def test_temperature_by_latitude_is_reported_beside_the_real_earth(made_up):
+    g, fields, meta = made_up
+    land = fields["land_mask"].astype(bool)
+    lake = np.zeros(g.cell_count, bool)
+    lake[np.flatnonzero(land)[::17]] = True
+    lat = g.lat.astype(np.float64)
+    # Four seasons that are a plain function of latitude: warm summers in the tropics,
+    # under 10 C poleward of 60.
+    base = 30.0 - 0.5 * np.abs(lat)
+    t4 = np.stack([base, base + 5.0, base, base - 5.0]).astype(np.float32)
+    f = dict(fields, temperature_season_c=t4, lake_mask=lake.astype(np.uint8))
+    m = check_earth.measure(g, f, meta)
+
+    months = koppen.monthly_from_seasons(t4)
+    z = f["elevation"]
+    a = g.area.astype(np.float64)
+    low = land & ~lake & (z < 300.0)
+    for band in range(-60, 90, 10):
+        k = low & (lat >= band) & (lat < band + 10)
+        for kind, v in (("annual", months.mean(0)), ("warm", months.max(0)),
+                        ("cold", months.min(0))):
+            key = f"t_lowland_{band}_{kind}"
+            if k.any():
+                assert m[key] == pytest.approx((v[k] * a[k]).sum() / a[k].sum()), key
+            else:
+                assert math.isnan(m[key]), key
+    assert m["polar_share"] == pytest.approx(
+        a[land & (months.max(0) < 10.0)].sum() / a[land].sum())
+    for grp in "ABCDE":
+        codes = [c for c, name in koppen.NAMES.items() if name.startswith(grp)]
+        assert m[f"koppen_{grp}_share"] == pytest.approx(
+            a[land & np.isin(f["koppen"], codes)].sum() / a[land].sum())
+
+    text = check_earth.report(m)
+    assert "temperature by latitude" in text
+    assert "polar (warmest month under 10 C)" in text and "real 7.8%" in text
+    # The 50-60 N row names the band and shows the real warmest month beside the world's.
+    row = next(line for line in text.splitlines() if line.strip().startswith("50-60 N"))
+    assert "17.3" in row
+
+
+def test_without_seasons_there_are_no_temperature_rows(made_up):
+    g, fields, meta = made_up
+    m = check_earth.measure(g, fields, meta)
+    assert not any(k.startswith("t_lowland_") for k in m) and "polar_share" not in m
+    assert "temperature by latitude" not in check_earth.report(m)
+
+
 def test_share_rows_say_not_yet_until_the_fields_exist(made_up):
     g, fields, meta = made_up
     text = check_earth.report(check_earth.measure(g, fields, meta))

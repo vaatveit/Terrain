@@ -105,6 +105,11 @@ class ClimateParams:
     # Temperature
     t_equator_c: float = 27.0
     t_pole_c: float = -25.0
+    # Exponent of cos(latitude) in the annual profile. 1.5 is the small planet's and the
+    # default. Earth size uses 1.08: fitted to CRU CL 2.0 land temperatures (Task 5d), it
+    # also puts the zonal-mean sea within about 2 C of HadCRUT's open sea from 45 S to 45 N,
+    # where 1.5 ran 3-5 C cold at 25-45 degrees.
+    profile_power: float = 1.5
     lapse_rate_c_per_km: float = 6.5      # standard environmental lapse rate
     # Vertical exaggeration applied to the elevation THE LAPSE RATE READS, and to nothing
     # else. This is not physics and the docs say so in those words.
@@ -594,13 +599,13 @@ def daily_insolation(lat_deg, decl_deg):
 def equilibrium_temperature(grid, p: ClimateParams, decl_deg=0.0, mean_insol=None):
     """Sea-level temperature from latitude and the season: the profile all else departs from.
 
-    At `decl_deg = 0` this reproduces the original cos(lat)**1.5 profile exactly, so every
-    caller that does not care about seasons is unaffected. `t_equator_c` and `t_pole_c` go
-    on meaning the annual means they were calibrated as; see the note on clipping below for
-    why that survives.
+    At `decl_deg = 0` this reproduces the annual cos(lat)**profile_power profile exactly
+    (1.5 by default), so every caller that does not care about seasons is unaffected.
+    `t_equator_c` and `t_pole_c` go on meaning the annual means they were calibrated as; see
+    the note on clipping below for why that survives.
     """
     lat = np.radians(grid.lat.astype(np.float64))
-    annual = np.cos(lat) ** 1.5
+    annual = np.cos(lat) ** p.profile_power
     if decl_deg == 0.0 or p.seasonal_gain == 0.0:
         return p.t_pole_c + (p.t_equator_c - p.t_pole_c) * annual
 

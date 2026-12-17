@@ -15,7 +15,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from terrain import (  # noqa: E402
     climate, coupled, glacial, hydrology, lithology, minerals, scale, stage1, stage2,
 )
-from terrain.grid import build_goldberg  # noqa: E402
+from terrain.grid import R_WORLD_KM, build_goldberg  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -45,19 +45,36 @@ def test_earth_carries_the_spec_values():
     assert (h.endorheic_margin_m, h.channel_threshold_km3_per_yr, h.min_lake_area_km2) == (5.0, 0.5, 400.0)
     assert h.wetland_wetness == 25.33
     c = e.climate
-    assert (c.orographic_coeff, c.rain_drift_km, c.target_mean_precip_mm) == (4e-4, 30.0, 800.0)
+    assert (c.orographic_coeff, c.rain_drift_km, c.target_mean_precip_mm) == (4e-4, 30.0, 875.0)
     assert c.rain_drift_spread == 0.5
     assert c.river_runoff_mm == 330.0
     assert (c.aloft_share, c.aloft_rainout_km) == (0.4, 20.0)
 
 
+def test_earth_temperatures_are_fitted_to_the_real_earth():
+    """Task 5d: the temperature settings refitted on CRU CL 2.0 land temperatures."""
+    c = scale.earth().climate
+    assert (c.t_equator_c, c.t_pole_c, c.profile_power) == (28.0, -25.0, 1.08)
+    assert (c.seasonal_gain, c.seasonal_continentality) == (1.39, 0.64)
+    assert c.continental_cooling_c == 0.0
+    # Stored as the small planet's equivalent, scaled by the radius in compute_climate:
+    # 690 km on Earth.
+    assert c.continentality_scale_km == 7.03
+    assert 685.0 < c.continentality_scale_km * 6371.0 / R_WORLD_KM < 695.0
+    # Left as they were: the lapse rate, the sea's seasonal damping, ocean heat.
+    small = climate.ClimateParams()
+    assert (c.lapse_rate_c_per_km, c.sea_seasonal_damping, c.ocean_heat_c) == (
+        small.lapse_rate_c_per_km, small.sea_seasonal_damping, small.ocean_heat_c)
+
+
 def test_the_rain_settings_are_new():
     assert set(scale.NEW_SETTINGS[climate.ClimateParams]) == {
         "rain_drift_km", "rain_drift_spread", "target_mean_precip_mm", "aloft_share",
-        "aloft_rainout_km"}
+        "aloft_rainout_km", "profile_power"}
     small = scale.recorded(climate.ClimateParams(), scale.small())
     assert "rain_drift_km" not in small and "target_median_precip_mm" in small
     assert "aloft_share" not in small and "aloft_rainout_km" not in small
+    assert "profile_power" not in small
 
 
 def test_get_finds_each_size_by_name():

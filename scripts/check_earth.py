@@ -42,6 +42,12 @@ Reported, not judged: neighbour spread (`shares.neighbour_spread_m`, the SD of h
 a cell and its neighbours) at the 10th to 90th percentiles, on dry land between 56 S and
 60 N, for all of it, under 500 m and over 1,500 m, beside the same on real land.
 
+Reported, not judged: temperature by latitude, the annual mean and the warmest and coldest
+month (koppen.monthly_from_seasons of the saved seasons) on dry land under 300 m by 10-degree
+band, beside CRU CL 2.0 on real land under 300 m (REAL_LOWLAND_C, committed here, so the
+check needs no climate files); the share of land whose warmest month is under 10 C, beside
+CRU's 7.8%; and the Koppen groups A to E as shares of land.
+
 Run:  .venv\\Scripts\\python.exe scripts\\check_earth.py data/world_42_e
       .venv\\Scripts\\python.exe scripts\\check_earth.py data/world_42_e
             --baseline C:\\Projects\\Data\\world_42_v3 --minutes 64
@@ -134,6 +140,23 @@ SPREAD_KINDS = {"all": "spread, all dry land", "below_500m": "spread, land under
 REAL_SPREAD_M = {"all": (5.7, 9.4, 20.8, 61.7, 144.2),
                  "below_500m": (5.3, 8.1, 13.7, 30.0, 61.9),
                  "above_1500m": (24.5, 36.0, 64.4, 159.4, 230.7)}
+
+# Temperature by latitude, reported beside the real Earth (Task 5d). CRU CL 2.0, 1961-90
+# monthly means on its 566,262 land points (Antarctica is not in it), land under 300 m,
+# weighted by cos(latitude); each 10-degree band by its southern edge: (annual, warmest
+# month, coldest month), C. The world's side is dry land under 300 m, weighted by area.
+LOWLAND_M = 300.0
+REAL_LOWLAND_C = {
+    -60: (6.2, 10.4, 1.6), -50: (11.2, 16.7, 5.6), -40: (16.9, 23.5, 10.4),
+    -30: (22.4, 28.2, 15.5), -20: (25.9, 28.5, 22.1), -10: (26.3, 27.1, 25.4),
+    0: (26.7, 28.0, 25.6), 10: (27.7, 31.5, 23.5), 20: (24.5, 31.4, 15.8),
+    30: (17.1, 27.9, 5.6), 40: (8.6, 22.6, -6.4), 50: (2.3, 17.3, -13.8),
+    60: (-6.3, 13.2, -24.6), 70: (-14.0, 7.2, -32.1), 80: (-17.1, 1.9, -31.4)}
+# Share of all land whose warmest month is under 10 C (Koppen's polar line), same data.
+REAL_POLAR_SHARE = 0.078
+POLAR_WARMEST_C = 10.0
+KOPPEN_GROUPS = "ABCDE"
+TEMPERATURE_KINDS = ("annual", "warm", "cold")
 
 
 def land_edges(neighbours, land):
@@ -389,6 +412,7 @@ def measure(grid, fields, meta, baseline=None) -> dict[str, float]:
             out["floor_vs_tiles"], out["floor_tiles_covered"] = ratio, covered
 
     out.update(spread_percentiles(grid, fields))
+    out.update(temperature_by_latitude(grid, fields))
 
     out["land_fraction"] = float(land_area / area.sum())
     if baseline is not None:
@@ -423,6 +447,40 @@ def spread_percentiles(grid, fields) -> dict[str, float]:
         v = sp[sel]
         for p in SPREAD_PCTS:
             out[f"spread_{kind}_p{p}"] = float(np.percentile(v, p)) if v.size else math.nan
+    return out
+
+
+def temperature_by_latitude(grid, fields) -> dict[str, float]:
+    """Reported beside REAL_LOWLAND_C: `t_lowland_<band>_<annual|warm|cold>` for each band of
+    REAL_LOWLAND_C (nan where the world has no dry land under LOWLAND_M there), and
+    `polar_share`, from the seasonal temperatures; `koppen_<group>_share` from the classes.
+    Empty for a world without them."""
+    out = {}
+    land = np.asarray(fields["land_mask"]).astype(bool)
+    area = grid.area.astype(np.float64)
+    if fields.get("koppen") is not None:
+        kop = np.asarray(fields["koppen"])[land]
+        for grp in KOPPEN_GROUPS:
+            codes = [c for c, name in koppen.NAMES.items() if name.startswith(grp)]
+            out[f"koppen_{grp}_share"] = float(area[land][np.isin(kop, codes)].sum()
+                                               / area[land].sum())
+    if fields.get("temperature_season_c") is None:
+        return out
+    idx = np.flatnonzero(land)
+    months = koppen.monthly_from_seasons(np.asarray(fields["temperature_season_c"])[:, idx])
+    kinds = dict(zip(TEMPERATURE_KINDS, (months.mean(0), months.max(0), months.min(0))))
+    a = area[idx]
+    out["polar_share"] = float(a[kinds["warm"] < POLAR_WARMEST_C].sum() / a.sum())
+    dry = np.ones(idx.size, bool)
+    if fields.get("lake_mask") is not None:
+        dry = ~np.asarray(fields["lake_mask"]).astype(bool)[idx]
+    low = dry & (np.asarray(fields["elevation"], dtype=np.float64)[idx] < LOWLAND_M)
+    lat = np.asarray(grid.lat, dtype=np.float64)[idx]
+    for band in REAL_LOWLAND_C:
+        k = low & (lat >= band) & (lat < band + 10)
+        for kind, v in kinds.items():
+            out[f"t_lowland_{band}_{kind}"] = (float((v[k] * a[k]).sum() / a[k].sum())
+                                               if k.any() else math.nan)
     return out
 
 
@@ -492,6 +550,24 @@ def report(m) -> str:
                              for p in SPREAD_PCTS)
             real = " ".join(f"{v:6.1f}" for v in REAL_SPREAD_M[kind])
             lines.append(f"    {label:28s} {world}   real {real}")
+    if "polar_share" in m:
+        lines.append(f"temperature by latitude, C, dry land under {LOWLAND_M:g} m (reported; "
+                     f"real = CRU CL 2.0 1961-90, land under {LOWLAND_M:g} m):")
+        lines.append(f"    {'band':9s} {'annual':>15s} {'warmest month':>15s} "
+                     f"{'coldest month':>15s}")
+        for band in sorted(REAL_LOWLAND_C, reverse=True):
+            name = (f"{band}-{band + 10} N" if band >= 0 else f"{-band - 10}-{-band} S")
+            cells = []
+            for kind, real in zip(TEMPERATURE_KINDS, REAL_LOWLAND_C[band]):
+                v = m.get(f"t_lowland_{band}_{kind}", math.nan)
+                cells.append(f"{'-' if math.isnan(v) else f'{v:.1f}':>7s} ({real:5.1f})")
+            lines.append(f"    {name:9s} " + " ".join(f"{c:>15s}" for c in cells))
+        lines.append(f"polar (warmest month under {POLAR_WARMEST_C:g} C): "
+                     f"{m['polar_share']:.1%} of land, real {REAL_POLAR_SHARE:.1%} "
+                     f"(CRU, no Antarctica)")
+    if any(f"koppen_{g}_share" in m for g in KOPPEN_GROUPS):
+        lines.append("Koppen groups, share of land (reported): " + ", ".join(
+            f"{g} {m[f'koppen_{g}_share']:.1%}" for g in KOPPEN_GROUPS))
     minerals = sorted(k for k in m if k.startswith("mineral_"))
     if minerals:
         lo, hi = MINERAL_BOUNDS
