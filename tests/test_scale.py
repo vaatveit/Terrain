@@ -39,13 +39,16 @@ def test_earth_carries_the_spec_values():
     assert e.crust.min_island_area_km2 == 1000.0
     assert (e.plates.convergent_thickening_km, e.plates.divergent_thinning_km) == (15.0, 8.0)
     assert (e.plates.u_max_m_per_myr, e.plates.craton_floor_m_per_myr) == (1200.0, 15.0)
-    assert (e.lem.n, e.lem.m, e.lem.K, e.lem.D, e.lem.max_subsidence_m) == (2.0, 0.9, 9.0e-8, 0.05, 1500.0)
+    assert (e.lem.crossing_spread, e.lem.full_subsidence_m_per_myr) == (2.0, 20.0)
+    p = e.plates
+    assert (p.blend_km, p.blend_share, p.wander_km) == (30.0, 0.3, 150.0)
+    assert (e.lem.n, e.lem.m, e.lem.K, e.lem.D, e.lem.max_subsidence_m) == (2.0, 0.9, 1.1e-7, 0.05, 1500.0)
     assert e.lem.G == 0.5
     assert (e.glacial.K, e.glacial.slope_baseline_km) == (2e-2, 120.0)
     assert (e.glacial.min_flux_km3_per_yr, e.glacial.max_incision_per_step_m) == (1e-2, 25.0)
     h = e.hydrology
     assert (h.endorheic_margin_m, h.channel_threshold_km3_per_yr, h.min_lake_area_km2) == (5.0, 0.5, 400.0)
-    assert h.wetland_wetness == 25.60
+    assert h.wetland_wetness == 26.58
     c = e.climate
     assert (c.orographic_coeff, c.rain_drift_km, c.target_mean_precip_mm) == (4e-4, 30.0, 875.0)
     assert c.rain_drift_spread == 0.5

@@ -816,3 +816,26 @@ def test_lowlands_below_mountains_gain_sediment():
     res = stage2.evolve(g, z0, u, is_ocean, stage2.LemParams(G=1.0), n_steps=60)
     assert res.sediment_m[lowland].mean() > 1.0
     assert res.sediment_m[lowland].mean() > res.sediment_m[mountains].mean()
+
+
+def test_a_slow_trough_is_a_shallow_one():
+    """Every sinking cell used to drop the same total, so a trough was a box with walls. With
+    `full_subsidence_m_per_myr` the total follows the rate up to that rate."""
+    from terrain.grid import build_goldberg
+
+    g = build_goldberg(16, radius_km=6371.0)
+    n = g.cell_count
+    ocean = g.xyz[:, 2] < -0.8
+    u = np.zeros(n, dtype=np.float32)
+    half, full, fast = (np.flatnonzero((g.xyz[:, 2] > 0) & (g.xyz[:, 0] > 0.9))[:3])
+    u[half], u[full], u[fast] = -10.0, -20.0, -80.0
+    z0 = np.full(n, 3000.0, dtype=np.float32)
+    z0[ocean] = -100.0
+    p = stage2.LemParams(K=0.0, D=0.0, G=0.0, dt_myr=1.0, max_subsidence_m=1000.0)
+    import dataclasses
+
+    old = stage2.evolve(g, z0, u, ocean, p, n_steps=200)
+    assert old.subsided_m[[half, full, fast]] == pytest.approx([1000.0] * 3)
+    new = stage2.evolve(g, z0, u, ocean,
+                        dataclasses.replace(p, full_subsidence_m_per_myr=20.0), n_steps=200)
+    assert new.subsided_m[[half, full, fast]] == pytest.approx([500.0, 1000.0, 1000.0])

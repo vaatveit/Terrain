@@ -217,6 +217,11 @@ class LemParams:
     # with: the value was 500, but each of the three passes started the count again. Baikal's
     # floor is at -1,187 m.
     max_subsidence_m: float = 1500.0
+    # The rate, m/Myr, at which ground may sink that whole total; slower ground sinks less in
+    # proportion. 0 gives every sinking cell the whole total, which made each trough a box with
+    # walls: with averaged plate boundaries (`plates.influence`) its slow outer parts sank as
+    # far as its axis, beyond what the land around could fill, and half of it went under the sea.
+    full_subsidence_m_per_myr: float = 0.0
     # Time stepping.
     dt_myr: float = 0.5
     fill_every: int = 1    # priority-flood cadence; 1 is affordable, see docs
@@ -640,6 +645,10 @@ def evolve(grid, z0, uplift_m_per_myr, is_ocean, params: LemParams = None,
     uplift_m_per_yr = np.ascontiguousarray(np.maximum(u_all, 0.0), dtype=np.float64)
     subsidence_m_per_yr = np.ascontiguousarray(np.minimum(u_all, 0.0), dtype=np.float64)
     has_subsidence = bool((subsidence_m_per_yr < 0).any())
+    most_m = p.max_subsidence_m
+    if p.full_subsidence_m_per_myr > 0.0:
+        most_m = p.max_subsidence_m * np.minimum(
+            -subsidence_m_per_yr * YR_PER_MYR / p.full_subsidence_m_per_myr, 1.0)
     subsided_m = (np.zeros(n_cells) if subsided_m is None
                   else np.asarray(subsided_m, dtype=np.float64).copy())
 
@@ -706,7 +715,7 @@ def evolve(grid, z0, uplift_m_per_myr, is_ocean, params: LemParams = None,
         if has_subsidence:
             # Bounded by a TOTAL, not run as an open-ended rate -- see `max_subsidence_m`.
             drop = np.where(is_fixed, 0.0, subsidence_m_per_yr * dt_yr)
-            room = np.maximum(p.max_subsidence_m - subsided_m, 0.0)
+            room = np.maximum(most_m - subsided_m, 0.0)
             drop = np.maximum(drop, -room)
             subsided_m -= drop
             z += drop

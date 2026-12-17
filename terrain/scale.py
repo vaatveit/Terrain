@@ -37,7 +37,7 @@ NEW_SETTINGS: dict[type, tuple[str, ...]] = {
     climate.ClimateParams: ("rain_drift_km", "rain_drift_spread", "target_mean_precip_mm",
                             "aloft_share", "aloft_rainout_km", "profile_power",
                             "seasonal_land_share", "land_share_km"),
-    stage2.LemParams: ("crossing_spread",),
+    stage2.LemParams: ("crossing_spread", "full_subsidence_m_per_myr"),
     plates.PlateParams: ("blend_km", "blend_share", "wander_km"),
 }
 
@@ -72,10 +72,10 @@ def earth() -> Scale:
         # troughs beside the belts (5.8% of starting land sank without it, 0.4% with it), but
         # doubled the peaks, so K rose from the design's 1.14e-8 to 6e-8. Seed 42, n=785.
         # 6.6e-8 (x1.1) with the craton floor at 15 holds the highest peak at 10,173 m; at 6e-8
-        # with floor 12 one dry range rose to 10,899. 9.0e-8 since rivers are free of the grid
+        # with floor 12 one dry range rose to 10,899. 1.1e-7 since rivers are free of the grid
         # (crossing_spread) and uplift is blended: both raise the land, by 13% and about 4%.
-        lem=stage2.LemParams(n=2.0, m=0.9, K=9.0e-8, D=0.05, G=0.5, max_subsidence_m=1500.0,
-                             crossing_spread=2.0),
+        lem=stage2.LemParams(n=2.0, m=0.9, K=1.1e-7, D=0.05, G=0.5, max_subsidence_m=1500.0,
+                             crossing_spread=2.0, full_subsidence_m_per_myr=20.0),
         # Rain from the design, Part 2: rain lost per metre of climb from real air's water
         # scale height, the land mean anchored at 800 mm. Drift 30 km, the one setting that
         # passed every check in spikes/earth_rain.py (earth-radius.md). Half the drift spreads
@@ -117,11 +117,11 @@ def earth() -> Scale:
         glacial=glacial.GlacialParams(K=2e-2, slope_baseline_km=120.0,
                                       min_flux_km3_per_yr=1e-2, max_incision_per_step_m=25.0),
         # spikes/earth_radius.py: HYDROLOGY. The wetland cutoff from the tuned world's own
-        # wetness (Task 5d run 1, Earth-like temperatures): 25.60 puts wetland on 6.5% of land
-        # (Earth 5-8%; 5% at 26.69, 8% at 24.74), where the 25.33 of Task 5c gave it 6.9%.
+        # wetness (seed 42 with blended uplift and free rivers): 26.58 puts wetland on 6.5% of
+        # land (Earth 5-8%; 5% at 27.48, 8% at 25.78).
         hydrology=hydrology.HydrologyParams(endorheic_margin_m=5.0,
                                             channel_threshold_km3_per_yr=0.5,
-                                            min_lake_area_km2=400.0, wetland_wetness=25.60),
+                                            min_lake_area_km2=400.0, wetland_wetness=26.58),
         # The uplift cutoffs keep their place against the uplift range, as on the small
         # planet (design, Part 1): coal at 5 x the craton floor, old belts at 0.3 x the
         # ceiling, and limestone buried by sinking faster than 0.03 x the ceiling.
