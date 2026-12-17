@@ -861,7 +861,8 @@ predicted both runs within 1% at the median.
 | valley floor, share of dry land (fitted rules; tiles about 13%) | 6.0% | 8.5% | 8.25% |
 | wetland, salt flat | 12.2%, 1.89% | 7.8%, 1.82% | 7.7%, 1.62% |
 
-- **Run 7 is the best world** and is now `C:/Projects/Data/world_42_e`; run 5 moved to
+- **Run 7 is the best world** and is now `C:/Projects/Data/world_42_e` (renamed
+  `world_42_e_cold` by Task 5d, below); run 5 moved to
   `world_42_e_run5`, run 6 is `world_42_e_try1`.
 - Plains are now 1.42 times real at the median (the aim was 1.5 or less). The craton floor is 15
   and `coal_max_uplift` 75 (the 5x tie); K is 6.6e-8.
@@ -872,6 +873,127 @@ predicted both runs within 1% at the median.
   real land over 1,500 m is mostly smooth plateau, which steady-state erosion does not make.
 - **The wetland cutoff moved to 25.33,** 6.5% of land on run 7 (5% at 26.52, 8% at 24.48).
 - `scripts/check_earth.py` now reports the spread percentiles beside real land.
+
+### Earth-like temperatures
+
+From 2026-12-16 (Task 5d), seed 42, `n` = 785, same command line and check as above.
+
+**The fault.** We ran the temperature formula on the real Earth's latitudes, heights and coasts, and compared it with CRU CL 2.0. That dataset holds 1961-90 monthly means on 566,262 land points and leaves out Antarctica. The formula left land too cold everywhere outside the tropics:
+- 6.8 C too cold over the year
+- 9.8 C too cold in the warmest month
+- 3.3 C too cold in the coldest month
+- 39% of land polar (warmest month under 10 C), against 7.8% in the data
+
+The cos^1.5 profile is too cold between the tropics and the poles, land's summers are too weak, and the inland cooling (15 C) has no support in the data. Reduced to sea level, the annual mean at 45-60 N rises inland: 3.6 C at the coast, 5.1 C at 1,000-2,000 km.
+
+**The fit.** It uses the full formula, the maritime term included. That term is linear in the profile, so it was built from basis fields on a 1.5-million-cell Earth grid with the real coastline. At Earth size it is small on land: a standard deviation of 0.23 C on both the real map and seed 42. So this model has almost no Norway-against-Labrador contrast; the real one is about 10 C.
+
+**Limits held while fitting:** equator 27-28 C and pole -25 C or warmer, to keep the sea right. The fit put both on those limits.
+
+**Earth size only.** The small planet keeps its settings and stays identical.
+
+| setting | before | now |
+|---|--:|--:|
+| `t_equator_c`, `t_pole_c` | 27, -25 | 28, -25 |
+| `profile_power` (new; cos(lat)^k, default 1.5) | 1.5 | 1.08 |
+| `seasonal_gain` | 1.0 | 1.39 |
+| `seasonal_continentality` | 0.8 | 0.64 |
+| `continentality_scale_km` (Earth km) | 15.3 (1,501) | 7.03 (690) |
+| `continental_cooling_c` | 15 | 0 |
+| `target_mean_precip_mm` | 800 | 875 |
+| `wetland_wetness` | 25.33 | 25.60 (6.5% of land) |
+
+**Three settings stay as they are:**
+- **The lapse rate stays 6.5 C/km.** High ground runs cold by about 2 C per km over 300 m; real land cools about 4-4.5 C per km.
+- **`sea_seasonal_damping` stays 0.35.**
+- **`ocean_heat_c` stays 1.**
+
+**Why the rain moved.** Warmer land gives more water back to the air (Turc-Pike, PET grows with temperature). With the rain held at 800 mm, seed 42's largest river was predicted at 941 km³/yr, under its floor of 1,000. The design lets the mean rain sit anywhere from 800 to 1,000 mm. At 875 mm the prediction was 56,300 km³/yr total and 1,120 for the largest river; the run gave 56,878 and 1,057.
+
+**Where it is tested.**
+- The fit holds across continents: fitted on the Americas, it is -1.7 C (warmest month) on the rest of the world. Fitted on the rest, it is +0.6 C on the Americas.
+- On the real map the new settings give:
+
+| | annual | warmest month | coldest month | polar land |
+|---|--:|--:|--:|--:|
+| bias | -1.2 C | -1.0 C | -1.0 C | 10.6% (data: 7.8%) |
+
+- Every 10-degree lowland band from 40 S to 70 N is within 3 C in the warmest month, except 40-50 S at +3.2. That band misses because of the formula's form, not its settings. The swing there reads only distance from the coast, and the real southern coasts swing 9-12 C a year where the model gives 21-24.
+
+Real land under 300 m (CRU CL 2.0), the old formula and the new one on the real map, and seed 42's lowland. Each cell is annual / warmest month / coldest month, C:
+
+| band | real | old formula | new formula | seed 42 before | seed 42 now |
+|---|---|---|---|---|---|
+| 70-80 N | -14.0 / 7.2 / -32.1 | -18.5 / -6.4 / -27.7 | -11.9 / 5.7 / -25.4 | -20.1 / -7.6 / -29.4 | -13.4 / 5.0 / -27.3 |
+| 60-70 N | -6.3 / 13.2 / -24.6 | -13.9 / -2.5 / -23.9 | -4.9 / 12.1 / -19.9 | -12.3 / -1.9 / -21.4 | -4.7 / 10.8 / -18.4 |
+| 50-60 N | 2.3 / 17.3 / -13.8 | -7.2 / 3.8 / -17.6 | 3.2 / 19.6 / -12.4 | -3.9 / 5.1 / -12.6 | 3.4 / 16.8 / -9.5 |
+| 40-50 N | 8.6 / 22.6 / -6.4 | 1.3 / 10.8 / -8.3 | 10.3 / 24.5 / -3.8 | 4.6 / 12.3 / -3.0 | 10.8 / 22.1 / -0.4 |
+| 30-40 N | 17.1 / 27.9 / 5.6 | 11.7 / 18.4 / 4.8 | 17.2 / 27.1 / 6.9 | 11.3 / 17.6 / 4.8 | 16.2 / 25.5 / 6.6 |
+| 20-30 N | 24.5 / 31.4 / 15.8 | 18.0 / 22.8 / 12.7 | 21.6 / 28.7 / 13.7 | 18.7 / 23.1 / 13.8 | 21.9 / 28.4 / 14.6 |
+| 10-20 N | 27.7 / 31.5 / 23.5 | 22.8 / 25.6 / 19.2 | 24.9 / 29.1 / 19.6 | 23.1 / 25.8 / 19.6 | 25.1 / 29.2 / 20.0 |
+| 0-10 N | 26.7 / 28.0 / 25.6 | 25.6 / 26.8 / 24.0 | 26.8 / 28.5 / 24.5 | 25.8 / 27.0 / 24.2 | 27.0 / 28.7 / 24.5 |
+| 0-10 S | 26.3 / 27.1 / 25.4 | 25.7 / 26.9 / 24.1 | 27.0 / 28.7 / 24.5 | 26.0 / 27.2 / 24.5 | 27.2 / 28.8 / 24.8 |
+| 10-20 S | 25.9 / 28.5 / 22.1 | 22.6 / 25.5 / 19.0 | 24.8 / 29.2 / 19.4 | 23.3 / 26.0 / 20.0 | 25.4 / 29.4 / 20.3 |
+| 20-30 S | 22.4 / 28.2 / 15.5 | 17.5 / 22.6 / 11.9 | 21.5 / 29.2 / 13.1 | 18.8 / 23.2 / 13.8 | 21.9 / 28.4 / 14.6 |
+| 30-40 S | 16.9 / 23.5 / 10.4 | 12.9 / 19.1 / 6.4 | 17.6 / 26.7 / 8.1 | 11.8 / 18.3 / 5.2 | 16.9 / 26.4 / 7.0 |
+| 40-50 S | 11.2 / 16.7 / 5.6 | 5.7 / 13.0 / -1.5 | 11.4 / 21.8 / 0.9 | 3.0 / 11.7 / -5.6 | 10.7 / 23.7 / -2.2 |
+
+**The sea is also closer to the real one.** Open-sea boxes of HadCRUT's `absolute.nc`, compared with the model's zonal profile. The yearly range is the warmest month minus the coldest, at `sea_seasonal_damping` 0.35:
+
+| latitude | real annual | old annual | new annual | real range | old range | new range |
+|--:|--:|--:|--:|--:|--:|--:|
+| 55 S | 2.4 | -2.4 | 4.1 | 5.0 | 5.8 | 8.3 |
+| 45 S | 9.6 | 5.9 | 11.4 | 4.7 | 5.0 | 7.2 |
+| 35 S | 16.5 | 13.5 | 17.7 | 5.9 | 4.1 | 5.8 |
+| 25 S | 21.4 | 19.8 | 22.6 | 5.3 | 3.0 | 4.3 |
+| 5 N | 26.5 | 26.6 | 27.7 | 1.6 | 0.8 | 1.2 |
+| 25 N | 22.7 | 19.8 | 22.6 | 5.6 | 3.0 | 4.3 |
+| 35 N | 18.1 | 13.5 | 17.7 | 9.8 | 4.1 | 5.8 |
+| 45 N | 10.7 | 5.9 | 11.4 | 9.9 | 5.0 | 7.2 |
+| 55 N | 6.2 | -2.4 | 4.1 | 9.4 | 5.8 | 8.3 |
+| 75 N | -11.9 | -18.1 | -12.7 | 23.9 | 7.2 | 10.3 |
+| 85 N | -16.7 | -23.6 | -21.2 | 30.3 | 7.8 | 11.1 |
+
+**Seed 42, run 1, kept as `world_42_e`.** The old world is now `world_42_e_cold`. Rows marked * must hold.
+
+| | before (`_cold`) | now |
+|---|--:|--:|
+| minutes | 44.0 (all cores) | 47.1 (half the cores) |
+| highest peak, m * | 10,173 | 10,158 |
+| mean land, SD, m | 379, 593 | 380, 595 |
+| total river flow, km³/yr * | 57,315 | 56,878 |
+| largest river, km³/yr * | 1,183 | 1,057 |
+| land cells with a river * | 9.4% | 9.3% |
+| rain jumps, wettest 1% (mm), rainfall check * | 0.2%, 3,994, 0.611 | 0.2%, 4,077, 0.671 |
+| floor of rivers ≥ 1,000 km², all floor against tiles * | 4.6%, 0.973 | 4.6%, 0.972 |
+| land mean temperature | 10.4 C | 14.8 C |
+| polar land (warmest month under 10 C; Earth 7.8%) | 27.2% | 8.5% |
+| Köppen A / B / C / D / E | 26.1 / 31.8 / 11.7 / 4.0 / 26.3% | 26.6 / 35.9 / 12.1 / 17.7 / 7.7% |
+| ice on land | 9.4% | 0.6% |
+| cold ground (share of dry land) | 25.7% | 8.3% |
+| wetland (at 25.33) | 6.5% | 6.9% (25.60 now gives 6.5%) |
+| iron coverage against the small planet | 1.29x | 1.91x |
+
+The remaining shares of dry land, before and now:
+
+| dry land | before (`_cold`) | now |
+|---|--:|--:|
+| floor | 8.2% | 8.2% |
+| gentle | 53.5% | 66.3% |
+| steep | 12.6% | 17.2% |
+
+**Why Köppen B grew from 31.8% to 35.9%.** The dry line is 20 x the annual mean temperature plus a seasonal term, so warmer land needs more rain not to count as dry. We crossed old and new temperatures with old and new rain on seed 42's cells:
+- Warming alone takes B to 38.6%.
+- The extra rain alone takes it to 30.3%.
+- Both together give 36.0%.
+
+The growth is in two places:
+- **60-75 degrees:** dry polar land that was ice cap and tundra is now warm enough to be cold desert. B there goes from 0.7% to 12.5% of the band's land.
+- **30-45 degrees:** Mediterranean edges become steppe. B goes from 38.7% to 53.5%.
+
+**Iron rises to 1.91x, close to the 2x limit.** Bog iron wants thawed ground, and the thawed ground grew.
+
+`scripts/check_earth.py` now reports the lowland temperature by band beside CRU, the polar share and the Köppen groups. The CRU figures are a small table in the script, so the check needs no climate files.
 
 ### What building it would take
 

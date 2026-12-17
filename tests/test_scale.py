@@ -43,7 +43,7 @@ def test_earth_carries_the_spec_values():
     assert (e.glacial.min_flux_km3_per_yr, e.glacial.max_incision_per_step_m) == (1e-2, 25.0)
     h = e.hydrology
     assert (h.endorheic_margin_m, h.channel_threshold_km3_per_yr, h.min_lake_area_km2) == (5.0, 0.5, 400.0)
-    assert h.wetland_wetness == 25.33
+    assert h.wetland_wetness == 25.60
     c = e.climate
     assert (c.orographic_coeff, c.rain_drift_km, c.target_mean_precip_mm) == (4e-4, 30.0, 875.0)
     assert c.rain_drift_spread == 0.5
