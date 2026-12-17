@@ -89,6 +89,10 @@ def recorded_radius_km(world_dir):
 EARTH_N = 785
 
 
+def default_n(size):
+    return 256 if size.name == "small" else EARTH_N
+
+
 def grid_warning(size, n):
     """The warning printed for Earth size at a grid other than `EARTH_N`, or None."""
     if size.name == "small" or n == EARTH_N:
@@ -216,7 +220,9 @@ def main():
     crust_defaults = stage1.CrustParams()
     plate_defaults = plates.PlateParams()
     ap = argparse.ArgumentParser()
-    ap.add_argument("--n", type=int, default=256)
+    ap.add_argument("--n", type=int,
+                    help="grid frequency, 10n^2+2 cells (default: 785 at Earth size, which is "
+                         "checked there only; 256 at small size)")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--steps", type=int, default=600)
     ap.add_argument("--passes", type=int, default=3,
@@ -266,6 +272,7 @@ def main():
     # The first line says which size, because a command written before --size existed now
     # builds an Earth-size world.
     size = scale.get(args.size)
+    args.n = args.n or default_n(size)
     if size.name == "earth":
         print(f"Earth size (radius {size.radius_km:,.0f} km); use --size small for the 100 m "
               "world")
@@ -438,23 +445,28 @@ def main():
     cell_shares = riparian = steep_share = None
     if share_rules is not None and clim.temperature_season is not None:
         print("[6b] land shares")
+        spread_m = shares.neighbour_spread_m(z, grid.neighbours)
         cell_shares = shares.compute(
             grid, z, land, hyd.lake_mask, fr.rec, hyd.discharge,
             np.asarray(clim.temperature_season, dtype=np.float32),
             np.asarray(clim.precipitation_season, dtype=np.float32), clim.precipitation_mm,
-            share_rules, drainage_km2=fr.acc, lapse_c_per_km=clim_params.lapse_rate_c_per_km)
+            share_rules, drainage_km2=fr.acc, lapse_c_per_km=clim_params.lapse_rate_c_per_km,
+            spread_m=spread_m, hydro=hyd_params)
         dry = land & ~hyd.lake_mask
         floor = cell_shares["share_floor"].astype(np.float64)
         # How steep the ground outside the floor is, cold ground included: share_steep has
         # cold taken out, which leaves about none on a mountain above the tree line.
         steep_share = np.where(dry, shares.steep_fraction(
-            z, shares.neighbour_spread_m(z, grid.neighbours), share_rules), 0.0)
+            z, spread_m, share_rules), 0.0)
         # Riparian at Earth size: dry country with valley floor on half the cell or more.
         riparian = dry & (floor >= 0.5 * shares.SHARE_FULL)
         a = grid.area[dry].astype(np.float64)
         part = {k: float((a * cell_shares[f"share_{k}"][dry]).sum() / a.sum()) / shares.SHARE_FULL
                 for k in shares.KINDS}
         print("    " + ", ".join(f"{k} {v:.1%}" for k, v in part.items()) + " of dry land")
+        wet_floor = cell_shares["share_floor_watered"][dry]
+        print(f"    floor with enough water to farm: "
+              f"{float((a * wet_floor).sum() / a.sum()) / shares.SHARE_FULL:.1%} of dry land")
 
     print("[7] biomes")
     biome = biomes.classify(clim.temperature_c, clim.precipitation_mm, land, z, grid.lat,

@@ -110,7 +110,8 @@ class ClimateParams:
     # also puts the zonal-mean sea within about 2 C of the real open sea from 50 S to 50 N,
     # where 1.5 ran 2-5 C cold at 25-45 degrees.
     profile_power: float = 1.5
-    lapse_rate_c_per_km: float = 6.5      # standard environmental lapse rate
+    # Standard environmental lapse rate. Earth size uses 4.06, fitted to land (scale.py).
+    lapse_rate_c_per_km: float = 6.5
     # Vertical exaggeration applied to the elevation THE LAPSE RATE READS, and to nothing
     # else. This is not physics and the docs say so in those words.
     #

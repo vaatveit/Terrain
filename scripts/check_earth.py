@@ -33,8 +33,9 @@ How each is measured, as in spikes/earth_rain.py where that script has the same 
                                                 table is scripts/share_floor_tiles.json
     rainfall check                              land median / land mean of the year's rain
 
-Also reported, not judged: floor share by `floor_river` (the cell whose river made the
-floor drains >= 1,000 km^2), total floor, and of mountain cells (neighbour spread >= 300 m,
+Also reported, not judged: how straight rivers run on the grid (`metrics.river_paths`, on
+cells draining 50 cells or more), beside real rivers (HydroRIVERS) laid on the same grid;
+total floor, the floor with enough water to farm, and of mountain cells (neighbour spread >= 300 m,
 dry land) the share with some floor and with more than a fifth floor. "Dry land" is land
 that is not lake, where the shares live.
 
@@ -67,7 +68,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 from numba import njit  # noqa: E402
 
-from terrain import climate, export, hydrology, koppen, realland, shares  # noqa: E402
+from terrain import climate, export, hydrology, koppen, metrics, realland, shares  # noqa: E402
 
 INF = math.inf
 
@@ -276,7 +277,7 @@ def compute_shares(grid, fields, meta):
         fields["precipitation_season_mm"], fields["precipitation_mm"],
         shares.ShareRules.fitted(), drainage_km2=fields["drainage_km2"],
         lapse_c_per_km=((meta.get("params") or {}).get("climate") or {}).get(
-            "lapse_rate_c_per_km", shares.LAPSE_C_PER_KM))
+            "lapse_rate_c_per_km", shares.LAPSE_C_PER_KM), hydro=_hydrology_params(meta))
 
 
 def _process_peak_gb():
@@ -375,7 +376,8 @@ def measure(grid, fields, meta, baseline=None) -> dict[str, float]:
     out["settle_m"] = float(erosion.get("settle_m", nan))
     out["run_minutes"] = float(meta.get("run_minutes", nan))
 
-    for key in ("big_river_floor_owner_share", "floor_share", "floor_tiles_covered",
+    for key in ("floor_watered_share", "river_keeps_direction", "river_straight_10",
+                "river_path_over_straight", "floor_share", "floor_tiles_covered",
                 "mountain_some_floor", "mountain_over_fifth_floor", "mountain_cells",
                 *(f"kind_{k}" for k in shares.KINDS)):
         out[key] = nan
@@ -390,6 +392,9 @@ def measure(grid, fields, meta, baseline=None) -> dict[str, float]:
             if has(f"share_{k}"):
                 part = np.asarray(fields[f"share_{k}"], dtype=np.float64) / SHARE_FULL
                 out[f"kind_{k}"] = float((area * part)[dry].sum() / dry_area)
+        if has("share_floor_watered"):
+            wet = np.asarray(fields["share_floor_watered"], dtype=np.float64) / SHARE_FULL
+            out["floor_watered_share"] = float((area * wet)[dry].sum() / dry_area)
         z_all = np.asarray(fields["elevation"], dtype=np.float64)
         spread = shares.neighbour_spread_m(z_all, grid.neighbours)
         some, over, count = mountain_floor(spread, floor, dry)
@@ -397,11 +402,6 @@ def measure(grid, fields, meta, baseline=None) -> dict[str, float]:
         out["mountain_cells"] = float(count)
         if has("drainage_km2"):
             drain = np.asarray(fields["drainage_km2"], dtype=np.float64)
-            if has("floor_river"):
-                owner = np.asarray(fields["floor_river"])
-                big = (owner >= 0) & (drain[np.maximum(owner, 0)] >= BIG_RIVER_KM2)
-                out["big_river_floor_owner_share"] = float((area * floor)[dry & big].sum()
-                                                           / dry_area)
             if has("floor_height_m") and has("flow_receiver"):
                 lake = ~dry & land
                 big = big_river_floor(floor, fields["floor_height_m"], drain,
@@ -413,6 +413,10 @@ def measure(grid, fields, meta, baseline=None) -> dict[str, float]:
                                                  area[band], load_tile_table())
             out["floor_vs_tiles"], out["floor_tiles_covered"] = ratio, covered
 
+    if has("flow_receiver") and has("drainage_km2"):
+        river = land & (np.asarray(fields["drainage_km2"]) > 50.0 * np.median(area))
+        out.update({f"river_{k}": v for k, v in metrics.river_paths(
+            grid, np.asarray(fields["flow_receiver"]), river).items()})
     out.update(spread_percentiles(grid, fields))
     out.update(temperature_by_latitude(grid, fields))
 
@@ -529,14 +533,19 @@ def report(m) -> str:
     if not math.isnan(m.get("floor_share", math.nan)):
         lines.append("dry land by kind: " + ", ".join(
             f"{k} {m.get(f'kind_{k}', math.nan):.1%}" for k in shares.KINDS))
-        lines.append(f"floor, reported: all of it {m['floor_share']:.2%} of dry land; of rivers "
-                     f"draining 1,000 km2 or more by floor_river "
-                     f"{m['big_river_floor_owner_share']:.2%}; tiles compared on "
+        lines.append(f"floor, reported: all of it {m['floor_share']:.2%} of dry land, with "
+                     f"enough water to farm {m['floor_watered_share']:.2%}; tiles compared on "
                      f"{m['floor_tiles_covered']:.0%} of dry land 56 S to 60 N")
         lines.append(f"mountain cells (neighbour spread >= {MOUNTAIN_SPREAD_M:g} m, "
                      f"{m['mountain_cells']:,.0f} of them): {m['mountain_some_floor']:.1%} have "
                      f"some floor (most should), {m['mountain_over_fifth_floor']:.1%} are more "
                      f"than a fifth floor (few should)")
+    if not math.isnan(m.get("river_keeps_direction", math.nan)):
+        lines.append(f"rivers on the grid (real rivers in brackets): "
+                     f"{m['river_keeps_direction']:.0%} of steps keep direction (25-35%), "
+                     f"{m['river_straight_10']:.2%} start ten dead-straight steps "
+                     f"(0.03-0.15%), path over straight line "
+                     f"{m['river_path_over_straight']:.2f} (1.26-1.46)")
     dz, settle = m.get("last_pass_mean_dz_m", math.nan), m.get("settle_m", math.nan)
     if not math.isnan(dz):
         state = ("settled" if not math.isnan(settle) and dz <= settle

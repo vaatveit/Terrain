@@ -50,6 +50,7 @@ def test_implicit_solver_reaches_the_analytic_steady_state(n):
     z0 = np.zeros(n_cells, dtype=np.float32)
 
     class G:  # minimal stand-in for a Grid
+        ease = None
         cell_count = n_cells
         neighbours, arc_dist, edge_len = nbr, arc, edge
     G.area = area
@@ -734,6 +735,7 @@ def _chain_slopes(G):
     is_ocean[0] = True
 
     class Chain:
+        ease = None
         cell_count = n_cells
         neighbours, arc_dist, edge_len = nbr, arc, edge
     Chain.area = area

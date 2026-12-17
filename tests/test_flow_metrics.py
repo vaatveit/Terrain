@@ -356,3 +356,19 @@ def test_a_loaded_world_routes_the_way_it_was_made(tmp_path):
     assert np.array_equal(back.ease, flow.crossing_ease(g.neighbours, 5, 2.0))
     assert g.ease is None
     assert export.load_native(plain, grid=back)[0].ease is None
+
+
+def test_river_paths_tell_a_straight_river_from_a_winding_one():
+    g = build_goldberg(48)
+    z = ((g.xyz @ np.array([0.3, 0.5, 0.81])) * 1000.0 + 1000.0).astype(np.float32)
+    sink = z < 300.0
+    m = []
+    for ease in (None, flow.crossing_ease(g.neighbours, 1, 2.0)):
+        fr = flow.route(z, g.neighbours, g.arc_dist, g.area, sink, ease=ease)
+        m.append(metrics.river_paths(g, fr.rec, ~sink & (fr.acc > 10 * np.median(g.area))))
+    straight, winding = m
+    assert straight["keeps_direction"] > 0.8 and winding["keeps_direction"] < 0.6
+    assert straight["straight_10"] > 5 * winding["straight_10"]
+    assert straight["path_over_straight"] < 1.1 < winding["path_over_straight"]
+    none = metrics.river_paths(g, np.arange(g.cell_count), np.zeros(g.cell_count, bool))
+    assert all(np.isnan(v) for v in none.values())

@@ -18,7 +18,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from terrain import climate, export, hydrology, koppen, scale  # noqa: E402
+from terrain import climate, export, flow, hydrology, koppen, scale  # noqa: E402
 from terrain.grid import R_EARTH_KM, build_goldberg, radius_for_cell_km  # noqa: E402
 import check_earth  # noqa: E402
 from generate_world import recorded_radius_km  # noqa: E402
@@ -159,7 +159,7 @@ def test_share_rows_say_not_yet_until_the_fields_exist(made_up):
     assert "not yet" in row
 
 
-def test_big_river_floor_by_owner_is_read_from_the_shares(made_up):
+def test_big_river_floor_needs_floor_heights_and_the_flow_tree(made_up):
     g, fields, meta = made_up
     land = fields["land_mask"].astype(bool)
     cells = np.flatnonzero(land)
@@ -172,11 +172,18 @@ def test_big_river_floor_by_owner_is_read_from_the_shares(made_up):
     owner[cells[10:20]] = cells[1]
     m = check_earth.measure(g, {**fields, "drainage_km2": drain, "share_floor": share,
                                 "floor_river": owner}, meta)
-    a = g.area.astype(np.float64)
-    expect = (a[cells[:10]] * (65535 // 2) / 65535).sum() / a[land].sum()
-    assert m["big_river_floor_owner_share"] == pytest.approx(expect, rel=1e-9)
-    # Without floor heights and the flow tree the judged row cannot be measured.
     assert math.isnan(m["big_river_floor_share"])
+    assert "by floor_river" not in check_earth.report(m)
+
+
+def test_river_paths_are_reported_beside_real_rivers(made_up):
+    g, fields, meta = made_up
+    land = fields["land_mask"].astype(bool)
+    fr = flow.route(fields["elevation"], g.neighbours, g.arc_dist, g.area, ~land)
+    m = check_earth.measure(g, {**fields, "drainage_km2": fr.acc * 100.0,
+                                "flow_receiver": fr.rec}, meta)
+    assert 0.0 < m["river_keeps_direction"] <= 1.0 and m["river_path_over_straight"] >= 1.0
+    assert "real rivers" in check_earth.report(m)
 
 
 def test_big_river_floor_is_floor_within_reach_of_a_big_river_downstream():
@@ -481,7 +488,7 @@ def test_the_check_makes_the_shares_of_a_world_saved_without_them(tmp_path):
     assert "computed the shares" in made
     a = json.loads((tmp_path / "a.json").read_text())
     b = json.loads((tmp_path / "b.json").read_text())
-    for key in ("big_river_floor_share", "big_river_floor_owner_share", "floor_share",
+    for key in ("big_river_floor_share", "floor_share", "floor_watered_share",
                 "floor_vs_tiles", "mountain_some_floor"):
         assert b[key] == a[key] or (math.isnan(a[key]) and math.isnan(b[key])), key
 

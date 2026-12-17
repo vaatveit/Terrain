@@ -371,6 +371,7 @@ GENERATE = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "generate_w
 # The design's Part 5: name -> (dtype, rows; 0 for one row per cell).
 SHARE_FIELDS = {"share_floor": (np.uint16, 0), "share_gentle": (np.uint16, 0),
                 "share_steep": (np.uint16, 0), "share_cold": (np.uint16, 0),
+                "share_floor_watered": (np.uint16, 0),
                 "floor_width_m": (np.float32, 0), "floor_height_m": (np.float32, 0),
                 "floor_river": (np.int32, 0), "band_height_m": (np.float32, 4),
                 "zone_code": (np.int8, 3), "zone_share": (np.uint8, 3)}
@@ -388,8 +389,8 @@ def _generate(out, *extra):
                               monthly=False)
 
 
-# Seed 3 at n=16 has cold, steep cells outside any earlier soil rule, which seed 1 lacks.
-EARTH = ("--size", "earth", "--seed", "3")
+# Seed 8 at n=16 has cold, steep cells outside any earlier soil rule, which seed 1 lacks.
+EARTH = ("--size", "earth", "--seed", "8")
 
 
 @pytest.fixture(scope="module")
@@ -409,6 +410,9 @@ def test_the_shares_reach_the_archive(earth_world):
         assert fields[name].shape == ((g.cell_count,) if rows == 0 else (rows, g.cell_count)), name
     assert not {k for k in fields if k.startswith("share_")} - set(SHARE_FIELDS)
     dry = fields["land_mask"].astype(bool) & ~fields["lake_mask"].astype(bool)
+    # Part of the floor, so never more than it, and none off dry land.
+    assert (fields["share_floor_watered"] <= fields["share_floor"]).all()
+    assert fields["share_floor_watered"].any() and not fields["share_floor_watered"][~dry].any()
     kinds = np.stack([fields[f"share_{k}"] for k in shares.KINDS]).astype(np.int64)
     assert (kinds[:, dry].sum(axis=0) == 65535).all()
     assert (fields["zone_share"][:, dry].astype(np.int64).sum(axis=0) == 255).all()
@@ -463,7 +467,8 @@ def test_the_shares_are_those_of_the_saved_fields(earth_world):
         fields["lake_mask"].astype(bool), fields["flow_receiver"],
         fields["discharge_km3_per_yr"], fields["temperature_season_c"],
         fields["precipitation_season_mm"], fields["precipitation_mm"],
-        shares.ShareRules.fitted(), drainage_km2=fields["drainage_km2"])
+        shares.ShareRules.fitted(), drainage_km2=fields["drainage_km2"],
+        lapse_c_per_km=meta["params"]["climate"]["lapse_rate_c_per_km"])
     for name in SHARE_FIELDS:
         np.testing.assert_array_equal(again[name], fields[name], err_msg=name)
 
@@ -496,12 +501,9 @@ SMALL_PRINT = pathlib.Path(__file__).with_name("small_world_n16.json")
 def _fingerprint(out):
     """What the small planet's archive and manifest hold, in a form that survives a move.
 
-    Whole-number arrays by a hash of their bytes. Float arrays by their NaN count and, over
-    the finite values, sum, min, max and a sum weighted by cos(cell index) (which notices
-    values swapped between cells). These are compared to a part in a million of the sum of
-    absolute values, not bit for bit, so a machine whose last floating-point bits differ
-    still passes. The manifest less
-    its `files` entry, which names the folder.
+    Every array by a hash of its bytes, so one changed cell shows; float arrays also by their
+    NaN count, sum, min and max, which say how large a change was. The manifest less its
+    `files` entry, which names the folder.
     """
     import hashlib
 
@@ -511,20 +513,17 @@ def _fingerprint(out):
             a = d[k]
             if k == "_params_json":
                 prints[k] = json.loads(str(a))
-            elif a.dtype.kind == "f":
-                x = a.astype(np.float64).ravel()
-                ok = np.isfinite(x)
-                w = np.cos(np.arange(x.size))
-                prints[k] = {"dtype": str(a.dtype), "shape": list(a.shape),
-                             "nan": int((~ok).sum()), "sum": float(x[ok].sum()),
-                             "sum_abs": float(np.abs(x[ok]).sum()),
-                             "min": float(x[ok].min()) if ok.any() else None,
-                             "max": float(x[ok].max()) if ok.any() else None,
-                             "weighted": float((x[ok] * w[ok]).sum())}
             else:
                 b = np.ascontiguousarray(a.astype(a.dtype.newbyteorder("<")))
                 prints[k] = {"dtype": str(a.dtype), "shape": list(a.shape),
                              "sha256": hashlib.sha256(b.tobytes()).hexdigest()}
+                if a.dtype.kind == "f":
+                    x = a.astype(np.float64).ravel()
+                    ok = np.isfinite(x)
+                    prints[k].update(
+                        nan=int((~ok).sum()), sum=float(x[ok].sum()),
+                        min=float(x[ok].min()) if ok.any() else None,
+                        max=float(x[ok].max()) if ok.any() else None)
     manifest = json.loads((pathlib.Path(out) / "manifest.json").read_text())
     manifest.pop("files", None)
     prints["manifest"] = manifest
@@ -535,7 +534,9 @@ def test_the_small_planet_makes_the_world_it_always_has(small_world):
     """A guard on `--size small`: every array and the manifest of an n=16 world against the
     values committed in tests/small_world_n16.json. Earth-size work must leave the small
     planet as it was. To record a deliberate change, run with TERRAIN_RECORD_SMALL=1 and
-    commit the file with the change that explains it."""
+    commit the file with the change that explains it. Arrays are compared bit for bit: a
+    machine or library whose last floating-point bits differ fails with the same sums, and
+    then has to record its own."""
     import os
 
     out = small_world[0]
@@ -545,17 +546,28 @@ def test_the_small_planet_makes_the_world_it_always_has(small_world):
     want = json.loads(SMALL_PRINT.read_text())
     assert sorted(got) == sorted(want)
     for k in want:
-        if isinstance(want[k], dict) and "sum" in want[k]:
-            g, w = got[k], want[k]
-            assert (g["dtype"], g["shape"], g["nan"]) == (w["dtype"], w["shape"], w["nan"]), k
-            for stat in ("sum_abs", "sum", "min", "max", "weighted"):
-                tol = 1e-6 * (w["sum_abs"] or 0.0) + 1e-9
-                assert g[stat] == pytest.approx(w[stat], rel=1e-6, abs=tol), (k, stat)
-        elif k == "manifest":
+        if k == "manifest":
             assert json.dumps(got[k], sort_keys=True) == json.dumps(want[k], sort_keys=True) \
                 or _close(got[k], want[k]), k
         else:
             assert got[k] == want[k], k
+
+
+def test_the_guard_notices_one_changed_cell(small_world, tmp_path):
+    """Including the two distances to old boundaries, whose far cells hold a huge number that
+    once hid any change in the rest."""
+    import shutil
+
+    out = small_world[0]
+    with np.load(out / "world.npz", allow_pickle=False) as d:
+        arrays = {k: d[k] for k in d.files}
+    shutil.copy(out / "manifest.json", tmp_path / "manifest.json")
+    for k in ("field_elevation", "field_fossil_belt_dist_km", "field_fossil_rift_dist_km"):
+        a = arrays[k].copy()
+        a[7] = np.nextafter(a[7], np.float32(0.0))
+        np.savez_compressed(tmp_path / "world.npz", **{**arrays, k: a})
+        was, now = _fingerprint(out), _fingerprint(tmp_path)
+        assert [name for name in was if was[name] != now[name]] == [k]
 
 
 def _close(a, b):

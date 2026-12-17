@@ -75,6 +75,7 @@ def _bowl_world(n_side=24, rain_mm=2000.0, temp_c=10.0, depth_m=500.0):
         nbr[ok, s] = (r2[ok] * w + c2[ok]).astype(np.int32)
 
     class G:
+        ease = None
         cell_count = n
         neighbours = nbr
         arc_dist = np.full((n, 8), 10.0, dtype=np.float32)

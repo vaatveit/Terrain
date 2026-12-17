@@ -764,7 +764,8 @@ def test_zone_shares_add_up_to_255(g, monkeypatch):
 # --------------------------------------------------------------------------------------
 
 # The spec's Part 5: name -> (dtype, rows; 0 for one row per cell).
-SPEC_FIELDS = {"share_floor": (np.uint16, 0), "share_gentle": (np.uint16, 0),
+SPEC_FIELDS = {
+    "share_floor_watered": (np.uint16, 0),"share_floor": (np.uint16, 0), "share_gentle": (np.uint16, 0),
                "share_steep": (np.uint16, 0), "share_cold": (np.uint16, 0),
                "floor_width_m": (np.float32, 0), "floor_height_m": (np.float32, 0),
                "floor_river": (np.int32, 0), "band_height_m": (np.float32, 4),
@@ -853,3 +854,44 @@ def test_cold_ground_and_zones_follow_the_cooling_rate_they_are_given():
                                     lapse_c_per_km=k)[2][0] for k in (6.5, 4.0)]
     assert 0.0 < cold[1] < cold[0]
     assert cold[0] == shares.split_dry_ground(z, spread, floor, np.array([11.0]))[2][0]
+
+
+# --------------------------------------------------------------------------------------
+# Floor with enough water (`share_floor_watered`)
+# --------------------------------------------------------------------------------------
+
+
+def _watered(floor, river, flow, lake, rain, pet):
+    """Four cells of 100 km2."""
+    import types
+
+    g = types.SimpleNamespace(area=np.full(4, 100.0, dtype=np.float32))
+    return shares.watered_floor(g, np.asarray(floor, float), np.asarray(river),
+                                np.asarray(flow, float), np.asarray(lake, bool),
+                                np.asarray(rain, float), np.asarray(pet, float))
+
+
+def test_rain_alone_waters_a_floor_where_it_is_half_of_what_the_air_takes():
+    w = _watered([0.4] * 4, [0, 1, 2, 3], [0.0] * 4, [0] * 4,
+                 [1000.0, 500.0, 499.0, 0.0], [1000.0] * 4)
+    assert w[:2] == pytest.approx([0.4, 0.4])
+    assert (w[2:] == 0.0).all()                     # short of rain, and no river to help
+
+
+def test_a_river_waters_what_a_tenth_of_its_flow_can():
+    """40 km2 of floor each, 500 mm short: 0.02 km3/yr, so 0.2 km3/yr of flow is enough."""
+    w = _watered([0.4] * 4, [0, 1, 2, 3], [0.2, 0.1, 80.0, 0.0], [0] * 4,
+                 [0.0] * 4, [1000.0] * 4)
+    assert w == pytest.approx([0.4, 0.2, 0.4, 0.0])
+
+
+def test_cells_flooded_by_one_river_share_its_tenth():
+    w = _watered([0.4] * 4, [0, 0, 2, 3], [0.2, 99.0, 0.2, 0.0], [0] * 4,
+                 [0.0] * 4, [1000.0] * 4)
+    assert w[:3] == pytest.approx([0.2, 0.2, 0.4])
+
+
+def test_a_lakeshore_is_watered_and_no_floor_stays_none():
+    w = _watered([0.0, 0.3, 0.0, 0.2], [-1, 2, -1, 3], [0.0] * 4, [0, 0, 1, 0],
+                 [0.0] * 4, [1000.0] * 4)
+    assert w == pytest.approx([0.0, 0.3, 0.0, 0.0])

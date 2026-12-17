@@ -352,6 +352,39 @@ def interior_mask(fr: flow.FlowResult, is_border, nbr=None) -> np.ndarray:
     return ~tainted
 
 
+def river_paths(grid, rec, river) -> dict:
+    """How freely rivers run on the grid, over the cells of the mask `river`.
+
+    keeps_direction     share of steps that go on the way the last one went
+    straight_10         share of cells that start ten steps in one dead-straight line
+    path_over_straight  length of ten steps over the straight line between their ends, median
+    Rivers are followed inside the mask only. NaN where there are none.
+    """
+    x = grid.xyz.astype(np.float64)
+    river = np.asarray(river, dtype=bool) & (rec != np.arange(rec.size))
+    i = np.flatnonzero(river & river[rec])
+    if not i.size:
+        return dict.fromkeys(("keeps_direction", "straight_10", "path_over_straight"),
+                             float("nan"))
+    a, b = x[rec[i]] - x[i], x[rec[rec[i]]] - x[rec[i]]
+    cos = (a * b).sum(1) / (np.linalg.norm(a, axis=1) * np.linalg.norm(b, axis=1))
+    on = np.zeros(rec.size, dtype=bool)
+    on[i] = cos > 0.9
+    cells = np.flatnonzero(river)
+    at, straight = cells, np.ones(cells.size, dtype=bool)
+    length, whole = np.zeros(cells.size), np.ones(cells.size, dtype=bool)
+    for step in range(10):
+        whole &= river[at]
+        straight &= on[at] | (step == 9)
+        length += np.linalg.norm(x[rec[at]] - x[at], axis=1)
+        at = rec[at]
+    line = np.linalg.norm(x[at] - x[cells], axis=1)
+    return {"keeps_direction": float((cos > 0.9).mean()),
+            "straight_10": float((straight & whole).mean()),
+            "path_over_straight": (float(np.median(length[whole] / line[whole]))
+                                   if whole.any() else float("nan"))}
+
+
 def report(z, nbr, arc_dist, area, is_sink, is_border=None, channel_threshold_km2=1.0,
            hack_min_area_km2=None, label="", ease=None) -> dict:
     """Run the full metric suite. Returns a dict of scalars plus the curves."""

@@ -68,7 +68,7 @@ Erosion strength `K` is retuned, because rivers that wander stand higher.
 
 | decision | change |
 |---|---|
-| R18 floor ignores flow | Keep the floor. Add `share_floor_watered`: the part of the floor with enough water. A floor needs half its potential evaporation (the UN's dryland line); what rain does not give must come from 10% of its river's flow. Lakeshore counts as watered. |
+| R18 floor ignores flow | Keep the floor. Add `share_floor_watered`: the part of the floor with enough water. A floor needs half its potential evaporation (below that the UN index calls land semi-arid); what rain does not give must come from 10% of its river's flow. Lakeshore counts as watered. |
 | R25 rain 875 mm | Back to 800 mm if the largest river still holds; else the owner decides |
 | R22/R26 southern summers | Part 3 |
 | R24 cooling with height | Part 3 |

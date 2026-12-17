@@ -189,7 +189,7 @@ def _spacing_km(grid):
 
 
 def valley_floor(grid, z, land, lake, receiver, discharge_km3, rules: ShareRules | None = None,
-                 drainage_km2=None):
+                 drainage_km2=None, spread_m=None):
     """Valley floor in every dry land cell: (share, width_m, river).
 
     share    (N,) f64 0..1   floor's share of the cell
@@ -223,7 +223,7 @@ def valley_floor(grid, z, land, lake, receiver, discharge_km3, rules: ShareRules
     q = np.where(dry, np.asarray(discharge_km3, dtype=np.float64), 0.0)
     q = np.maximum(q, 0.0) * KM3_PER_YR_TO_M3_PER_S
     q = np.where(dry, floor_sizing(q, drainage_km2, rules), 0.0)    # flow or area
-    spread = neighbour_spread_m(z, nbr)
+    spread = neighbour_spread_m(z, nbr) if spread_m is None else spread_m
     width = np.where(q > 0, floor_width_km(q, spread, rules), 0.0)
     river_part = width * rules.river_length * _step_km(grid, receiver) / area
 
@@ -532,13 +532,46 @@ def warmest_month_c(temperature_season) -> np.ndarray:
     return out
 
 
+DRY_FLOOR_RATIO = 0.5      # a floor needs this much of what the air could take from it
+RIVER_USE = 0.1            # ...and may draw this part of its river's flow to get it
+
+
+def watered_floor(grid, floor_share, floor_river, discharge_km3, lake, precipitation_mm,
+                  pet_mm) -> np.ndarray:
+    """(N,) f64: the part of each cell that is valley floor with enough water to farm.
+
+    Valley floors are sized by drainage area, not flow, because flood plains outlive their
+    rivers: a desert wadi has a wide floor and no water. A floor is watered where a year's
+    water reaches `DRY_FLOOR_RATIO` of potential evaporation, the dry edge of rain-fed
+    farming (the UNEP aridity index calls less than 0.5 semi-arid). What rain leaves short
+    has to come from `RIVER_USE` of the flow of the river that made the floor, shared by
+    every cell whose floor it made, so a small stream waters part of a wide floor. Floor made
+    by a lake is watered.
+    """
+    floor = np.asarray(floor_share, dtype=np.float64)
+    river = np.asarray(floor_river)
+    has = (floor > 0.0) & (river >= 0)
+    at = np.maximum(river, 0)
+    short_mm = np.maximum(DRY_FLOOR_RATIO * np.asarray(pet_mm, dtype=np.float64)
+                          - np.asarray(precipitation_mm, dtype=np.float64), 0.0)
+    want = np.where(has, short_mm * 1e-6 * floor * grid.area, 0.0)          # km^3/yr
+    wanted = np.bincount(at, weights=want, minlength=floor.size)[at]
+    give = RIVER_USE * np.maximum(np.asarray(discharge_km3, dtype=np.float64), 0.0)[at]
+    part = np.minimum(give / np.where(wanted > 0.0, wanted, 1.0), 1.0)
+    part = np.where((short_mm <= 0.0) | np.asarray(lake, dtype=bool)[at], 1.0, part)
+    return np.where(has, floor * part, 0.0)
+
+
 def compute(grid, z, land, lake, receiver, discharge_km3, temperature_season,
             precipitation_season, precipitation_mm, rules: ShareRules | None = None,
-            drainage_km2=None, lapse_c_per_km=LAPSE_C_PER_KM) -> dict[str, np.ndarray]:
+            drainage_km2=None, lapse_c_per_km=LAPSE_C_PER_KM, spread_m=None,
+            hydro=None) -> dict[str, np.ndarray]:
     """Every land-share field of the design's Part 5, keyed by its field name.
 
     share_floor, share_gentle, share_steep, share_cold  (N,) u16, parts of 65,535 adding up
                                     to exactly 65,535 on dry land (land, not lake)
+    share_floor_watered (N,) u16    the part of share_floor with enough water to farm
+                                    (`watered_floor`); not a fifth kind of ground
     floor_width_m   (N,) f32   the cell's own river's floor width, before spilling
     floor_height_m  (N,) f32   height of the floor
     floor_river     (N,) i32   the cell whose river (or lake) made most of the floor; -1 none
@@ -551,20 +584,27 @@ def compute(grid, z, land, lake, receiver, discharge_km3, temperature_season,
     km^3/yr and `drainage_km2` its drainage area, itself included, which rules that size
     floors by area need. The cold rule reads the warmest month (`warmest_month_c`) at the
     cell's height, cooling by `lapse_c_per_km`, which is the climate's own rate
-    (`ClimateParams.lapse_rate_c_per_km`). `rules` defaults to ShareRules(); Earth-size worlds use
-    ShareRules.fitted().
+    (`ClimateParams.lapse_rate_c_per_km`). `spread_m` is `neighbour_spread_m` of
+    `z`, where the caller has it already, and `hydro` the `HydrologyParams` whose potential
+    evaporation the watered floor reads. `rules` defaults to ShareRules(); Earth-size worlds
+    use ShareRules.fitted().
     """
+    from terrain import hydrology
+
     rules = rules or ShareRules()
     n = grid.cell_count
     z = np.asarray(z)
     dry = np.asarray(land, dtype=bool) & ~np.asarray(lake, dtype=bool)
+    spread = neighbour_spread_m(z, grid.neighbours) if spread_m is None else spread_m
     floor, width_m, river = valley_floor(grid, z, land, lake, receiver, discharge_km3, rules,
-                                         drainage_km2=drainage_km2)
-    spread = neighbour_spread_m(z, grid.neighbours)
+                                         drainage_km2=drainage_km2, spread_m=spread)
+    pet = hydrology.potential_evapotranspiration(
+        np.mean(temperature_season, axis=0, dtype=np.float64),
+        hydro or hydrology.HydrologyParams())
+    watered = watered_floor(grid, floor, river, discharge_km3, lake, precipitation_mm, pet)
     floor_h, bands = heights_inside(z, spread, floor, rules, dry=dry)
     gentle, steep, cold = split_dry_ground(z, spread, floor, warmest_month_c(temperature_season),
                                            rules, dry=dry, lapse_c_per_km=lapse_c_per_km)
-    del spread
     kinds = {"floor": np.where(dry, floor, 0.0), "gentle": gentle, "steep": steep,
              "cold": cold}
     u16 = np.empty((len(KINDS), n), dtype=np.uint16)
@@ -574,6 +614,9 @@ def compute(grid, z, land, lake, receiver, discharge_km3, temperature_season,
     code, share8 = zones(grid, z, land, lake, floor, floor_h, bands, temperature_season,
                          precipitation_season, precipitation_mm, rules, lapse_c_per_km)
     out = {f"share_{k}": u16[i].copy() for i, k in enumerate(KINDS)}
+    # As a part of the stored floor, so rounding can never put it above.
+    out["share_floor_watered"] = np.round(
+        out["share_floor"] * (watered / np.where(floor > 0.0, floor, 1.0))).astype(np.uint16)
     out.update(floor_width_m=width_m, floor_height_m=floor_h, floor_river=river,
                band_height_m=bands, zone_code=code, zone_share=share8)
     return out

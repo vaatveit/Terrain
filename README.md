@@ -172,7 +172,7 @@ by under 40 m on average, up to 6 passes. A small-planet run does exactly `--pas
 
 | flag | default | meaning |
 |---|---|---|
-| `--n` | 256 | grid frequency |
+| `--n` | 785 | grid frequency; the default is 256 with `--size small` |
 | `--size` | `earth` | planet size: `earth` (radius 6,371 km) or `small` (100 m cells). The first line printed says which |
 | `--seed` | 1 | world seed; same seed gives the same world on any machine |
 | `--steps` | 600 | erosion timesteps, split across the first `--passes` passes; any further pass at Earth size is as long |
@@ -307,6 +307,7 @@ grid, fields, meta = load_native("data/world01/world.npz")
 | `field_glacier` | uint8 | — | 1 where ice stands on the shipped coastline and climate (`glacial.ice_cover`). The ice biome is this mask, except under lakes |
 | `field_ice_flux_km3_per_yr` | float32 | km³/yr | ice passing through the cell; 0 at sea |
 | `field_share_floor`, `field_share_gentle`, `field_share_steep`, `field_share_cold` | uint16 | 0–65535 | **Format 3 only.** Share of the cell that is each kind of ground, in parts of 65,535; divide by 65,535 for a fraction. The four add up to exactly 65,535 on dry land (land that is not lake) and are 0 elsewhere. See [Format 3](#format-3-what-an-earth-size-cell-says-about-itself) |
+| `field_share_floor_watered` | uint16 | 0–65535 | **Format 3 only.** The part of `field_share_floor` with enough water to farm. It is inside the floor, not a fifth kind of ground |
 | `field_floor_width_m` | float32 | m | **Format 3 only.** Full width of the valley floor along the cell's own river, before any of it spills into neighbouring cells |
 | `field_floor_height_m` | float32 | m | **Format 3 only.** Height of the valley floor |
 | `field_floor_river` | int32 | — | **Format 3 only.** **Cell id** whose river or lake made most of this cell's floor; −1 if none. The floor is sized by drainage area, not flow, so read `field_discharge_km3_per_yr` at this cell for how much water it carries |
@@ -370,6 +371,11 @@ The four kinds of ground, worked out in this order:
   river's catchment is, not how much water it carries: a dry wadi gets the floor of a river
   with the same catchment. On the three checked worlds 29–35% of floor area belongs to a river under 1 m³/s, and in
   true desert (Köppen BW) 78–84%.
+- **Watered floor** is the part of the floor with enough water to farm
+  (`shares.watered_floor`). The year's water has to reach half of what the air could take up.
+  What rain leaves short may come from a tenth of the flow of the river that made the floor,
+  shared by all the cells it made floor in. Floor beside a lake counts as watered. So the
+  floor of a dry wadi is left out, and the floor of a great river in a desert counts whole.
 - **Soil** stays one class per cell and describes the ground outside the floor.
 - On the three checked worlds, dry land was 6.9–8.2% floor, 63–67% gentle, 14–18% steep and
   8–15% cold.
@@ -384,10 +390,8 @@ to:
 - use real kilometres, a radius of 6,371 km and 82.8 km² a cell, instead of the 649 km planet
   and 96.3 km² it uses now;
 - decide "too cold for crops" from the height bands;
-- treat floor as land that can be watered from the river when the flow at its
-  `field_floor_river` is large enough. Check that flow, `field_discharge_km3_per_yr` at
-  `field_floor_river`: floor is sized by drainage area and ignores flow, so much of it,
-  most of all in deserts, belongs to rivers that carry little or no water;
+- farm `field_share_floor_watered` as watered land, and treat the rest of
+  `field_share_floor` as flat ground with no more water than its rain;
 - give travel a valley route between a cell and the one it drains to (`field_flow_receiver`);
 - settle `move_farm_bonus`, since valleys will not draw people who cannot see the better
   harvest. The owner has this planned.
@@ -700,7 +704,7 @@ discharge in place of drainage area. Use about twice the value for an uncoupled 
 | parameter | default | effect |
 |---|---|---|
 | `t_equator_c` / `t_pole_c` | 27 / −25 | sea-level temperature range |
-| `lapse_rate_c_per_km` | 6.5 | standard environmental lapse rate. Physics — leave it alone; it does not care how big the planet is |
+| `lapse_rate_c_per_km` | 6.5 | cooling with height, °C per km. Earth size uses 4.06, what real land temperatures fit at 10 km (`scripts/fit_temperature.py`): highlands are warmer than free air at their height |
 | `climate_relief_gain` | **1.0 (off)** | vertical exaggeration on the elevation the lapse rate reads. Would correct the fact that the rescale redenominated every world-scale *length* and missed elevation, which is emergent rather than a parameter — but **at the 7.7 that would close the gap it breaks the moisture model at n=785 and the pipeline raises.** Kept, disabled, and documented below rather than deleted |
 | `continental_cooling_c` | 15 | annual-mean cooling deep inside continents, weighted by latitude. The main non-zonal signal in temperature |
 | `continentality_c` / `_scale_km` | 6 / 15.3 | seasonal amplitude inland, and its decay length (1500 km ÷ 98.125) |

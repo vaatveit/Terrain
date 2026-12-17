@@ -151,6 +151,11 @@ def test_earth_size_off_its_grid_is_warned_of():
         assert gw.grid_warning(scale.small(), n) is None
 
 
+def test_each_size_has_its_own_default_grid():
+    gw = _generate_world()
+    assert gw.default_n(scale.earth()) == 785 and gw.default_n(scale.small()) == 256
+
+
 def test_each_size_has_its_own_default_folder():
     """A command without --size or --out no longer replaces a small world with an Earth one.
     The small planet keeps the name it always had."""
