@@ -911,14 +911,22 @@ The cos^1.5 profile is too cold between the tropics and the poles, land's summer
 **Why the rain moved.** Warmer land gives more water back to the air (Turc-Pike, PET grows with temperature). With the rain held at 800 mm, seed 42's largest river was predicted at 941 km³/yr, under its floor of 1,000. The design lets the mean rain sit anywhere from 800 to 1,000 mm. At 875 mm the prediction was 56,300 km³/yr total and 1,120 for the largest river; the run gave 56,878 and 1,057.
 
 **Where it is tested.**
-- The fit holds across continents: fitted on the Americas, it is -1.7 C (warmest month) on the rest of the world. Fitted on the rest, it is +0.6 C on the Americas.
+- **Held out by continent, the fit is only partly stable.** Fitted on the Americas alone, its warmest month on the rest of the world is -2.5 C (annual -2.1). Fitted on the rest, it is +1.0 C on the Americas (annual -0.05).
+  - The -2.5 C is outside the 1.5 C aim. So the settings are not fully pinned down by one continent's data.
+  - The pole and the power trade off along a flat valley. The Americas fit lands at pole -23, power 1.20 and seasonal gain 1.50; the rest-of-world fit lands at -25, 1.06 and 1.33.
+  - The kept settings were fitted on all land. The aims on the real map are met with data from every continent, but a world whose land sits differently could be off by up to about 2.5 C.
 - On the real map the new settings give:
 
 | | annual | warmest month | coldest month | polar land |
 |---|--:|--:|--:|--:|
 | bias | -1.2 C | -1.0 C | -1.0 C | 10.6% (data: 7.8%) |
 
-- Every 10-degree lowland band from 40 S to 70 N is within 3 C in the warmest month, except 40-50 S at +3.2. That band misses because of the formula's form, not its settings. The swing there reads only distance from the coast, and the real southern coasts swing 9-12 C a year where the model gives 21-24.
+- Every 10-degree lowland band from 40 S to 70 N is within 3 C in the warmest month, except **30-40 S, at +3.2**.
+  - Two more southern bands miss by more, but lie outside that range: 40-50 S at +5.1 and 50-60 S at +7.2.
+  - The miss is in the yearly swing, not the mean. For lowland at 30-40 S the annual mean is +0.7 C. The swing is 18.7 C against 13.2 real: summers +3.2, winters -2.3.
+  - The swing is too wide at every distance from the coast and on every continent. Within 25 km of the sea the real swing is 9.7 C against the model's 16.8; at 300-1,000 km it is 15.0 against 20.3. In South America, Australia, the Cape and New Zealand the model's swing runs 4.7 to 8.5 C too wide.
+  - The model's swing does grow inland about as the real one does. What it lacks is the hemisphere. At 30-40 N, at the same distances from the coast, the real swing is 18.3 C and 24.1 C, and the model gets it nearly right (16.7 and 22.3). Real southern land at the same latitude swings 6-9 C less, because it is small and surrounded by ocean.
+  - The formula sees only latitude and distance from the coast, so it gives both hemispheres the same swing. The northern land, which is most of the area, sets the fit. No setting of this form fixes it. At 40-60 S the gap is wider: 10.3 C real against 21.9.
 
 Real land under 300 m (CRU CL 2.0), the old formula and the new one on the real map, and seed 42's lowland. Each cell is annual / warmest month / coldest month, C:
 
