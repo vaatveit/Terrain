@@ -4,9 +4,9 @@ A batch world generator on a sphere. Nine stages — tectonics, landscape evolut
 glaciation, hydrology, biomes — producing a georeferenced elevation model and its climate.
 
 **It makes planets of two sizes.** The default is **Earth size**: radius 6,371 km, with cells
-about 9.8 km apart at n=785. Each land cell of an Earth-size world also says what share of it is
-valley floor, gentle slope, steep ground and cold ground, how wide its valley floor is, how high
-its ground runs and which climates it holds (file format 3). The other size is the **small
+about 9.8 km apart at n=785. Each land cell of an Earth-size world, lakes aside, also says
+what share of it is valley floor, gentle slope, steep ground and cold ground, how wide its
+valley floor is, how high its ground runs and which climates it holds (file format 3). The other size is the **small
 planet**, `--size small`: cells 100 m apart, so the radius follows `n` (64.9 km at n=785). Every
 stage default was first tuned on it, and its files have not changed (format 2).
 
@@ -333,8 +333,14 @@ sun it was solved under, so a positive value is northern summer.
 An Earth-size cell is about 10 km across. That is too coarse to show the river valleys most
 people live in, so each dry land cell says how much of it is which kind of ground. The shares
 are amounts, not places: they say how much of a cell is valley floor, not where in the cell it
-lies. `terrain/shares.py` works them out after the final climate, rivers and lakes, and
-changes nothing else except soil.
+lies. `terrain/shares.py` works them out after the final climate, rivers, lakes, wetland and
+salt flats. At Earth size the shares then decide two other things, and nothing else:
+
+- **Riparian biome:** dry country (desert, savanna or temperate grassland) whose valley floor
+  covers half the cell or more. This replaces the small planet's rule of a river at least 2 m
+  wide.
+- **Thin upland soil:** its slope test becomes "half or more of the ground outside the floor
+  is steep". This replaces the small planet's test of a slope of 0.25.
 
 The four kinds of ground, worked out in this order:
 
@@ -348,9 +354,9 @@ The four kinds of ground, worked out in this order:
 - **Floor in a cold cell stays floor.** Tell how cold it is from the cell's temperature and
   `field_floor_height_m`.
 - **The rules are fitted to real land.** The floor width, the spread of heights and the steep
-  share come from rules fitted on 32 real elevation tiles (`scripts/fit_shares.py`). The fitted
-  numbers are in `terrain/share_rules.json`, and the measurements in
-  [earth-radius.md](earth-radius.md), "Share rules refitted on 32 tiles".
+  share come from rules fitted on 32 real elevation tiles and checked on 20 more held back
+  (`scripts/fit_shares.py`). The fitted numbers are in `terrain/share_rules.json`, and the
+  measurements in [earth-radius.md](earth-radius.md), "Share rules refitted on 32 tiles".
 - **Soil** stays one class per cell and describes the ground outside the floor.
 - On the three checked worlds, dry land was 6.9–8.2% floor, 63–67% gentle, 14–18% steep and
   8–15% cold.
@@ -367,11 +373,9 @@ to:
 - decide "too cold for crops" from the height bands;
 - treat floor as land that can be watered from the river when the flow at its
   `field_floor_river` is large enough;
-- give travel a valley route between a cell and the cell its water drains to
-  (`field_flow_receiver`): the two share a river, so the route can follow the floor, whose
-  width and height give the route's width and slope;
+- give travel a valley route between a cell and the one it drains to (`field_flow_receiver`);
 - settle `move_farm_bonus`, since valleys will not draw people who cannot see the better
-  harvest. Its owner has this planned.
+  harvest. The owner has this planned.
 
 Nothing here changes BotWorld5; these are notes for planning.
 
@@ -487,8 +491,9 @@ seasonal forest here, because savanna needs 5 to 9 dry months. Worlds saved befo
 means, for the biome, and have neither codes 15 to 17 nor the dry-winter climates.
 
 Six biome codes are surfaces rather than climates. The first that applies wins: ocean, lake,
-ice, wetland, salt flat, riparian, and then the climate's class. Riparian is the green strip along a
-river at least 2 m wide in desert, savanna or temperate grassland.
+ice, wetland, salt flat, riparian, and then the climate's class. Riparian is the green strip
+in desert, savanna or temperate grassland. On the small planet it lies along a river at least
+2 m wide and beside it. At Earth size it is where valley floor covers half the cell or more.
 
 Codes `0` and `14` are how fresh water is told from salt. Elevation cannot do it: an inland
 basin floor sits below sea level exactly as the abyssal plain does. A lake is land by
