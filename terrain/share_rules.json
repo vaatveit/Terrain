@@ -1,10 +1,11 @@
 {
   "rules": {
+    "floor_by": "area",
     "width_km": 2.6145715255652506,
     "width_power": 0.2279237487995087,
     "confine_m": 1.2526167728160598,
     "river_length": 1.0,
-    "reach_m": 2.0,
+    "reach_m": 0.631,
     "reach_power": 0.3,
     "shore_km": 0.5,
     "spread_gain": 0.8985610293960943,
@@ -14,7 +15,7 @@
     "steep_m": 155.78106669098517,
     "steep_power": 1.0101657223335343,
     "rain_gain": 0.9,
-    "least_flow": 1.0
+    "least_flow": 0.0
   },
   "fitted": [
     "width_km",
@@ -38,7 +39,8 @@
     "spread": "floor"
   },
   "notes": {
-    "reach_m": "bounded below only: every value from 0.46 m up fits the same (spill is limited by width, not height); kept where it lay"
+    "reach_m": "set to 0.631, the measure's own coefficient (realland.FLOOR_REACH_A: true floor lies within 0.631 x A^0.3 m of a channel draining A km^2). The fit cannot choose it: every value from 0.46 m up fits the same (spill is limited by width, not height). The 2 that stood here was the untouched starting value, and let a 1e6 km^2 river spill 126 m up.",
+    "floor_by": "floors are sized by drainage area alone, read in km^2 in place of m3/s: width_km is the floor width and reach_m the spill height at 1 km^2. The fit wrote this as least_flow = 1 m3/s per km^2, above any real runoff, which came to the same thing."
   },
   "fit_tiles": [
     {

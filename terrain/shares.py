@@ -8,8 +8,10 @@ inside it. All fields are 0 (or -1) off dry land.
 
 `ShareRules()` holds the provisional rule numbers; `ShareRules.fitted()` the ones fitted on
 real elevation maps by scripts/fit_shares.py, kept in terrain/share_rules.json with their
-scores (see earth-radius.md). The fitted floors are sized by drainage area, so
-`valley_floor` then needs `drainage_km2`. See the design,
+scores (see earth-radius.md). `ShareRules.floor_by` says what sizes a floor: the river's
+flow, its drainage area, or the larger of the flow and a least flow per km^2 of area. The
+fitted rules size floors by drainage area, so `valley_floor` then needs `drainage_km2` and
+reads no flow at all. See the design,
 docs/superpowers/specs/2026-12-15-earth-scale-terrain-design.md, Part 4.
 """
 
@@ -26,15 +28,21 @@ KINDS = ("floor", "gentle", "steep", "cold")
 
 KM3_PER_YR_TO_M3_PER_S = 31.69
 FITTED_RULES_PATH = pathlib.Path(__file__).with_name("share_rules.json")
+# What sizes a floor (`ShareRules.floor_by`). With "flow" the sizing number is the river's
+# flow in m3/s; with "area" it is the drainage area in km^2, read in its place, so
+# `width_km` and `reach_m` are then per km^2, not per m3/s; with "flow_or_area" it is the
+# larger of the flow and `least_flow` x the area, in m3/s.
+FLOOR_BY = ("flow", "area", "flow_or_area")
 
 
 @dataclasses.dataclass(frozen=True)
 class ShareRules:             # provisional defaults; ShareRules.fitted() gives the fitted ones
-    width_km: float = 0.2     # floor width at 1 m3/s on level ground
+    floor_by: str = "flow"    # what sizes a floor, one of FLOOR_BY: "flow", "area", "flow_or_area"
+    width_km: float = 0.2     # floor width on level ground at a sizing number of 1 (see FLOOR_BY)
     width_power: float = 0.4
     confine_m: float = 100.0  # neighbour spread that halves the width
     river_length: float = 1.0  # river length in a cell over the step to its receiver
-    reach_m: float = 2.0      # how far above its river a floor may lie at 1 m3/s
+    reach_m: float = 2.0      # how far above its river a floor may lie at a sizing number of 1
     reach_power: float = 0.3
     shore_km: float = 0.5
     spread_gain: float = 0.8  # height spread inside a cell over the spread between neighbours,
@@ -44,7 +52,11 @@ class ShareRules:             # provisional defaults; ShareRules.fitted() gives 
     steep_m: float = 150.0    # inside spread at which 63% of dry ground is steep
     steep_power: float = 1.0
     rain_gain: float = 0.9    # log-rain spread inside a cell over the spread between neighbours
-    least_flow: float = 0.0   # m3/s per km2 of drainage area: the least flow a floor is given
+    least_flow: float = 0.0   # with floor_by "flow_or_area" only: m3/s per km2 of drainage area
+
+    def __post_init__(self):
+        if self.floor_by not in FLOOR_BY:
+            raise ValueError(f"floor_by must be one of {FLOOR_BY}, not {self.floor_by!r}")
 
     @classmethod
     def fitted(cls, path=None) -> "ShareRules":
@@ -56,7 +68,8 @@ class ShareRules:             # provisional defaults; ShareRules.fitted() gives 
         """
         path = pathlib.Path(path) if path is not None else FITTED_RULES_PATH
         data = json.loads(path.read_text(encoding="utf-8"))
-        return cls(**{k: float(v) for k, v in data["rules"].items()})
+        return cls(**{k: v if isinstance(v, str) else float(v)
+                      for k, v in data["rules"].items()})
 
 
 def neighbour_spread_m(z, nbr) -> np.ndarray:
@@ -77,18 +90,28 @@ def neighbour_spread_m(z, nbr) -> np.ndarray:
 SPREAD_REF_M = 100.0         # the neighbour spread at which `spread_power` pivots
 
 
-def floor_flow_m3s(flow_m3s, drainage_km2, rules: ShareRules) -> np.ndarray:
-    """The flow a floor is sized by: the river's own, but at least `least_flow` per km^2 of
-    drainage area, so a dry channel (an ephemeral desert river) still has a floor. With no
-    drainage area given it is the river's own flow."""
+def floor_sizing(flow_m3s, drainage_km2, rules: ShareRules) -> np.ndarray:
+    """The number a floor is sized by, as `rules.floor_by` says (see FLOOR_BY).
+
+    "flow": the river's own flow, m3/s. "area": the drainage area, km^2, and no flow.
+    "flow_or_area": the flow, but at least `least_flow` per km^2 of drainage area, so a dry
+    channel (an ephemeral desert river) still has a floor. The last two need
+    `drainage_km2`.
+    """
+    if rules.floor_by != "flow" and drainage_km2 is None:
+        raise ValueError(f"rules with floor_by={rules.floor_by!r} size floors by drainage "
+                         "area: pass drainage_km2")
+    if rules.floor_by == "area":
+        return np.maximum(np.asarray(drainage_km2, dtype=np.float64), 0.0)
     q = np.maximum(np.asarray(flow_m3s, dtype=np.float64), 0.0)
-    if drainage_km2 is None or rules.least_flow <= 0.0:
+    if rules.floor_by == "flow":
         return q
     return np.maximum(q, rules.least_flow * np.asarray(drainage_km2, dtype=np.float64))
 
 
 def floor_width_km(flow_m3s, spread_m, rules: ShareRules) -> np.ndarray:
-    """Valley floor width: a power of flow, halved where the neighbours spread `confine_m`."""
+    """Valley floor width: a power of the sizing number (`floor_sizing`: flow in m3/s, or
+    drainage area in km^2), halved where the neighbours spread `confine_m`."""
     q = np.asarray(flow_m3s, dtype=np.float64)
     s = np.asarray(spread_m, dtype=np.float64)
     return rules.width_km * q ** rules.width_power / (1.0 + s / rules.confine_m)
@@ -108,7 +131,7 @@ def _spill(order, half_w, top, spacing, xyz, radius_km, nbr, dry, z, spilled, so
            stamp, stack):
     """Spread each wide floor over connected low dry land, in the order given.
 
-    `order` lists the sources greatest flow first, so where two floors cover a cell
+    `order` lists the sources largest first, so where two floors cover a cell
     equally the first (larger) keeps it. Serial on purpose: the result must not depend on
     the thread count.
     """
@@ -162,16 +185,16 @@ def valley_floor(grid, z, land, lake, receiver, discharge_km3, rules: ShareRules
 
     share    (N,) f64 0..1   floor's share of the cell
     width_m  (N,) f32        the cell's OWN river's floor width in metres, before
-                             spilling; 0 where the cell has no flow of its own (nor a
-                             least flow), so a cell
-                             that only gets floor spilled from a neighbour reports 0 here
-                             and names the source in `river`
+                             spilling; 0 where its sizing number is 0 (no flow of its own,
+                             with floors sized by flow), so a cell that only gets floor
+                             spilled from a neighbour reports 0 here and names the source
+                             in `river`
     river    (N,) i32        the cell whose river (or lake) made the floor; -1 if none
 
     Own floor = width x `river_length` x step to the receiver / area, for every dry cell
-    with flow, using its own discharge, or `least_flow` x `drainage_km2` (each cell's
-    drainage area, km^2, itself included) where that is more (rules with a least flow need
-    `drainage_km2`); plus a `shore_km` strip along every edge shared
+    with a sizing number Q above 0 (`floor_sizing`: its own discharge in m3/s, or its
+    drainage area in km^2, itself included, as `rules.floor_by` says; rules that read the
+    area need `drainage_km2`); plus a `shore_km` strip along every edge shared
     with a lake cell. A floor wider than its cell (width/2 > spacing/2) spills over
     connected dry land no higher than its river plus `reach_m * Q**reach_power`, covering
     each cell by how far the half width reaches past it. Spilled and own floor combine as
@@ -180,8 +203,6 @@ def valley_floor(grid, z, land, lake, receiver, discharge_km3, rules: ShareRules
     longest edge, ties to the lower id) where the shore strip outweighs the river's floor.
     """
     rules = rules or ShareRules()
-    if rules.least_flow > 0.0 and drainage_km2 is None:
-        raise ValueError("these rules size floors by drainage area: pass drainage_km2")
     n = grid.cell_count
     z = np.ascontiguousarray(z, dtype=np.float32)
     lake = np.asarray(lake, dtype=bool)
@@ -192,7 +213,7 @@ def valley_floor(grid, z, land, lake, receiver, discharge_km3, rules: ShareRules
 
     q = np.where(dry, np.asarray(discharge_km3, dtype=np.float64), 0.0)
     q = np.maximum(q, 0.0) * KM3_PER_YR_TO_M3_PER_S
-    q = np.where(dry, floor_flow_m3s(q, drainage_km2, rules), 0.0)
+    q = np.where(dry, floor_sizing(q, drainage_km2, rules), 0.0)    # flow or area
     spread = neighbour_spread_m(z, nbr)
     width = np.where(q > 0, floor_width_km(q, spread, rules), 0.0)
     river_part = width * rules.river_length * _step_km(grid, receiver) / area
@@ -210,7 +231,7 @@ def valley_floor(grid, z, land, lake, receiver, discharge_km3, rules: ShareRules
 
     own = np.minimum(river_part + shore_part, 1.0)
 
-    # Spilling, greatest flow first, ties to the lower id.
+    # Spilling, greatest sizing number first, ties to the lower id.
     spacing = _spacing_km(grid)
     half_w = 0.5 * width
     sources = np.flatnonzero(dry & (half_w > 0.5 * spacing))

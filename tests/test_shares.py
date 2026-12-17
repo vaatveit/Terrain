@@ -283,9 +283,10 @@ def test_a_desert_cell_keeps_a_through_rivers_floor(g):
 
 
 def test_a_dry_channel_gets_a_least_flow_from_its_drainage_area(g):
-    """A channel with no flow (an ephemeral desert river) still gets a floor, from
-    `least_flow` x its drainage area; a wetter river keeps its own flow."""
-    rules = dataclasses.replace(RULES, least_flow=0.002)
+    """Sized by the larger of flow and area, a channel with no flow (an ephemeral desert
+    river) still gets a floor, from `least_flow` x its drainage area; a wetter river keeps
+    its own flow."""
+    rules = dataclasses.replace(RULES, floor_by="flow_or_area", least_flow=0.002)
     z, land, lake, rec, q = _plain(g)
     c = _centre(g)
     area = np.full(g.cell_count, 83.0)
@@ -303,11 +304,54 @@ def test_a_dry_channel_gets_a_least_flow_from_its_drainage_area(g):
     _, width_m, _ = shares.valley_floor(g, z, land, lake, rec, q, rules, drainage_km2=area)
     assert width_m[c] == pytest.approx(rules.width_km * 500.0 ** rules.width_power * 1000.0,
                                        rel=1e-5)
-    # With no least flow a dry channel has no floor; rules with one need the drainage area.
+    # Sized by flow, a dry channel has no floor; rules that read the area need it.
     q[c] = 0.0
     assert shares.valley_floor(g, z, land, lake, rec, q, RULES, drainage_km2=area)[0][c] == 0.0
     with pytest.raises(ValueError, match="drainage"):
         shares.valley_floor(g, z, land, lake, rec, q, rules)
+
+
+def test_floors_sized_by_drainage_area_ignore_the_flow(g):
+    """`floor_by="area"`: width and spill height read the drainage area in km^2 where the
+    flow rules read m3/s, so `width_km` is the width at 1 km^2. The flow plays no part."""
+    rules = dataclasses.replace(RULES, floor_by="area")
+    z, land, lake, rec, q = _plain(g)
+    c = _centre(g)
+    area = np.full(g.cell_count, 83.0)
+    area[c] = 2_000.0
+    for flow in (0.0, 3.0, 3_000.0):             # km3/yr: none, some, far more than the area
+        q[:] = flow
+        share, width_m, river = shares.valley_floor(g, z, land, lake, rec, q, rules,
+                                                    drainage_km2=area)
+        assert width_m[c] == pytest.approx(
+            rules.width_km * 2_000.0 ** rules.width_power * 1000.0, rel=1e-5)
+        assert width_m[0] == pytest.approx(
+            rules.width_km * 83.0 ** rules.width_power * 1000.0, rel=1e-5)
+        assert river[c] == c
+    # The same floors as flow rules handed the area as if it were the flow.
+    as_flow = shares.valley_floor(g, z, land, lake, rec, area / KM3_TO_M3S,
+                                  dataclasses.replace(RULES, floor_by="flow"))
+    got = shares.valley_floor(g, z, land, lake, rec, q, rules, drainage_km2=area)
+    for a, b in zip(got, as_flow):
+        np.testing.assert_allclose(a, b, rtol=1e-6)
+    with pytest.raises(ValueError, match="drainage"):
+        shares.valley_floor(g, z, land, lake, rec, q, rules)
+
+
+def test_an_unknown_floor_size_is_refused():
+    with pytest.raises(ValueError, match="floor_by"):
+        shares.ShareRules(floor_by="width")
+
+
+def test_the_fitted_rules_size_floors_by_area_and_reach_as_the_measure():
+    """The fit sized floors by drainage area; `reach_m` is the measure's own coefficient
+    (realland.FLOOR_REACH_A, 0.631 m per km^0.6), since the fit is flat from 0.46 m up."""
+    from terrain import realland
+
+    got = shares.ShareRules.fitted()
+    assert got.floor_by == "area"
+    assert got.reach_m == pytest.approx(realland.FLOOR_REACH_A, abs=5e-4)
+    assert got.reach_power == realland.FLOOR_REACH_POWER
 
 
 def test_a_lakeshore_has_a_strip_of_floor(g):

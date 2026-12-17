@@ -15,7 +15,8 @@ Fitting, every tile weighted alike however many hexagons it holds:
 1. floor: `width_km`, `width_power`, `confine_m` by least squares, and the spill height
    `reach_m` by a scan (spill is all-or-nothing in height, so its cost is a staircase). Each
    hexagon's floor and each tile's total floor are residuals. The chosen form sizes floors
-   by drainage area (`least_flow` held at 1 m3/s per km^2); FLOOR_FORMS lists the others.
+   by drainage area alone (`floor_by="area"`, so `width_km` and `reach_m` are per km^2);
+   FLOOR_FORMS lists the others.
 2. inside spread and profile: `profile_power` from the shape of the heights inside each
    hexagon (the mean standardised height of each fifth of its ground, lowest first), then
    `spread_gain` and `spread_floor_m` from inside spread against neighbour spread, in logs;
@@ -68,12 +69,14 @@ RULES_PATH = ROOT / "terrain" / "share_rules.json"
 CACHE_VERSION = "b1"         # bump when the measure changes
 
 # The forms tried for each rule; FORMS[...][0] is the one chosen (see task-10b-report).
-FLOOR_FORMS = {             # free numbers besides `reach_m`; numbers held fixed
-    # least_flow 1 m3/s per km^2 is above any real river's runoff (the wettest basins give
-    # ~0.1), so the drainage area alone sizes every floor.
-    "area": (("width_km", "width_power", "confine_m"), {"least_flow": 1.0}),
-    "flow": (("width_km", "width_power", "confine_m"), {"least_flow": 0.0}),
-    "flow_or_area": (("width_km", "width_power", "confine_m", "least_flow"), {}),
+FLOOR_FORMS = {             # free numbers besides `reach_m`; settings held fixed
+    # Drainage area alone sizes every floor (km^2 in place of m3/s).
+    "area": (("width_km", "width_power", "confine_m"), {"floor_by": "area"}),
+    # The river's own flow.
+    "flow": (("width_km", "width_power", "confine_m"), {"floor_by": "flow"}),
+    # The larger of the flow and least_flow (m3/s per km^2) x the area.
+    "flow_or_area": (("width_km", "width_power", "confine_m", "least_flow"),
+                     {"floor_by": "flow_or_area"}),
 }
 SPREAD_FORMS = {
     "power_floor": ("spread_gain", "spread_power", "spread_floor_m"),
@@ -413,6 +416,7 @@ def _floor_cost(rules, tiles):
 
 
 REACH_SCAN = (0.01, 1_000.0)
+REACH_START_M = 0.631        # realland.FLOOR_REACH_A, as written in terrain/share_rules.json
 
 
 def _scan_reach(rules, tiles, lo, hi, count):
@@ -854,7 +858,9 @@ def run_fit(args):
           f"({anchor['floor_big']:.1%} from rivers of 1,000 km^2 or more, "
           f"{anchor['floor_small']:.1%} from smaller ones)")
 
-    start = ShareRules()
+    # Started at the measure's own reach, which the scan keeps: it cannot choose one
+    # (every value from 0.46 m up fits the same), and ShareRules()'s 2 is a placeholder.
+    start = dataclasses.replace(ShareRules(), reach_m=REACH_START_M)
     t1 = time.time()
     rules = fit(tiles, start)
     notes = dict(NOTES)

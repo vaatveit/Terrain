@@ -52,7 +52,7 @@ def _cut(z, spread, inside, floor, gentle, steep, flow, lat, lon, up=None):
 
 TRUE = ShareRules(width_km=0.35, width_power=0.5, confine_m=150.0, reach_m=6.0,
                   spread_gain=0.6, spread_power=0.8, spread_floor_m=3.0, profile_power=2.2,
-                  steep_m=110.0, steep_power=1.4, least_flow=0.004)
+                  steep_m=110.0, steep_power=1.4, floor_by="flow_or_area", least_flow=0.004)
 
 
 def _synthetic(seed, lat0, lon0, relief, valley_m_per_km=0.0):

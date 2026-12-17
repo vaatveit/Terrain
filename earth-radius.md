@@ -742,13 +742,18 @@ leave-one-tile-out error, preferring fewer numbers:
   to 0.05. With the larger of flow and a least flow × area, the fit puts the least flow at
   0.86 m³/s per km². That is above any real river's runoff, so it is area alone again, with
   one more number.
-  - In the code this is `least_flow` = 1 m³/s per km², so `valley_floor` needs
-    `drainage_km2`.
+  - In the code this is `floor_by = "area"`: the drainage area in km² is read in place of
+    the flow, so `valley_floor` needs `drainage_km2` and reads no discharge. (The fit first
+    wrote it as `least_flow` = 1 m³/s per km², which came to the same thing; Task 11 made
+    it explicit, and the predictions on all 32 fit tiles are bit-identical.)
   - The area power is 0.23. The measure's own reach grows as A^0.3. Published valley-width
     exponents on drainage area are roughly 0.3–0.5, and channel width goes as Q^0.5
     (Leopold and Maddock 1953). These are from memory and were not checked here.
   - `confine_m` is 1.25 m. Floor follows flatness above all.
-  - `reach_m` is bounded below only: every value from 0.46 m up fits the same, so 2 is kept.
+  - `reach_m` is bounded below only: every value from 0.46 m up fits the same. Task 11 set
+    it to 0.631, the measure's own coefficient (0.631 · A^0.3 m), in place of the untouched
+    starting value 2, which let a 10⁶ km² river spill 126 m up. The fit tiles' predictions
+    do not change.
 - **Inside spread.** inside = `spread_floor_m` + `spread_gain` · neighbour spread, a gain
   plus a small constant for flat land: 32.6% typical error left out. One gain gives 34.6%,
   a power 34.2%, and power plus constant 32.8%. No form of what the model knows reaches 30%
@@ -760,8 +765,8 @@ leave-one-tile-out error, preferring fewer numbers:
 | `width_km` (km at 1 km², level ground) | 1.225 (on flow) | 2.615 |
 | `width_power` | 0.152 (on flow) | 0.228 (on area) |
 | `confine_m` | 10.0 | 1.25 |
-| `least_flow` | — | 1 (held: area sizes floors) |
-| `reach_m` | 2 | 2 (any ≥ 0.46) |
+| `floor_by` | flow | area (was `least_flow` = 1, held) |
+| `reach_m` | 2 | 0.631, the measure's (any ≥ 0.46 fits) |
 | `spread_gain` | 1.075 | 0.899 |
 | `spread_floor_m` | — | 1.29 m |
 | `profile_power` | 1.027 | 1.182 |
