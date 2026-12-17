@@ -1003,6 +1003,65 @@ The growth is in two places:
 
 `scripts/check_earth.py` now reports the lowland temperature by band beside CRU, the polar share and the Köppen groups. The CRU figures are a small table in the script, so the check needs no climate files.
 
+### Three Earth-size worlds
+
+Seeds 42, 1 and 149, with the Earth-like temperatures, each made with the same command (`--n 785 --preset continents --target-land-fraction 0.35 --continental-fraction 0.39 --crust-frequency 1.1`) on 10 threads and checked against its `_v3` small-planet world. Seed 42 is `world_42_e` from Run 1 (commit 2e74163): it was not remade, and it carries `wetland_wetness` 25.33. Seeds 1 and 149 were made at da54ef5 with 25.60. The worlds from before the temperature fix are kept as `world_<seed>_e_cold`.
+
+Rows marked * must hold. **Bold** is a miss. Seed 42's peak, river cells and large-river floor are near misses the owner has accepted.
+
+| measure (target) | 42 | 1 | 149 |
+|---|--:|--:|--:|
+| highest peak, m (6,000-10,000) * | **10,158** (accepted) | 6,812 | 7,910 |
+| mean land height, m (400-1,000), gives way 1 | **380** | **349** | **396** |
+| SD of land heights, m (500-1,000), gives way 2 | 595 | **468** | 637 |
+| total river flow, km³/yr (30-60k) * | 56,878 | 55,640 | 55,355 |
+| largest river, km³/yr (1,000-10,000) * | 1,057 | **754** | **625** |
+| land cells with a river (10-25%) * | **9.3%** (accepted) | **9.0%** | 10.1% |
+| rain jumps 2x (≤ 5%) * | 0.2% | 0.3% | 0.2% |
+| wettest 1%, mm (≤ 7,000) * | 4,077 | 3,943 | 3,473 |
+| Köppen B (20-40%), gives way 3 | 35.9% | 32.0% | **18.7%** |
+| starting land > 100 m under the sea (≤ 1%) | 0.7% | 0.4% | 0.9% |
+| land share against the small planet (±3 pts) | +1.6 | +1.1 | +1.9 |
+| floor of rivers ≥ 1,000 km² (5-8%) * | **4.6%** (accepted) | **3.5%** | **4.5%** |
+| the same, by `floor_river` (reported) | 3.15% | 2.67% | 3.07% |
+| all valley floor against the tiles (0.75-1.25x) * | 0.972 | 0.906 | 0.992 |
+| rainfall check (≥ 0.03) * | 0.671 | 0.694 | 0.779 |
+| run time, min (≤ 120) * | 47.1 | 42.1 | 39.6 |
+| dry land: floor / gentle / steep / cold | 8.2 / 66.3 / 17.2 / 8.3% | 6.9 / 66.5 / 18.0 / 8.6% | 8.0 / 63.1 / 14.2 / 14.7% |
+| mountain cells: number; with some floor; > 1/5 floor | 34,920; 100%; 0.0% | 18,208; 100%; 0.0% | 58,913; 100%; 0.0% |
+| spread, all dry land, p10/25/50/75/90 (real 5.7/9.4/20.8/61.7/144.2) | 9.4/14.0/25.5/52.3/105.7 | 10.3/15.1/26.9/55.6/109.2 | 10.2/14.6/22.8/42.6/77.3 |
+| spread under 500 m (real 5.3/8.1/13.7/30.0/61.9) | 8.6/12.5/19.8/34.6/53.4 | 9.6/13.6/21.2/37.3/57.5 | 9.6/13.7/20.2/32.7/51.5 |
+| spread over 1,500 m (real 24.5/36.0/64.4/159.4/230.7) | 122.7/170.2/246.8/336.9/432.1 | 128.8/167.6/228.9/300.3/375.8 | 129.9/188.4/266.4/353.6/445.0 |
+| plains / hills / mountains, dry land 56 S-60 N (Frye-style) | 47 / 39 / 14% | 44 / 40 / 15% | 51 / 40 / 9% |
+| lowland warmest month, N 40-50 / 50-60 / 60-70 (real 22.6 / 17.3 / 13.2) | 22.1 / 16.8 / 10.8 | 22.7 / 17.0 / 11.2 | 23.0 / 17.8 / 11.5 |
+| lowland warmest month, 30-40 S / 40-50 S (real 23.5 / 16.7) | 26.4 / 23.7 | 26.1 / 22.7 | 25.5 / 22.0 |
+| polar land (Earth 7.8%) | 8.5% | 8.8% | **15.0%** |
+| Köppen A / B / C / D / E | 26.6 / 35.9 / 12.1 / 17.7 / 7.7% | 28.4 / 32.0 / 16.2 / 15.1 / 8.3% | 29.1 / 18.7 / 16.1 / 22.6 / 13.6% |
+| land mean temperature; ice on land | 14.8 C; 0.6% | 14.7 C; 0.3% | 11.2 C; 2.0% |
+| minerals outside 0.5-2x | **nitrate 0.00x** (accepted); iron 1.91x | none (iron 1.27x, nitrate 1.83x) | none (iron 1.37x) |
+| wetland, share of land | 6.9% at 25.33 (6.5% at 25.60) | 5.3% | 6.5% |
+| salt flat, share of land | 1.7% | 1.5% | 1.0% |
+| widest floodplain (floor ≥ 0.5) on the three largest rivers, cells | 81, 48, **2** | 6, **1**, 7 | 4, **2**, **2** |
+| peak memory (job commit); world.npz | 9.16 GB; 475.5 MB | 9.83 GB; 477.6 MB | 9.83 GB; 473.0 MB |
+
+**What misses, and why.**
+- **Largest river, seeds 1 and 149 (754 and 625 km³/yr).** The rain is there; the basins are too small. The largest river on seed 1 drains 0.68 M km² at 1,114 mm of runoff, as wet as the Amazon, and would need 0.90 M km² to reach 1,000. On seed 149 it drains 0.93 M km² at 674 mm and would need 1.48. The big basins lie in dry country: seed 1's three largest tropical basins (1.3-1.9 M km²) get 82-153 mm. The largest basin on any world is 3.7 M km², against the Amazon's 6-7. On each world's largest landmass (46-66 M km², bigger than Africa), the largest basin covers only 3-8% of it. Seed 42 passes only because a 2.2 M km² basin in the southern westerlies gets 476 mm.
+- **Mean height (all three) and SD (seed 1).** These are the rows that give way. Seed 1 has half seed 42's mountain cells.
+- **Köppen B and polar land, seed 149 (18.7% and 15.0%).** 19% of its dry land lies poleward of 60 degrees, against 11% on the other two. Cold land is not counted as dry, because the dry line is 20 x the temperature.
+- **Large-river floor (all three).** Wide floor appears mainly on the straight-sided flats of filled foreland troughs. Seed 149's three largest rivers have no plain three cells wide, and neither does one river each on seeds 42 and 1.
+- **River cells (seed 1, 9.0%).** This is the same as the tuned seed; nothing moved it.
+- **Rows watched as thin hold:** iron peaks at 1.91x on seed 42 (limit 2x), and ice on land is 0.3-2.0%.
+
+**Straight edges and straight rivers** have three sources in the model. All were measured on these worlds, and none is changed here.
+- **Flats.** 95%, 75% and 96% of the sinking flats (seeds 42, 1, 149) lie nearest a closing boundary, inside the foreland trough of `plates.foreland` (`terrain/plates.py:783-785`). Its edge runs parallel to the plate boundary and stops where the nearest boundary changes type.
+  - 94% of sinking cells reach the 1,500 m total-subsidence cap (`terrain/stage2.py:219`, `703-708`), so whole troughs sink equally.
+  - `deposit_sediment` then fills each trough to its spill level (`terrain/stage2.py:519-520`), which leaves it flat.
+  - Uplift jumps from below 0 to the 15 m/Myr craton floor (`terrain/plates.py:851`), so the trough has a hard rim.
+- **Sector edges across continents.** Every cell takes its boundary's type and strength from its single nearest boundary cell (`terrain/plates.py:681-683`). On the bisector between two boundaries, uplift jumps, for example from 15 to about 500 m/Myr within one cell on seed 1. Those lines are 2.3% of dry-land edges but carry 38-44% of all uplift steps over 200 m/Myr.
+- **Rivers along the cell lattice.** Each cell drains to its one steepest neighbour (`terrain/flow.py:152-171`). That rule runs in every erosion step (`terrain/stage2.py:673`) and in the final hydrology (`terrain/hydrology.py:344`).
+  - On a smooth tilted surface, the same code sends 96% of steps in the same direction as the step before. Paths are dead straight, and up to 30 degrees off the true downslope.
+  - On the worlds, 61-66% of main-stem steps keep their bearing, with straight runs up to 49 cells long.
+
 ### What building it would take
 
 By simulating at 1 km:
