@@ -1045,19 +1045,49 @@ Rows marked * must hold. **Bold** is a miss. Seed 42's peak, river cells and lar
 | peak memory (job commit); world.npz | 9.16 GB; 475.5 MB | 9.83 GB; 477.6 MB | 9.83 GB; 473.0 MB |
 
 **What misses, and why.**
-- **Largest river, seeds 1 and 149 (754 and 625 km³/yr).** The rain is there; the basins are too small. The largest river on seed 1 drains 0.68 M km² at 1,114 mm of runoff, as wet as the Amazon, and would need 0.90 M km² to reach 1,000. On seed 149 it drains 0.93 M km² at 674 mm and would need 1.48. The big basins lie in dry country: seed 1's three largest tropical basins (1.3-1.9 M km²) get 82-153 mm. The largest basin on any world is 3.7 M km², against the Amazon's 6-7. On each world's largest landmass (46-66 M km², bigger than Africa), the largest basin covers only 3-8% of it. Seed 42 passes only because a 2.2 M km² basin in the southern westerlies gets 476 mm.
+- **Largest river, seeds 1 and 149 (754 and 625 km³/yr).** The rain is there; the basins are too small.
+  - The largest river on seed 1 drains 0.68 M km² at 1,114 mm of runoff, about as wet as the Amazon's 1,000-1,100 mm (from memory). It would need 0.90 M km² to reach 1,000 km³/yr.
+  - On seed 149 the largest river drains 0.93 M km² at 674 mm. It would need 1.48 M km².
+  - The big basins lie in dry country: seed 1's three largest tropical basins (1.3-1.9 M km²) get 82-153 mm.
+  - The largest basin on any world is 3.7 M km², against the Amazon's 6-7 (from memory).
+  - The largest landmasses are 46-66 M km², bigger than Africa (about 30, from memory). On each world's largest landmass, the largest basin covers only 3-8% of it.
+  - Seed 42 passes only because a 2.2 M km² basin in the southern westerlies gets 476 mm.
+  - Land whose water mostly never reaches the sea (closed basins): 2.9%, 2.8% and 0.5% (seeds 42, 1, 149). So inland drainage is not taking area or water from the big rivers.
+
+  The five largest basins on each world, as area in M km², mean runoff in mm, largest discharge in km³/yr, and mean latitude:
+
+  | rank | 42 | 1 | 149 |
+  |---|---|---|---|
+  | 1 | 3.66, 21, 50, 19 N | 3.38, 138, 466, 61 N | 1.93, 36, 69, 72 N |
+  | 2 | 3.31, 207, 676, 46 S | 2.59, 11, 12, 25 N (mostly closed) | 1.79, 57, 102, 75 S |
+  | 3 | 2.23, 476, 1,057, 44 S | 1.92, 131, 243, 8 S | 1.71, 269, 461, 13 S |
+  | 4 | 1.87, 101, 188, 40 N | 1.86, 14, 0, 36 S (closed) | 1.41, 94, 113, 41 N |
+  | 5 | 1.73, 80, 138, 9 N | 1.61, 82, 122, 3 N | 1.33, 114, 150, 56 N |
 - **Mean height (all three) and SD (seed 1).** These are the rows that give way. Seed 1 has half seed 42's mountain cells.
-- **Köppen B and polar land, seed 149 (18.7% and 15.0%).** 19% of its dry land lies poleward of 60 degrees, against 11% on the other two. Cold land is not counted as dry, because the dry line is 20 x the temperature.
-- **Large-river floor (all three).** Wide floor appears mainly on the straight-sided flats of filled foreland troughs. Seed 149's three largest rivers have no plain three cells wide, and neither does one river each on seeds 42 and 1.
+- **Köppen B and polar land, seed 149 (18.7% and 15.0%).** The main cause is where its land lies.
+  - Only 19% of its dry land lies at 20-40 degrees, the dry subtropics, against 33% on seed 42 and 31% on seed 1.
+  - Its land mean is 11.2 C, against 14.7-14.8 C.
+  - 19% of its dry land lies poleward of 60 degrees, against 11% on the other two. That extra polar land explains only about 3 of the 13-17 points of B it lacks. Cold land is rarely dry by Köppen, because the dry line is 20 x the temperature.
+- **Large-river floor (all three).** Wide floor appears mainly on the straight-sided flats of filled foreland troughs. Seed 149's three largest rivers reach widths of only 4, 2 and 2 cells. River 1 is 3 or more cells wide at a single cell, a confluence. Seeds 42 and 1 each have one large river at 1-2 cells.
 - **River cells (seed 1, 9.0%).** This is the same as the tuned seed; nothing moved it.
 - **Rows watched as thin hold:** iron peaks at 1.91x on seed 42 (limit 2x), and ice on land is 0.3-2.0%.
 
 **Straight edges and straight rivers** have three sources in the model. All were measured on these worlds, and none is changed here.
-- **Flats.** 95%, 75% and 96% of the sinking flats (seeds 42, 1, 149) lie nearest a closing boundary, inside the foreland trough of `plates.foreland` (`terrain/plates.py:783-785`). Its edge runs parallel to the plate boundary and stops where the nearest boundary changes type.
-  - 94% of sinking cells reach the 1,500 m total-subsidence cap (`terrain/stage2.py:219`, `703-708`), so whole troughs sink equally.
-  - `deposit_sediment` then fills each trough to its spill level (`terrain/stage2.py:519-520`), which leaves it flat.
-  - Uplift jumps from below 0 to the 15 m/Myr craton floor (`terrain/plates.py:851`), so the trough has a hard rim.
-- **Sector edges across continents.** Every cell takes its boundary's type and strength from its single nearest boundary cell (`terrain/plates.py:681-683`). On the bisector between two boundaries, uplift jumps, for example from 15 to about 500 m/Myr within one cell on seed 1. Those lines are 2.3% of dry-land edges but carry 38-44% of all uplift steps over 200 m/Myr.
+- **Flats.** The flats lie in sinking troughs, mostly the foreland trough of `plates.foreland` (`terrain/plates.py:783-785`).
+  - Of the sinking flats (floor ≥ 0.5, uplift < 0), 95%, 75% and 96% (seeds 42, 1, 149) lie nearest a closing boundary.
+  - Of all flats with floor ≥ 0.5, 84%, 59% and 89% have a foreland term above zero. Seed 1's remainder is largely rift grabens.
+  - The trough itself has a hard rim: uplift jumps from below 0 to the 15 m/Myr craton floor (`terrain/plates.py:851`).
+  - Inferred, not read from the run: the troughs sink a uniform 1,500 m (`terrain/stage2.py:219`, `703-708`). At their rates over the run's 900 Myr, 94% of sinking cells would reach that cap. The worlds do not save the sinking total. The sediment in sinking cells has a median of 1,065-1,264 m.
+  - **The visible outline of a flat is not the trough's rim.**
+    - Only 0.5-3.7% of outline edges face ground that does not sink, and only 1.2-2.0% cross a bisector.
+    - Outline cells lie a median 9-10 cells (about 90 km) inside the rim.
+    - On 48-67% of outline edges, the cell outside stands more than 5 m above the flat's own level. On most of the rest it is within 5 m and not quite flat enough (floor share about 0.4).
+    - The sinking ground outside the flats is higher (median 40-71 m, against 6-12 m on the flats) and closer to the rim (median 3-4 cells).
+  - So the outline is where the low, water-laid fill (`terrain/stage2.py:519-520`) meets the higher, sloping ground inside the same trough.
+  - **Not proven:**
+    - That this contour runs parallel to the trough's walls, and that this is why the flats look straight-sided. Along each outline the boundary distance spans 200-740 km (p10 to p90), as wide as the flat itself, so the test cannot tell.
+    - What builds the higher sloping ground inside the trough.
+- **Sector edges across continents.** Every cell takes its boundary's type and strength from its single nearest boundary cell (`terrain/plates.py:681-683`). On the bisector between two boundaries, uplift jumps between neighbouring cells, for example from 15 to 398-479 m/Myr on seed 1 at 9.6 W, 0.1 S (14 neighbour pairs, median step 423). Those lines are 2.3% of dry-land edges but carry 38-44% of all uplift steps over 200 m/Myr.
 - **Rivers along the cell lattice.** Each cell drains to its one steepest neighbour (`terrain/flow.py:152-171`). That rule runs in every erosion step (`terrain/stage2.py:673`) and in the final hydrology (`terrain/hydrology.py:344`).
   - On a smooth tilted surface, the same code sends 96% of steps in the same direction as the step before. Paths are dead straight, and up to 30 degrees off the true downslope.
   - On the worlds, 61-66% of main-stem steps keep their bearing, with straight runs up to 49 cells long.
