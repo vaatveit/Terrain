@@ -169,7 +169,7 @@ def _from_seasons(temperature_season, precipitation_season):
 def classify(temperature_c, precipitation_mm, land_mask, elevation_m=None, lat_deg=None,
              lake_mask=None, ice_mask=None, temperature_season=None,
              precipitation_season=None, wetland=None, river_width_m=None,
-             neighbours=None, salt_flat=None):
+             neighbours=None, salt_flat=None, riparian=None):
     """Whittaker classification, plus permanent ice and open water.
 
     With the (4, N) seasons the climate class comes from `from_months`; without them, from
@@ -177,7 +177,9 @@ def classify(temperature_c, precipitation_mm, land_mask, elevation_m=None, lat_d
 
     Surfaces then cover it, highest first: ocean, lake, ice, `wetland`, `salt_flat`,
     riparian. Riparian is a river at least `RIPARIAN_WIDTH_M` wide, and the cells beside it,
-    in dry country.
+    in dry country. Where a `riparian` mask is given (Earth-size worlds: valley floor on at
+    least half the cell) it replaces that rule, still only in dry country, and
+    `river_width_m` and `neighbours` play no part in it.
 
     `ice_mask` is `glacial.ice_cover`, and where it is given it is the only ice there is.
     Without it, ice is anywhere below -12 C or above the local snowline -- a stand-in for
@@ -219,7 +221,9 @@ def classify(temperature_c, precipitation_mm, land_mask, elevation_m=None, lat_d
     if temperature_season is not None and precipitation_season is not None:
         out = _from_seasons(temperature_season, precipitation_season)
 
-    if river_width_m is not None:
+    if riparian is not None:
+        out[np.asarray(riparian, dtype=bool) & np.isin(out, _DRY)] = RIPARIAN
+    elif river_width_m is not None:
         river = np.asarray(river_width_m) >= RIPARIAN_WIDTH_M
         bank = river
         if neighbours is not None:

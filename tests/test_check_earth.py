@@ -100,7 +100,7 @@ def test_share_rows_say_not_yet_until_the_fields_exist(made_up):
     assert "not yet" in row
 
 
-def test_big_river_floor_is_read_from_the_shares(made_up):
+def test_big_river_floor_by_owner_is_read_from_the_shares(made_up):
     g, fields, meta = made_up
     land = fields["land_mask"].astype(bool)
     cells = np.flatnonzero(land)
@@ -115,7 +115,69 @@ def test_big_river_floor_is_read_from_the_shares(made_up):
                                 "floor_river": owner}, meta)
     a = g.area.astype(np.float64)
     expect = (a[cells[:10]] * (65535 // 2) / 65535).sum() / a[land].sum()
-    assert m["big_river_floor_share"] == pytest.approx(expect, rel=1e-9)
+    assert m["big_river_floor_owner_share"] == pytest.approx(expect, rel=1e-9)
+    # Without floor heights and the flow tree the judged row cannot be measured.
+    assert math.isnan(m["big_river_floor_share"])
+
+
+def test_big_river_floor_is_floor_within_reach_of_a_big_river_downstream():
+    """As the real 5-8% was measured (realland._highest_reach): a cell's floor counts if it
+    lies no higher than floor height + 0.631 A^0.3 of some cell on its own flow path,
+    itself included, that drains A >= 1,000 km^2."""
+    from terrain import realland
+
+    #            0      1      2      3      4     5      6 (lake) 7      8
+    rec = np.array([1, 2, 3, 3, 2, 0, 2, 6, 8])
+    drain = np.array([500.0, 800.0, 1500.0, 2000.0, 100.0, 100.0, 900.0, 50.0, 700.0])
+    height = np.array([11.0, 9.0, 5.0, 3.0, 7.0, 30.0, 0.0, 10.0, 1.0], dtype=np.float32)
+    share = np.full(9, 0.5)
+    land = np.ones(9, bool)
+    lake = np.arange(9) == 6
+    got = check_earth.big_river_floor(share, height, drain, rec, land, lake)
+    top2 = 5.0 + realland.floor_reach_m(1500.0)            # 10.66 m
+    top3 = 3.0 + realland.floor_reach_m(2000.0)            # 9.17 m
+    assert top3 < top2 < 11.0
+    # 0 lies above both; 1, 2, 3 and 4 within; 5 far above; 7 reaches 2 through the lake;
+    # 8 drains to itself and meets no big river, however low.
+    assert got.tolist() == [False, True, True, True, True, False, False, True, False]
+
+
+def test_all_floor_is_compared_with_the_tiles_like_for_like():
+    """The tiles' true floor by class of neighbour spread and drainage area, weighted by the
+    world's own mix of those classes, against the world's floor in the same classes."""
+    table = {"spread_edges_m": [0.0, 50.0, 1e9], "drainage_edges_km2": [0.0, 1000.0, 1e12],
+             "floor": [[0.10, 0.40], [0.02, 0.05]], "hexagons": [[50, 20], [30, 3]],
+             "min_hexagons": 5}
+    spread = np.array([10.0, 10.0, 100.0, 100.0, 10.0])
+    drain = np.array([100.0, 100.0, 100.0, 5000.0, 5000.0])
+    floor = np.array([0.2, 0.0, 0.04, 0.9, 0.6])
+    area = np.array([1.0, 1.0, 2.0, 1.0, 1.0])
+    ratio, covered = check_earth.floor_against_tiles(floor, spread, drain, area, table)
+    # Cell 3's class has 3 hexagons, under the minimum: it is left out of both sides.
+    world = 0.2 + 0.0 + 2 * 0.04 + 0.6
+    tiles = 0.10 + 0.10 + 2 * 0.02 + 0.40
+    assert ratio == pytest.approx(world / tiles)
+    assert covered == pytest.approx(5.0 / 6.0)
+
+
+def test_mountain_cells_report_how_many_have_floor():
+    spread = np.array([100.0, 300.0, 400.0, 500.0, 900.0, 350.0])
+    floor = np.array([0.0, 0.0, 0.05, 0.3, 0.1, 0.21])
+    dry = np.array([True, True, True, True, True, False])
+    some, over, count = check_earth.mountain_floor(spread, floor, dry)
+    assert count == 4                         # spread >= 300 m, dry land
+    assert some == pytest.approx(3 / 4)
+    assert over == pytest.approx(1 / 4)
+
+
+def test_the_tile_table_is_committed_and_names_the_fit_tiles():
+    table = check_earth.load_tile_table()
+    rules = json.loads((ROOT / "terrain" / "share_rules.json").read_text())
+    assert table["tiles"] == [t["name"] for t in rules["fit_tiles"]]
+    f, h = np.array(table["floor"]), np.array(table["hexagons"])
+    assert f.shape == h.shape == (len(table["spread_edges_m"]) - 1,
+                                  len(table["drainage_edges_km2"]) - 1)
+    assert h.sum() > 2000 and ((f >= 0) & (f <= 1)).all()
 
 
 def test_the_baseline_gives_land_share_and_minerals(made_up):
@@ -293,4 +355,43 @@ def test_generate_then_check_an_earth_world(tmp_path):
     assert 0.0 <= erosion["sunk_start_land_share"] <= 1.0
     text = subprocess.run([sys.executable, str(ROOT / "scripts" / "check_earth.py"),
                            str(out)], check=True, capture_output=True, text=True).stdout
-    assert "highest peak" in text and "not yet" in text
+    assert "highest peak" in text and "not yet" not in text
+    row = next(line for line in text.splitlines() if "1,000 km" in line)
+    assert re.search(r"\d\.\d%", row), row
+    assert "mountain cells" in text
+
+
+def test_the_check_makes_the_shares_of_a_world_saved_without_them(tmp_path):
+    """A world saved before the shares shipped: `--compute-shares` makes them from its
+    fields, and the floor rows read as they do on the world that ships them."""
+    out = tmp_path / "w"
+    subprocess.run([sys.executable, str(ROOT / "scripts" / "generate_world.py"), "--n", "16",
+                    "--seed", "1", "--steps", "2", "--passes", "1", "--out", str(out)],
+                   check=True, capture_output=True, text=True)
+    check = [sys.executable, str(ROOT / "scripts" / "check_earth.py")]
+    shipped = subprocess.run(check + [str(out), "--json", str(tmp_path / "a.json")],
+                             check=True, capture_output=True, text=True).stdout
+    old = tmp_path / "old"
+    old.mkdir()
+    (old / "manifest.json").write_text((out / "manifest.json").read_text())
+    with np.load(out / "world.npz") as d:
+        keep = {k: d[k] for k in d.files
+                if not k.startswith(("field_share_", "field_floor_", "field_band_",
+                                     "field_zone_"))}
+    keep["_format"] = np.int64(2)
+    np.savez_compressed(old / "world.npz", **keep)
+    text = subprocess.run(check + [str(old)], check=True, capture_output=True, text=True).stdout
+    assert "not yet" in text
+    made = subprocess.run(check + [str(old), "--compute-shares", "--json",
+                                   str(tmp_path / "b.json")],
+                          check=True, capture_output=True, text=True).stdout
+    assert "computed the shares" in made
+    a = json.loads((tmp_path / "a.json").read_text())
+    b = json.loads((tmp_path / "b.json").read_text())
+    for key in ("big_river_floor_share", "big_river_floor_owner_share", "floor_share",
+                "floor_vs_tiles", "mountain_some_floor"):
+        assert b[key] == a[key] or (math.isnan(a[key]) and math.isnan(b[key])), key
+
+
+def test_the_process_peak_memory_can_be_read():
+    assert 0.0 < check_earth._process_peak_gb() < 1e4

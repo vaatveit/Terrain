@@ -361,3 +361,125 @@ def test_the_ice_reaches_the_archive(world, tmp_path):
     assert fields["glacier"].dtype == np.uint8
     assert np.array_equal(fields["glacier"].astype(bool), ice)
     assert np.array_equal(fields["ice_flux_km3_per_yr"], flux)
+
+
+# --------------------------------------------------------------------------------------
+# Land shares: Earth-size worlds are format 3
+# --------------------------------------------------------------------------------------
+
+GENERATE = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "generate_world.py"
+# The design's Part 5: name -> (dtype, rows; 0 for one row per cell).
+SHARE_FIELDS = {"share_floor": (np.uint16, 0), "share_gentle": (np.uint16, 0),
+                "share_steep": (np.uint16, 0), "share_cold": (np.uint16, 0),
+                "floor_width_m": (np.float32, 0), "floor_height_m": (np.float32, 0),
+                "floor_river": (np.int32, 0), "band_height_m": (np.float32, 4),
+                "zone_code": (np.int8, 3), "zone_share": (np.uint8, 3)}
+
+
+def _generate(out, *extra):
+    """Make a world and read it back on the grid it was made on, as check_earth.py does."""
+    sys.path.insert(0, str(GENERATE.parent))
+    from generate_world import load_world_grid
+
+    subprocess.run([sys.executable, str(GENERATE), "--n", "16", "--seed", "1", "--steps", "2",
+                    "--passes", "1", "--out", str(out), *extra],
+                   check=True, capture_output=True)
+    return export.load_native(pathlib.Path(out) / "world.npz", grid=load_world_grid(out),
+                              monthly=False)
+
+
+@pytest.fixture(scope="module")
+def earth_world(tmp_path_factory):
+    out = tmp_path_factory.mktemp("earth")
+    g, fields, meta = _generate(out, "--size", "earth")
+    return out, g, fields, meta
+
+
+def test_the_shares_reach_the_archive(earth_world):
+    from terrain import shares
+
+    out, g, fields, meta = earth_world
+    assert meta["format"] == 3
+    for name, (dtype, rows) in SHARE_FIELDS.items():
+        assert fields[name].dtype == dtype, name
+        assert fields[name].shape == ((g.cell_count,) if rows == 0 else (rows, g.cell_count)), name
+    assert not {k for k in fields if k.startswith("share_")} - set(SHARE_FIELDS)
+    dry = fields["land_mask"].astype(bool) & ~fields["lake_mask"].astype(bool)
+    kinds = np.stack([fields[f"share_{k}"] for k in shares.KINDS]).astype(np.int64)
+    assert (kinds[:, dry].sum(axis=0) == 65535).all()
+    assert (fields["zone_share"][:, dry].astype(np.int64).sum(axis=0) == 255).all()
+
+    # The manifest: the rules, the tiles they were fitted on, the share of land in each kind.
+    m = json.loads((out / "manifest.json").read_text())["shares"]
+    rules = json.loads(shares.FITTED_RULES_PATH.read_text())
+    assert m["rules"] == rules["rules"]
+    assert m["fit_tiles"] == [t["name"] for t in rules["fit_tiles"]]
+    a = g.area.astype(np.float64)[dry]
+    for k in shares.KINDS:
+        want = float((a * fields[f"share_{k}"][dry] / 65535.0).sum() / a.sum())
+        assert m["land_share"][k] == pytest.approx(want, rel=1e-9), k
+    assert sum(m["land_share"].values()) == pytest.approx(1.0)
+
+
+def test_an_earth_world_uses_its_floor_for_riparian_and_its_steep_ground_for_thin_soil(
+        earth_world):
+    from terrain import soil
+
+    out, g, fields, meta = earth_world
+    riparian = fields["biome"] == biomes.RIPARIAN
+    assert (fields["share_floor"][riparian] >= 0.5 * 65535).all()
+    outside = 65535.0 - fields["share_floor"].astype(np.float64)
+    steep = np.where(outside > 0, fields["share_steep"] / np.maximum(outside, 1.0), 0.0)
+    assert (steep[fields["soil"] == soil.THIN] >= 0.5).all()
+
+
+def test_the_shares_are_those_of_the_saved_fields(earth_world):
+    """What ships can be made again from the archive alone, as scripts/check_earth.py does
+    for a world saved without them."""
+    from terrain import shares
+
+    out, g, fields, meta = earth_world
+    again = shares.compute(
+        g, fields["elevation"], fields["land_mask"].astype(bool),
+        fields["lake_mask"].astype(bool), fields["flow_receiver"],
+        fields["discharge_km3_per_yr"], fields["temperature_season_c"],
+        fields["precipitation_season_mm"], fields["precipitation_mm"],
+        shares.ShareRules.fitted(), drainage_km2=fields["drainage_km2"])
+    for name in SHARE_FIELDS:
+        np.testing.assert_array_equal(again[name], fields[name], err_msg=name)
+
+
+def test_an_earth_world_repeats_exactly(earth_world, tmp_path):
+    out, g, fields, meta = earth_world
+    _, again, meta2 = _generate(tmp_path, "--size", "earth")
+    assert set(again) == set(fields)
+    for name in fields:
+        np.testing.assert_array_equal(again[name], fields[name], err_msg=name)
+
+
+def test_a_small_world_is_still_format_2(tmp_path):
+    _, fields, meta = _generate(tmp_path, "--size", "small")
+    assert meta["format"] == 2
+    assert not set(fields) & set(SHARE_FIELDS)
+    assert "shares" not in json.loads((tmp_path / "manifest.json").read_text())
+
+
+def test_a_format_2_file_still_loads(world, tmp_path):
+    g, crust, res, b, ex, hyd = world
+    path = export.save_native(tmp_path / "world.npz", g, {"elevation": res.elevation}, seed=1)
+    _, fields, meta = export.load_native(path, grid=g)
+    assert meta["format"] == 2
+    assert not any(k.startswith("share_") for k in fields)
+    assert np.array_equal(fields["elevation"], res.elevation)
+
+
+def test_save_native_writes_format_3_only_with_shares(world, tmp_path):
+    g, crust, res, b, ex, hyd = world
+    n = g.cell_count
+    sh = {"share_floor": np.full(n, 65535, np.uint16), "zone_code": np.full((3, n), -1, np.int8)}
+    path = export.save_native(tmp_path / "w.npz", g, {"elevation": res.elevation}, seed=1,
+                              shares=sh)
+    _, fields, meta = export.load_native(path, grid=g)
+    assert meta["format"] == 3
+    for k, v in sh.items():
+        assert fields[k].dtype == v.dtype and np.array_equal(fields[k], v), k

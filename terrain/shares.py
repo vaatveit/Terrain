@@ -25,8 +25,10 @@ import numpy as np
 from numba import njit
 
 KINDS = ("floor", "gentle", "steep", "cold")
+SHARE_FULL = 65535           # u16 shares are parts of this
 
 KM3_PER_YR_TO_M3_PER_S = 31.69
+CHUNK = 500_000              # cells at a time where a whole-planet pass would hold too much
 FITTED_RULES_PATH = pathlib.Path(__file__).with_name("share_rules.json")
 # What sizes a floor (`ShareRules.floor_by`). With "flow" the sizing number is the river's
 # flow in m3/s; with "area" it is the drainage area in km^2, read in its place, so
@@ -75,16 +77,23 @@ class ShareRules:             # provisional defaults; ShareRules.fitted() gives 
 def neighbour_spread_m(z, nbr) -> np.ndarray:
     """Standard deviation of height over a cell and its neighbours, sea counted as 0 m.
 
-    Padding slots (-1, the pentagons' sixth) are skipped. Population SD, f64.
+    Padding slots (-1, the pentagons' sixth) are skipped. Population SD, f64. Worked CHUNK
+    cells at a time, which changes no cell's answer.
     """
-    h = np.maximum(np.asarray(z, dtype=np.float64), 0.0)
-    nbr = np.asarray(nbr)
-    ok = nbr >= 0
-    hn = np.where(ok, h[np.where(ok, nbr, 0)], 0.0)
-    count = 1.0 + ok.sum(axis=1)
-    mean = (h + hn.sum(axis=1)) / count
-    var = ((h - mean) ** 2 + (np.where(ok, hn - mean[:, None], 0.0) ** 2).sum(axis=1)) / count
-    return np.sqrt(var)
+    h_all = np.maximum(np.asarray(z, dtype=np.float64), 0.0)
+    nbr_all = np.asarray(nbr)
+    out = np.empty(h_all.size)
+    for a in range(0, h_all.size, CHUNK):
+        h = h_all[a:a + CHUNK]
+        nbr = nbr_all[a:a + CHUNK]
+        ok = nbr >= 0
+        hn = np.where(ok, h_all[np.where(ok, nbr, 0)], 0.0)
+        count = 1.0 + ok.sum(axis=1)
+        mean = (h + hn.sum(axis=1)) / count
+        var = ((h - mean) ** 2
+               + (np.where(ok, hn - mean[:, None], 0.0) ** 2).sum(axis=1)) / count
+        out[a:a + CHUNK] = np.sqrt(var)
+    return out
 
 
 SPREAD_REF_M = 100.0         # the neighbour spread at which `spread_power` pivots
@@ -397,6 +406,28 @@ def to_u16(parts, total: int = 65535) -> np.ndarray:
 # --------------------------------------------------------------------------------------
 
 
+def _rain_spread(neighbours, dry, precipitation_mm):
+    """SD of log annual rain over each cell and its dry land neighbours; 0 with none.
+
+    Worked CHUNK cells at a time: done whole, the (N, 6) temporaries came to about 1 GB at
+    6.2 million cells. Each cell's answer is its own row's, so the pieces change nothing.
+    """
+    nbr_all = np.asarray(neighbours)
+    log_p = np.log(np.maximum(np.asarray(precipitation_mm, dtype=np.float64), 1.0))
+    out = np.zeros(log_p.size)
+    for a in range(0, log_p.size, CHUNK):
+        nbr = nbr_all[a:a + CHUNK]
+        own = log_p[a:a + CHUNK]
+        ok = (nbr >= 0) & dry[np.where(nbr >= 0, nbr, 0)]
+        ln = np.where(ok, log_p[np.where(ok, nbr, 0)], 0.0)
+        count = 1.0 + ok.sum(axis=1)
+        mean = (own + ln.sum(axis=1)) / count
+        var = ((own - mean) ** 2
+               + (np.where(ok, ln - mean[:, None], 0.0) ** 2).sum(axis=1)) / count
+        out[a:a + CHUNK] = np.where(ok.any(axis=1), np.sqrt(var), 0.0)
+    return out
+
+
 def zones(grid, z, land, lake, floor_share, floor_height_m, band_height_m, temperature_season,
           precipitation_season, precipitation_mm, rules: ShareRules | None = None):
     """Up to three Koppen zones in each dry land cell: (zone_code (3, N) i8, zone_share (3, N) u8).
@@ -425,16 +456,7 @@ def zones(grid, z, land, lake, floor_share, floor_height_m, band_height_m, tempe
     p_season = np.asarray(precipitation_season)
     p_annual = np.asarray(precipitation_mm, dtype=np.float64)
 
-    # Rain spread: SD of log rain over the cell and its dry land neighbours.
-    nbr = np.asarray(grid.neighbours)
-    log_p = np.log(np.maximum(p_annual, 1.0))
-    ok = (nbr >= 0) & dry[np.where(nbr >= 0, nbr, 0)]
-    ln = np.where(ok, log_p[np.where(ok, nbr, 0)], 0.0)
-    count = 1.0 + ok.sum(axis=1)
-    mean = (log_p + ln.sum(axis=1)) / count
-    var = ((log_p - mean) ** 2
-           + (np.where(ok, ln - mean[:, None], 0.0) ** 2).sum(axis=1)) / count
-    spread = np.where(ok.any(axis=1), rules.rain_gain * np.sqrt(var), 0.0)
+    spread = rules.rain_gain * _rain_spread(grid.neighbours, dry, p_annual)
 
     rain_w = np.array([1.0 / 6.0, 2.0 / 3.0, 1.0 / 6.0])
     n_zone = max(koppen.NAMES) + 1
@@ -471,3 +493,67 @@ def zones(grid, z, land, lake, floor_share, floor_height_m, band_height_m, tempe
         share[:, c] = s8
         code[:, c] = np.where(s8 > 0, top.T, -1).astype(np.int8)
     return code, share
+
+
+# --------------------------------------------------------------------------------------
+# All of it: what an Earth-size world ships
+# --------------------------------------------------------------------------------------
+
+
+def warmest_month_c(temperature_season) -> np.ndarray:
+    """The warmest month's mean, (N,) f64: the peak of the twelve months
+    `koppen.monthly_from_seasons` makes from the (4, N) seasons, the months Koppen
+    classifies on. Worked CHUNK cells at a time."""
+    from terrain import koppen
+
+    t = np.asarray(temperature_season)
+    out = np.empty(t.shape[1])
+    for a in range(0, t.shape[1], CHUNK):
+        out[a:a + CHUNK] = koppen.monthly_from_seasons(t[:, a:a + CHUNK]).max(axis=0)
+    return out
+
+
+def compute(grid, z, land, lake, receiver, discharge_km3, temperature_season,
+            precipitation_season, precipitation_mm, rules: ShareRules | None = None,
+            drainage_km2=None) -> dict[str, np.ndarray]:
+    """Every land-share field of the design's Part 5, keyed by its field name.
+
+    share_floor, share_gentle, share_steep, share_cold  (N,) u16, parts of 65,535 adding up
+                                    to exactly 65,535 on dry land (land, not lake)
+    floor_width_m   (N,) f32   the cell's own river's floor width, before spilling
+    floor_height_m  (N,) f32   height of the floor
+    floor_river     (N,) i32   the cell whose river (or lake) made most of the floor; -1 none
+    band_height_m   (4, N) f32 mean height of four equal-area bands outside the floor
+    zone_code       (3, N) i8  Koppen zones, largest first; -1 for an empty slot
+    zone_share      (3, N) u8  their shares, adding up to 255 on dry land
+
+    All are 0 off dry land, except floor_river and zone_code, which are -1. `receiver` is
+    each cell's flow receiver (`flow.route(...).rec`), `discharge_km3` its river flow in
+    km^3/yr and `drainage_km2` its drainage area, itself included, which rules that size
+    floors by area need. The cold rule reads the warmest month (`warmest_month_c`) at the
+    cell's height. `rules` defaults to ShareRules(); Earth-size worlds use
+    ShareRules.fitted().
+    """
+    rules = rules or ShareRules()
+    n = grid.cell_count
+    z = np.asarray(z)
+    dry = np.asarray(land, dtype=bool) & ~np.asarray(lake, dtype=bool)
+    floor, width_m, river = valley_floor(grid, z, land, lake, receiver, discharge_km3, rules,
+                                         drainage_km2=drainage_km2)
+    spread = neighbour_spread_m(z, grid.neighbours)
+    floor_h, bands = heights_inside(z, spread, floor, rules, dry=dry)
+    gentle, steep, cold = split_dry_ground(z, spread, floor, warmest_month_c(temperature_season),
+                                           rules, dry=dry)
+    del spread
+    kinds = {"floor": np.where(dry, floor, 0.0), "gentle": gentle, "steep": steep,
+             "cold": cold}
+    u16 = np.empty((len(KINDS), n), dtype=np.uint16)
+    for a in range(0, n, CHUNK):
+        u16[:, a:a + CHUNK] = to_u16(np.stack([kinds[k][a:a + CHUNK] for k in KINDS]))
+    del kinds, gentle, steep, cold
+    code, share8 = zones(grid, z, land, lake, floor, floor_h, bands, temperature_season,
+                         precipitation_season, precipitation_mm, rules)
+    out = {f"share_{k}": u16[i].copy() for i, k in enumerate(KINDS)}
+    out.update(floor_width_m=width_m, floor_height_m=floor_h, floor_river=river,
+               band_height_m=bands, zone_code=code, zone_share=share8)
+    return out

@@ -725,3 +725,90 @@ def test_zone_shares_add_up_to_255(g, monkeypatch):
     code2, share2 = shares.zones(g, z, land, lake, f, floor, bands, ts, ps, pa, RULES)
     np.testing.assert_array_equal(code2, code)
     np.testing.assert_array_equal(share2, share)
+
+
+# --------------------------------------------------------------------------------------
+# All of it together: what an Earth-size world ships
+# --------------------------------------------------------------------------------------
+
+# The spec's Part 5: name -> (dtype, rows; 0 for one row per cell).
+SPEC_FIELDS = {"share_floor": (np.uint16, 0), "share_gentle": (np.uint16, 0),
+               "share_steep": (np.uint16, 0), "share_cold": (np.uint16, 0),
+               "floor_width_m": (np.float32, 0), "floor_height_m": (np.float32, 0),
+               "floor_river": (np.int32, 0), "band_height_m": (np.float32, 4),
+               "zone_code": (np.int8, 3), "zone_share": (np.uint8, 3)}
+
+
+def _rough_world(g, seed=5):
+    """Hills, a lake or two, sea, flow down a lowest-neighbour tree, a seasonal climate."""
+    rng = np.random.default_rng(seed)
+    n = g.cell_count
+    sea = g.lat < -20.0
+    z = np.where(sea, -400.0, rng.uniform(1, 2500, n)).astype(np.float32)
+    land = z > 0
+    lake = land & (rng.random(n) < 0.03)
+    nbr = g.neighbours
+    zn = np.where(nbr >= 0, z[np.maximum(nbr, 0)], np.inf)
+    low = nbr[np.arange(n), np.argmin(zn, axis=1)]
+    rec = np.where(zn.min(axis=1) < z, low, np.arange(n)).astype(np.int64)
+    area = rng.uniform(83.0, 5e4, n)
+    q = (area * rng.uniform(0.0, 3e-3, n)).astype(np.float32)
+    lat = np.abs(g.lat.astype(np.float64))
+    base = 30.0 - 0.5 * lat - 0.0065 * np.maximum(z, 0.0)
+    ts = base[None, :] + rng.uniform(0, 15, n)[None, :] * np.array([0.0, 1, 0, -1])[:, None]
+    ps = rng.uniform(50, 2500, n)[None, :] * rng.uniform(0.3, 1.7, (4, n))
+    return z, land, lake, rec, q, ts, ps, ps.mean(axis=0), area
+
+
+def test_compute_gives_the_spec_fields(g):
+    z, land, lake, rec, q, ts, ps, pa, area = _rough_world(g)
+    rules = shares.ShareRules.fitted()
+    out = shares.compute(g, z, land, lake, rec, q, ts, ps, pa, rules, drainage_km2=area)
+    assert set(out) == set(SPEC_FIELDS)
+    for name, (dtype, rows) in SPEC_FIELDS.items():
+        assert out[name].dtype == dtype, name
+        assert out[name].shape == ((g.cell_count,) if rows == 0 else (rows, g.cell_count)), name
+    dry = land & ~lake
+    kinds = np.stack([out[f"share_{k}"] for k in shares.KINDS]).astype(np.int64)
+    assert (kinds[:, dry].sum(axis=0) == 65535).all()
+    assert (out["zone_share"][:, dry].astype(np.int64).sum(axis=0) == 255).all()
+    # The parts are the pieces of this module, put together.
+    floor, width_m, river = shares.valley_floor(g, z, land, lake, rec, q, rules,
+                                                drainage_km2=area)
+    np.testing.assert_array_equal(out["floor_width_m"], width_m)
+    np.testing.assert_array_equal(out["floor_river"], river)
+    assert (np.abs(out["share_floor"] / 65535.0 - floor) <= 1.0 / 65535).all()
+    assert out["share_cold"][dry].any() and out["share_steep"][dry].any()
+
+
+def test_everything_is_zero_off_dry_land(g):
+    """Sea and lake cells hold 0 in every field but floor_river and zone_code, which are -1."""
+    z, land, lake, rec, q, ts, ps, pa, area = _rough_world(g, seed=6)
+    out = shares.compute(g, z, land, lake, rec, q, ts, ps, pa, shares.ShareRules.fitted(),
+                         drainage_km2=area)
+    off = ~(land & ~lake)
+    assert off.sum() > 100 and lake.sum() > 10
+    for name, arr in out.items():
+        want = -1 if name in ("floor_river", "zone_code") else 0
+        assert (arr[..., off] == want).all(), name
+
+
+def test_the_warmest_month_is_the_peak_of_the_months_koppen_uses(monkeypatch):
+    rng = np.random.default_rng(2)
+    ts = rng.uniform(-30, 35, (4, 5000))
+    want = koppen.monthly_from_seasons(ts).max(axis=0)
+    np.testing.assert_array_equal(shares.warmest_month_c(ts), want)
+    monkeypatch.setattr(shares, "CHUNK", 777)                 # in pieces, the same
+    np.testing.assert_array_equal(shares.warmest_month_c(ts), want)
+
+
+def test_working_in_pieces_changes_nothing(g, monkeypatch):
+    """Neighbour spread, rain spread, the warmest month and the rounding go CHUNK cells at
+    a time, to hold less at 6.2 million cells; the answer is the same."""
+    z, land, lake, rec, q, ts, ps, pa, area = _rough_world(g, seed=8)
+    rules = shares.ShareRules.fitted()
+    whole = shares.compute(g, z, land, lake, rec, q, ts, ps, pa, rules, drainage_km2=area)
+    monkeypatch.setattr(shares, "CHUNK", 501)
+    parts = shares.compute(g, z, land, lake, rec, q, ts, ps, pa, rules, drainage_km2=area)
+    for name in whole:
+        np.testing.assert_array_equal(parts[name], whole[name], err_msg=name)

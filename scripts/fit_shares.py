@@ -34,6 +34,12 @@ Run (the maps are never committed; pass their folders):
     .venv\\Scripts\\python.exe scripts\\fit_shares.py check --dem ... --holdout ^
         C:\\Projects\\Data\\realland\\dem_holdout --rivers ... --world C:\\Projects\\Data\\world_42_e ^
         --cache <scratch folder> --write
+    .venv\\Scripts\\python.exe scripts\\fit_shares.py table --dem ... --rivers ... ^
+        --cache <scratch folder> --write
+
+`table` writes scripts/share_floor_tiles.json: the fit tiles' true floor by class of
+neighbour spread and drainage area, which scripts/check_earth.py compares a world's floor
+with like for like, without reading the maps.
 """
 
 from __future__ import annotations
@@ -66,6 +72,12 @@ NO_COLD_C = 1e9              # a warmest month so warm no ground is cold
 NOTES: dict[str, str] = {}   # what the last fit could not settle
 TILE_LIST = ROOT / "scripts" / "realland_tiles.json"
 RULES_PATH = ROOT / "terrain" / "share_rules.json"
+TABLE_PATH = ROOT / "scripts" / "share_floor_tiles.json"
+# Classes for the floor table, as scripts/check_earth.py reads them: class k holds
+# edges[k] <= value < edges[k + 1], the end classes everything beyond.
+TABLE_SPREAD_EDGES_M = (0.0, 5.0, 10.0, 20.0, 40.0, 80.0, 160.0, 320.0, 1e12)
+TABLE_DRAINAGE_EDGES_KM2 = (0.0, 300.0, 1_000.0, 3_000.0, 10_000.0, 100_000.0, 1e12)
+TABLE_MIN_HEXAGONS = 5       # a class with fewer says too little to compare with
 CACHE_VERSION = "b1"         # bump when the measure changes
 
 # The forms tried for each rule; FORMS[...][0] is the one chosen (see task-10b-report).
@@ -922,6 +934,53 @@ def run_fit(args):
     print(f"done in {time.time() - t0:.0f} s")
 
 
+def floor_table(tiles) -> dict:
+    """The tiles' true floor by class of neighbour spread and drainage area (the hexagon's
+    largest mapped reach area, at least its own, as the model sees it), all hexagons pooled."""
+    spread, drain, floor = [], [], []
+    for t in tiles:
+        _prepare(t)
+        spread.append(np.asarray(t.cut.neighbour_spread_m, float))
+        drain.append(np.asarray(t.grid.drainage_km2[:t.grid.kept], float))
+        floor.append(np.asarray(t.cut.floor, float))
+    spread, drain, floor = (np.concatenate(x) for x in (spread, drain, floor))
+    i = np.searchsorted(np.asarray(TABLE_SPREAD_EDGES_M)[1:-1], spread, side="right")
+    j = np.searchsorted(np.asarray(TABLE_DRAINAGE_EDGES_KM2)[1:-1], drain, side="right")
+    shape = (len(TABLE_SPREAD_EDGES_M) - 1, len(TABLE_DRAINAGE_EDGES_KM2) - 1)
+    count = np.zeros(shape, dtype=np.int64)
+    total = np.zeros(shape)
+    np.add.at(count, (i, j), 1)
+    np.add.at(total, (i, j), floor)
+    mean = np.where(count > 0, total / np.maximum(count, 1), 0.0)
+    return {"spread_edges_m": list(TABLE_SPREAD_EDGES_M),
+            "drainage_edges_km2": list(TABLE_DRAINAGE_EDGES_KM2),
+            "floor": mean.round(6).tolist(), "hexagons": count.tolist(),
+            "min_hexagons": TABLE_MIN_HEXAGONS,
+            "tiles": [t.name for t in tiles],
+            "floor_all": float(floor.mean()),
+            "measure": {"floor_reach_a_km2": realland.FLOOR_REACH_A,
+                        "floor_reach_power": realland.FLOOR_REACH_POWER,
+                        "judged_against": "every channel downstream"},
+            "made_by": "scripts/fit_shares.py table (the 32 fit tiles; the held-back ones are "
+                       "not read)"}
+
+
+def run_table(args):
+    metas = [m for m in tile_list() if m["use"] == "fit"]
+    tiles = load_tiles(metas, args.dem, args.rivers, args.cache)
+    table = floor_table(tiles)
+    print(f"{len(tiles)} tiles, {np.sum(table['hexagons'])} hexagons, floor "
+          f"{table['floor_all']:.1%}")
+    print("  floor (hexagons), rows by neighbour spread from, m; columns by drainage area "
+          "from, km^2: " + " ".join(f"{e:g}" for e in TABLE_DRAINAGE_EDGES_KM2[:-1]))
+    for k, e in enumerate(TABLE_SPREAD_EDGES_M[:-1]):
+        print(f"  {e:5.0f}  " + " ".join(f"{f:6.1%} ({h:3d})" for f, h in
+                                         zip(table["floor"][k], table["hexagons"][k])))
+    if args.write:
+        TABLE_PATH.write_text(json.dumps(table, indent=1) + "\n", encoding="utf-8")
+        print(f"wrote {TABLE_PATH}")
+
+
 def run_check(args):
     """Once, after the rules are committed: the held-back tiles, the gate and Part 4."""
     t0 = time.time()
@@ -975,17 +1034,20 @@ def run_check(args):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("command", choices=("fit", "check"))
+    ap.add_argument("command", choices=("fit", "check", "table"))
     ap.add_argument("--dem", required=True, help="folder of the fit tiles")
     ap.add_argument("--holdout", help="folder of the held-back tiles (check only)")
     ap.add_argument("--rivers", required=True, help="folder of the extracted HydroRIVERS")
     ap.add_argument("--world", help="a saved Earth-size world for Part 4 (check only)")
     ap.add_argument("--cache", help="folder for cut tiles, so a rerun skips the cutting")
     ap.add_argument("--forms", action="store_true", help="compare rule forms (fit only)")
-    ap.add_argument("--write", action="store_true", help="write terrain/share_rules.json")
+    ap.add_argument("--write", action="store_true",
+                    help="write terrain/share_rules.json (table: scripts/share_floor_tiles.json)")
     args = ap.parse_args()
     if args.command == "fit":
         run_fit(args)
+    elif args.command == "table":
+        run_table(args)
     else:
         if not args.holdout:
             raise SystemExit("check needs --holdout")

@@ -1,8 +1,8 @@
 """Run the whole pipeline and export a world.
 
 Stages 0-9 end to end: grid, tectonic crust, landscape evolution coupled with climate,
-glacial erosion, hydrology, biomes, export. The output is the native mesh archive;
-scripts/render_world.py turns it into a picture.
+glacial erosion, hydrology, land shares (Earth size only), biomes, soil, export. The output
+is the native mesh archive; scripts/render_world.py turns it into a picture.
 
 Run:  .venv\\Scripts\\python.exe scripts\\generate_world.py --n 256 --out data/world01
       (Earth size by default; add --size small for the 100 m-cell planet)
@@ -21,7 +21,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from terrain import (  # noqa: E402
     biomes, climate, coupled, export, flow, glacial, hydrology, koppen, lithology, metrics,
-    minerals, plates, scale, soil, stage1,
+    minerals, plates, scale, shares, soil, stage1,
 )
 from terrain.grid import Grid, build_goldberg, radius_for_cell_km  # noqa: E402
 
@@ -403,18 +403,45 @@ def main():
         clim.precipitation_mm, clim.temperature_c, hyd_params)
     print(f"    salt flat on {grid.area[salt].sum() / grid.area[land].sum():.2%} of land")
 
+    # The land inside each cell: valley floor, gentle, steep and cold ground, height bands
+    # and climate zones. Earth size only, where a cell is 10 km across; a small world stays
+    # format 2. Made from the fields as they ship (the seasons are stored as float32), so
+    # scripts/check_earth.py can make them again from the archive alone. The receivers are
+    # the routing the hydrology ran on, `fr` above, which is also `flow_receiver`.
+    cell_shares = share_rules = riparian = steep_share = None
+    if size.name != "small" and clim.temperature_season is not None:
+        print("[6b] land shares")
+        share_rules = shares.ShareRules.fitted()
+        cell_shares = shares.compute(
+            grid, z, land, hyd.lake_mask, fr.rec, hyd.discharge,
+            np.asarray(clim.temperature_season, dtype=np.float32),
+            np.asarray(clim.precipitation_season, dtype=np.float32), clim.precipitation_mm,
+            share_rules, drainage_km2=fr.acc)
+        dry = land & ~hyd.lake_mask
+        floor = cell_shares["share_floor"].astype(np.float64)
+        outside = shares.SHARE_FULL - floor
+        steep_share = np.where(outside > 0,
+                               cell_shares["share_steep"] / np.maximum(outside, 1.0), 0.0)
+        # Riparian at Earth size: dry country with valley floor on half the cell or more.
+        riparian = dry & (floor >= 0.5 * shares.SHARE_FULL)
+        a = grid.area[dry].astype(np.float64)
+        part = {k: float((a * cell_shares[f"share_{k}"][dry]).sum() / a.sum()) / shares.SHARE_FULL
+                for k in shares.KINDS}
+        print("    " + ", ".join(f"{k} {v:.1%}" for k, v in part.items()) + " of dry land")
+
     print("[7] biomes")
     biome = biomes.classify(clim.temperature_c, clim.precipitation_mm, land, z, grid.lat,
                             lake_mask=hyd.lake_mask, ice_mask=ice,
                             temperature_season=clim.temperature_season,
                             precipitation_season=clim.precipitation_season, wetland=wetland,
                             salt_flat=salt,
-                            river_width_m=hyd.river_width_m, neighbours=grid.neighbours)
-    shares = biomes.summary(biome, grid.area, land)
-    print("    " + ", ".join(f"{n} {s:.0%}" for n, s in shares[:4]))
+                            river_width_m=hyd.river_width_m, neighbours=grid.neighbours,
+                            riparian=riparian)
+    biome_shares = biomes.summary(biome, grid.area, land)
+    print("    " + ", ".join(f"{n} {s:.0%}" for n, s in biome_shares[:4]))
 
     ground = soil.classify(land, hyd.lake_mask, ice, wetland, rock, sediment, slope,
-                           clim.temperature_c, clim.precipitation_mm)
+                           clim.temperature_c, clim.precipitation_mm, steep_share=steep_share)
     print("    soil: " + ", ".join(
         f"{soil.NAMES[k]} {grid.area[land & (ground == k)].sum() / grid.area[land].sum():.0%}"
         for k in soil.NAMES if (land & (ground == k)).any()))
@@ -574,6 +601,7 @@ def main():
             grid.xyz, crust.plates, 100.0).astype(np.float32),
         crust_thickness=crust.crust_thickness,
         resources=ore, resource_amounts=size.minerals.amount,
+        shares=cell_shares, share_rules=share_rules,
         params=params, metrics_summary=summary)
     for name, path in res.files.items():
         mb = pathlib.Path(path).stat().st_size / 1e6

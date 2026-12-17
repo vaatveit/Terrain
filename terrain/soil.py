@@ -28,9 +28,19 @@ COLOURS = {
 }
 
 
+THIN_STEEP_SHARE = 0.5      # steep share of the ground outside the floor that makes THIN
+
+
 def classify(land, lake, ice, wetland, rock, sediment_m, slope, temperature_c,
-             precipitation_mm):
-    """(N,) uint8 soil code. First match wins; 0 only on water and ice."""
+             precipitation_mm, steep_share=None):
+    """(N,) uint8 soil code. First match wins; 0 only on water and ice.
+
+    `steep_share`, where given (Earth-size worlds), is the share of the ground outside the
+    valley floor that is steep, `share_steep / (1 - share_floor)` of `shares.compute`, and
+    replaces `slope` in the THIN rule: THIN where it is `THIN_STEEP_SHARE` or more. A 10 km
+    cell's mean slope says little about how much of it soil can stay on. The soil then
+    describes the ground outside the floor; the floor itself counts as alluvium.
+    """
     t, r = np.asarray(temperature_c), np.asarray(precipitation_mm)
     rock, wet = np.asarray(rock), np.asarray(wetland, dtype=bool)
     bare = ~np.asarray(land, dtype=bool) | np.asarray(lake, dtype=bool) | np.asarray(
@@ -39,7 +49,8 @@ def classify(land, lake, ice, wetland, rock, sediment_m, slope, temperature_c,
         (bare, NONE),
         (wet & (t < 18.0), PEAT),
         (wet | (np.asarray(sediment_m) >= 2.0), ALLUVIUM),
-        (np.asarray(slope) >= 0.25, THIN),
+        ((np.asarray(slope) >= 0.25) if steep_share is None
+         else (np.asarray(steep_share) >= THIN_STEEP_SHARE), THIN),
         (rock == lithology.VOLCANIC, VOLCANIC),
         (r < 250.0, DESERT),
         (rock == lithology.CARBONATE, CALCAREOUS),

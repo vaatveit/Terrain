@@ -54,3 +54,22 @@ def test_every_dry_land_cell_has_a_soil():
     assert s.dtype == np.uint8
     assert (s[~bare] > 0).all() and (s[bare] == 0).all()
     assert set(soil.NAMES) == set(soil.COLOURS) == set(np.unique(s).tolist())
+
+
+def test_steep_share_decides_thin_soil_when_given():
+    """At Earth size a cell's slope is a 10 km average; the share of steep ground outside
+    the floor says better whether soil stays. Half or more of it steep is THIN, whatever the
+    slope."""
+    n = 6
+    steep = np.array([0.0, 0.49, 0.5, 0.9, 1.0, 0.2])
+    slope = np.array([0.4, 0.4, 0.0, 0.01, 0.3, 0.0])        # steep cells, then gentle ones
+    args = {k: np.full(n, v) for k, v in PLAIN.items()}
+    args["slope"] = slope
+    got = soil.classify(**args, steep_share=steep)
+    assert got.tolist() == [soil.LOAM, soil.LOAM, soil.THIN, soil.THIN, soil.THIN, soil.LOAM]
+    # Without it, slope decides as before.
+    assert soil.classify(**args).tolist() == [soil.THIN, soil.THIN, soil.LOAM, soil.LOAM,
+                                              soil.THIN, soil.LOAM]
+    # The earlier rules still come first.
+    args["sediment_m"] = np.full(n, 5.0)
+    assert (soil.classify(**args, steep_share=steep) == soil.ALLUVIUM).all()

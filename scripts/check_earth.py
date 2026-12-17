@@ -3,9 +3,11 @@
 Every numeric row of the targets table in
 docs/superpowers/specs/2026-12-15-earth-scale-terrain-design.md, with its bounds, plus how
 the erosion loop ended. Rows that rest on the land shares inside each cell print "not yet"
-on a world that has none. `--baseline` names the small-planet world made with the same seed
-and settings (a `_v3` world), and adds the land-share row and each resource's coverage
-against it, which passes between half and twice. The run time is not in the world's files,
+on a world that has none, unless `--compute-shares` makes them from the world's saved
+fields (read only; the time and peak memory are printed). `--baseline` names the
+small-planet world made with the same seed and settings (a `_v3` world), and adds the
+land-share row and each resource's coverage against it, which passes between half and
+twice. The run time is not in the world's files,
 so it is passed in from the generation log with `--minutes`.
 
 How each is measured, as in spikes/earth_rain.py where that script has the same row:
@@ -19,8 +21,22 @@ How each is measured, as in spikes/earth_rain.py where that script has the same 
     dry climates                                Koppen B, share of land area
     starting land > 100 m below the sea         recorded by generate_world for Earth worlds
     land share against the small planet's       land share minus the baseline's, of the globe
-    floor of rivers draining >= 1,000 km^2      floor share whose river drains that much
+    floor of rivers draining >= 1,000 km^2      as the real 5-8% was measured: a cell's floor
+                                                counts if its floor height is within
+                                                0.631 x A^0.3 m above the floor height of a
+                                                cell on its own flow path, itself included,
+                                                draining A >= 1,000 km^2; share of dry land
+    all valley floor against the tiles          the world's floor over the fitted tiles' true
+                                                floor in the same classes of neighbour spread
+                                                and drainage area, weighted by the world's
+                                                own mix (dry land 56 S to 60 N); the tiles'
+                                                table is scripts/share_floor_tiles.json
     rainfall check                              land median / land mean of the year's rain
+
+Also reported, not judged: floor share by `floor_river` (the cell whose river made the
+floor drains >= 1,000 km^2), total floor, and of mountain cells (neighbour spread >= 300 m,
+dry land) the share with some floor and with more than a fifth floor. "Dry land" is land
+that is not lake, where the shares live.
 
 Reported, not judged: neighbour spread (`shares.neighbour_spread_m`, the SD of height over
 a cell and its neighbours) at the 10th to 90th percentiles, on dry land between 56 S and
@@ -43,7 +59,9 @@ import numpy as np
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-from terrain import climate, export, hydrology, koppen, shares  # noqa: E402
+from numba import njit  # noqa: E402
+
+from terrain import climate, export, hydrology, koppen, realland, shares  # noqa: E402
 
 INF = math.inf
 
@@ -102,6 +120,9 @@ RESOURCE_SCORE = 0.1
 MINERAL_BOUNDS = (0.5, 2.0)   # coverage against the small planet's, with the same seed
 SHARE_FULL = 65535            # u16 shares: parts of 65,535
 BIG_RIVER_KM2 = 1000.0        # SHIFT (2024): floodplains of rivers draining this or more
+MOUNTAIN_SPREAD_M = 300.0     # mountain cells: neighbour spread at least this
+MOUNTAIN_FLOOR = 0.2          # "few are more than a fifth floor"
+TILE_TABLE = pathlib.Path(__file__).with_name("share_floor_tiles.json")
 
 # Neighbour spread, reported beside real land. Dry land in this band of latitude, by the
 # cell's own height (Task 10b Part 4, scripts/fit_shares.py WORLD_LAT and its classes).
@@ -124,6 +145,145 @@ def land_edges(neighbours, land):
     i, j = i[ok], j[ok]
     ok = land[i] & land[j]
     return i[ok], j[ok]
+
+
+@njit(cache=True)
+def _depth(rec):
+    """Steps from each cell to the end of its flow path (a cell that is its own receiver)."""
+    n = rec.shape[0]
+    depth = np.full(n, -1, dtype=np.int64)
+    path = np.empty(n, dtype=np.int64)
+    for i in range(n):
+        k = 0
+        j = i
+        while depth[j] < 0:
+            r = rec[j]
+            if r == j or r < 0:
+                depth[j] = 0
+                break
+            path[k] = j
+            k += 1
+            j = r
+        d = depth[j]
+        for m in range(k - 1, -1, -1):
+            d += 1
+            depth[path[m]] = d
+    return depth
+
+
+@njit(cache=True)
+def _highest_on_path(order, rec, land, level):
+    """realland._highest_reach on the mesh: the highest `level` on each cell's flow path,
+    itself included, carried only through land (lakes included)."""
+    out = level.copy()
+    for k in range(order.shape[0]):
+        i = order[k]
+        r = rec[i]
+        if r != i and r >= 0 and land[r] and out[r] > out[i]:
+            out[i] = out[r]
+    return out
+
+
+def big_river_floor(floor_share, floor_height_m, drainage_km2, receiver, land, lake):
+    """(N,) bool: dry cells whose floor counts as floor of a river draining 1,000 km^2 or more.
+
+    As the real 5-8% was measured (realland.cut_tile, `_highest_reach`): a cell's floor counts
+    if its floor height is at or below floor height + `realland.floor_reach_m(A)` of some dry
+    cell on its own flow path, itself included, that drains A >= BIG_RIVER_KM2.
+    """
+    land = np.asarray(land, dtype=bool)
+    dry = land & ~np.asarray(lake, dtype=bool)
+    drain = np.asarray(drainage_km2, dtype=np.float64)
+    h = np.asarray(floor_height_m, dtype=np.float64)
+    rec = np.asarray(receiver, dtype=np.int64)
+    level = np.where(dry & (drain >= BIG_RIVER_KM2), h + realland.floor_reach_m(
+        np.maximum(drain, 0.0)), -np.inf)
+    order = np.argsort(_depth(rec), kind="stable")          # receivers before donors
+    top = _highest_on_path(order, rec, land, level)
+    return dry & (np.asarray(floor_share) > 0) & (h <= top)
+
+
+def _class_of(values, edges):
+    """Class k where edges[k] <= value < edges[k + 1]; the end classes take what is beyond."""
+    return np.searchsorted(np.asarray(edges, dtype=np.float64)[1:-1],
+                           np.asarray(values, dtype=np.float64), side="right")
+
+
+def load_tile_table(path=TILE_TABLE) -> dict:
+    """The fitted tiles' true floor by class of neighbour spread and drainage area."""
+    return json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
+
+
+def floor_against_tiles(floor_share, spread_m, drainage_km2, area, table):
+    """(world floor / the tiles' floor like for like, share of the area compared).
+
+    Each cell falls in a class of neighbour spread and drainage area. The tiles' side is the
+    tiles' mean true floor in each cell's class, weighted by the cell's area, so it is the
+    floor the tiles would have with the world's mix of relief and rivers. Cells in a class
+    with fewer than `min_hexagons` tile hexagons are left out of both sides.
+    """
+    i = _class_of(spread_m, table["spread_edges_m"])
+    j = _class_of(drainage_km2, table["drainage_edges_km2"])
+    tile_floor = np.asarray(table["floor"], dtype=np.float64)[i, j]
+    known = np.asarray(table["hexagons"])[i, j] >= table["min_hexagons"]
+    a = np.asarray(area, dtype=np.float64)
+    expect = (a * tile_floor)[known].sum()
+    world = (a * np.asarray(floor_share, dtype=np.float64))[known].sum()
+    covered = a[known].sum() / a.sum() if a.sum() > 0 else math.nan
+    return (float(world / expect) if expect > 0 else math.nan), float(covered)
+
+
+def mountain_floor(spread_m, floor_share, dry):
+    """Of dry cells with neighbour spread >= MOUNTAIN_SPREAD_M: (share with some floor, share
+    more than MOUNTAIN_FLOOR floor, how many there are). Shares by cell count."""
+    m = np.asarray(dry, dtype=bool) & (np.asarray(spread_m) >= MOUNTAIN_SPREAD_M)
+    f = np.asarray(floor_share, dtype=np.float64)[m]
+    if not f.size:
+        return math.nan, math.nan, 0
+    return float((f > 0).mean()), float((f > MOUNTAIN_FLOOR).mean()), int(f.size)
+
+
+def compute_shares(grid, fields):
+    """The land-share fields of a world saved without them, from its saved fields alone,
+    with the fitted rules, as generate_world makes them."""
+    return shares.compute(
+        grid, fields["elevation"], np.asarray(fields["land_mask"]).astype(bool),
+        np.asarray(fields["lake_mask"]).astype(bool), fields["flow_receiver"],
+        fields["discharge_km3_per_yr"], fields["temperature_season_c"],
+        fields["precipitation_season_mm"], fields["precipitation_mm"],
+        shares.ShareRules.fitted(), drainage_km2=fields["drainage_km2"])
+
+
+def _process_peak_gb():
+    """The process's peak memory so far, GB; nan where it cannot be read."""
+    try:
+        if sys.platform == "win32":
+            import ctypes
+            from ctypes import wintypes
+
+            class Counters(ctypes.Structure):
+                _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD),
+                            ("PeakWorkingSetSize", ctypes.c_size_t),
+                            ("WorkingSetSize", ctypes.c_size_t),
+                            ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                            ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                            ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                            ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                            ("PagefileUsage", ctypes.c_size_t),
+                            ("PeakPagefileUsage", ctypes.c_size_t)]
+
+            c = Counters()
+            c.cb = ctypes.sizeof(c)
+            k = ctypes.windll.kernel32
+            k.GetCurrentProcess.restype = wintypes.HANDLE
+            info = k.K32GetProcessMemoryInfo
+            info.argtypes = [wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD]
+            ok = info(k.GetCurrentProcess(), ctypes.byref(c), c.cb)
+            return c.PeakWorkingSetSize / 1e9 if ok else math.nan
+        import resource
+        return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6   # KB on Linux
+    except Exception:  # noqa: BLE001 -- a report line, never worth failing the check over
+        return math.nan
 
 
 def _hydrology_params(meta):
@@ -190,13 +350,43 @@ def measure(grid, fields, meta, baseline=None) -> dict[str, float]:
     out["settle_m"] = float(erosion.get("settle_m", nan))
     out["run_minutes"] = float(meta.get("run_minutes", nan))
 
-    if has("share_floor") and has("floor_river") and has("drainage_km2"):
-        owner = np.asarray(fields["floor_river"])
-        drain = np.asarray(fields["drainage_km2"], dtype=np.float64)
-        big = (owner >= 0) & (drain[np.maximum(owner, 0)] >= BIG_RIVER_KM2)
+    for key in ("big_river_floor_owner_share", "floor_share", "floor_tiles_covered",
+                "mountain_some_floor", "mountain_over_fifth_floor", "mountain_cells",
+                *(f"kind_{k}" for k in shares.KINDS)):
+        out[key] = nan
+    if has("share_floor"):
+        dry = land.copy()
+        if has("lake_mask"):
+            dry &= ~np.asarray(fields["lake_mask"]).astype(bool)
+        dry_area = area[dry].sum()
         floor = np.asarray(fields["share_floor"], dtype=np.float64) / SHARE_FULL
-        out["big_river_floor_share"] = float((area * floor)[land & big].sum() / land_area)
-    # "floor_vs_tiles" stays nan until the rules fitted to real tiles exist (Part 4).
+        out["floor_share"] = float((area * floor)[dry].sum() / dry_area)
+        for k in shares.KINDS:
+            if has(f"share_{k}"):
+                part = np.asarray(fields[f"share_{k}"], dtype=np.float64) / SHARE_FULL
+                out[f"kind_{k}"] = float((area * part)[dry].sum() / dry_area)
+        z_all = np.asarray(fields["elevation"], dtype=np.float64)
+        spread = shares.neighbour_spread_m(z_all, grid.neighbours)
+        some, over, count = mountain_floor(spread, floor, dry)
+        out["mountain_some_floor"], out["mountain_over_fifth_floor"] = some, over
+        out["mountain_cells"] = float(count)
+        if has("drainage_km2"):
+            drain = np.asarray(fields["drainage_km2"], dtype=np.float64)
+            if has("floor_river"):
+                owner = np.asarray(fields["floor_river"])
+                big = (owner >= 0) & (drain[np.maximum(owner, 0)] >= BIG_RIVER_KM2)
+                out["big_river_floor_owner_share"] = float((area * floor)[dry & big].sum()
+                                                           / dry_area)
+            if has("floor_height_m") and has("flow_receiver"):
+                lake = ~dry & land
+                big = big_river_floor(floor, fields["floor_height_m"], drain,
+                                      fields["flow_receiver"], land, lake)
+                out["big_river_floor_share"] = float((area * floor)[big].sum() / dry_area)
+            lat = np.asarray(grid.lat, dtype=np.float64)
+            band = dry & (lat >= SPREAD_LAT[0]) & (lat <= SPREAD_LAT[1])
+            ratio, covered = floor_against_tiles(floor[band], spread[band], drain[band],
+                                                 area[band], load_tile_table())
+            out["floor_vs_tiles"], out["floor_tiles_covered"] = ratio, covered
 
     out.update(spread_percentiles(grid, fields))
 
@@ -276,6 +466,17 @@ def report(m) -> str:
                 else f"  (gives way {GIVES_WAY.index(key) + 1})" if key in GIVES_WAY else "")
         lines.append(f"{LABELS[key]:46s} {_fmt(key, m[key]):>10s} {_target(key):>16s}  "
                      f"{verdict(key, m[key])}{note}")
+    if not math.isnan(m.get("floor_share", math.nan)):
+        lines.append("dry land by kind: " + ", ".join(
+            f"{k} {m.get(f'kind_{k}', math.nan):.1%}" for k in shares.KINDS))
+        lines.append(f"floor, reported: all of it {m['floor_share']:.2%} of dry land; of rivers "
+                     f"draining 1,000 km2 or more by floor_river "
+                     f"{m['big_river_floor_owner_share']:.2%}; tiles compared on "
+                     f"{m['floor_tiles_covered']:.0%} of dry land 56 S to 60 N")
+        lines.append(f"mountain cells (neighbour spread >= {MOUNTAIN_SPREAD_M:g} m, "
+                     f"{m['mountain_cells']:,.0f} of them): {m['mountain_some_floor']:.1%} have "
+                     f"some floor (most should), {m['mountain_over_fifth_floor']:.1%} are more "
+                     f"than a fifth floor (few should)")
     dz, settle = m.get("last_pass_mean_dz_m", math.nan), m.get("settle_m", math.nan)
     if not math.isnan(dz):
         state = ("settled" if not math.isnan(settle) and dz <= settle
@@ -314,6 +515,9 @@ def main():
     ap.add_argument("--baseline", help="the small-planet world with the same seed and settings")
     ap.add_argument("--minutes", type=float, help="the run's time, from its log")
     ap.add_argument("--json", help="also write the measures to this file")
+    ap.add_argument("--compute-shares", action="store_true",
+                    help="for a world saved without land shares, make them from its fields "
+                         "(nothing is written to the world)")
     args = ap.parse_args()
 
     from generate_world import load_world_grid
@@ -323,6 +527,20 @@ def main():
                                             grid=grid, monthly=False)
     if args.minutes is not None:
         meta["run_minutes"] = args.minutes
+    if args.compute_shares and "share_floor" not in fields:
+        import time
+        import tracemalloc
+
+        before = _process_peak_gb()
+        tracemalloc.start()
+        t0 = time.perf_counter()
+        fields.update(compute_shares(grid, fields))
+        seconds = time.perf_counter() - t0
+        traced = tracemalloc.get_traced_memory()[1] / 1e9
+        tracemalloc.stop()
+        print(f"computed the shares from the saved fields in {seconds:.0f} s: peak "
+              f"{traced:.2f} GB allocated while computing; process peak {before:.2f} GB "
+              f"before, {_process_peak_gb():.2f} GB after")
     baseline = _baseline_fields(args.baseline) if args.baseline else None
     m = measure(grid, fields, meta, baseline)
     size = (meta.get("params") or {}).get("size", "small")
