@@ -353,9 +353,9 @@ def interior_mask(fr: flow.FlowResult, is_border, nbr=None) -> np.ndarray:
 
 
 def report(z, nbr, arc_dist, area, is_sink, is_border=None, channel_threshold_km2=1.0,
-           hack_min_area_km2=None, label="") -> dict:
+           hack_min_area_km2=None, label="", ease=None) -> dict:
     """Run the full metric suite. Returns a dict of scalars plus the curves."""
-    fr = flow.route(z, nbr, arc_dist, area, is_sink)
+    fr = flow.route(z, nbr, arc_dist, area, is_sink, ease=ease)
     is_channel = channel_mask(fr.acc, channel_threshold_km2)
 
     if is_border is None:

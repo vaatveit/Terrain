@@ -224,6 +224,9 @@ class LemParams:
     # from the answer only divides the drop by n/(n-1), so steep ground needs many. A fixed
     # 8 left steady slopes up to 4.6% too steep at n = 2.
     newton_iters: int = 50
+    # Spread of the ease with which water crosses from cell to cell (`flow.crossing_ease`), as
+    # the standard deviation of its logarithm. 0 is plain steepest descent.
+    crossing_spread: float = 0.0
 
 
 @njit(cache=True)
@@ -671,7 +674,7 @@ def evolve(grid, z0, uplift_m_per_myr, is_ocean, params: LemParams = None,
     for step in range(n_steps):
         if fr is None or step % p.fill_every == 0:
             fr = flow.route(z.astype(np.float32), nbr, arc, accum, is_fixed,
-                            metrics=False, slope=False, buffers=buffers)
+                            metrics=False, slope=False, buffers=buffers, ease=grid.ease)
             # Cells the fill had to raise are under water for this step. Both the fluvial
             # solve and the hillslope term destroy closed basins if allowed to touch them.
             in_lake = np.ascontiguousarray(

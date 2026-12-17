@@ -163,7 +163,8 @@ def routed_discharge(grid, z, weight, is_ocean):
     longest-path fields, and this needs neither: ~1.1 s at 6.2M cells, once per pass.
     """
     from terrain import flow
-    fr = flow.route(z, grid.neighbours, grid.arc_dist, weight, is_ocean, metrics=False)
+    fr = flow.route(z, grid.neighbours, grid.arc_dist, weight, is_ocean, metrics=False,
+                    ease=grid.ease)
     return np.where(is_ocean, 0.0, fr.acc).astype(np.float64)
 
 

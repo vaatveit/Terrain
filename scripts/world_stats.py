@@ -52,6 +52,7 @@ def stats(grid, fields, meta):
     out["mean_uplift"] = (float(np.average(fields["uplift"][land], weights=area[land]))
                           if has("uplift") else nan)
     m = metrics.report(z, grid.neighbours, grid.arc_dist, grid.area, is_sink=~land,
+                       ease=grid.ease,
                        channel_threshold_km2=float(np.median(grid.area) * 40))
     out["basin_theta"], out["hack_h"] = m["basin_theta_median"], m["hack_h"]
 

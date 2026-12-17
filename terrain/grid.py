@@ -251,6 +251,9 @@ class Grid:
     arc_dist: np.ndarray   # (N, 6) f32 km, centre-to-centre great-circle distance
     edge_len: np.ndarray   # (N, 6) f32 km, shared Voronoi edge length
     area: np.ndarray       # (N,) f32 km^2, spherical Voronoi cell area
+    # (N, 6) f32 `flow.crossing_ease` of one world, or None. Not geometry and never saved with
+    # the grid: it is here because every routing of a world has to use the same one.
+    ease: np.ndarray = None
 
     @property
     def cell_count(self) -> int:

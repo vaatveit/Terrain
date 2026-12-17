@@ -20,6 +20,8 @@ import dataclasses
 import numpy as np
 from numba import njit, prange
 
+from terrain import noise
+
 EPS = np.float32(1e-4)  # priority-flood fill increment, metres
 # ...and a RELATIVE floor under it, because 1e-4 m is not representable as an increment at
 # every elevation. `filled` is float32, whose spacing at 2,048 m is 2.44e-4 -- so `key + EPS`
@@ -169,6 +171,75 @@ def compute_receivers(z, nbr, arc_dist, is_sink, rec):
                 best = j
         rec[i] = best
     return rec
+
+
+@njit(cache=True, parallel=True)
+def compute_receivers_eased(z, nbr, arc_dist, is_sink, ease, rec):
+    """`compute_receivers`, but the way down is the greatest slope x ease of crossing.
+
+    Only lower neighbours count, whatever the ease, so the tree still runs downhill.
+    """
+    n = z.shape[0]
+    k = nbr.shape[1]
+    for i in prange(n):
+        if is_sink[i]:
+            rec[i] = i
+            continue
+        best = i
+        best_pull = np.float32(0.0)
+        for s in range(k):
+            j = nbr[i, s]
+            if j < 0:
+                continue
+            pull = (z[i] - z[j]) / arc_dist[i, s] * ease[i, s]
+            if pull > best_pull:
+                best_pull = pull
+                best = j
+        rec[i] = best
+    return rec
+
+
+@njit(cache=True, inline="always")
+def _scramble(x):
+    """splitmix64's finishing step."""
+    x = (x ^ (x >> np.uint64(30))) * np.uint64(0xBF58476D1CE4E5B9)
+    x = (x ^ (x >> np.uint64(27))) * np.uint64(0x94D049BB133111EB)
+    return x ^ (x >> np.uint64(31))
+
+
+@njit(cache=True, parallel=True)
+def _ease(nbr, seed, sigma, out):
+    for i in prange(nbr.shape[0]):
+        for s in range(nbr.shape[1]):
+            j = nbr[i, s]
+            out[i, s] = np.float32(1.0)
+            if j < 0:
+                continue
+            a, b = np.uint64(min(i, j)), np.uint64(max(i, j))
+            h = _scramble(seed + a * np.uint64(0x9E3779B97F4A7C15))
+            h = _scramble(h + b * np.uint64(0xD1B54A32D192ED03))
+            g = _scramble(h + np.uint64(0x9E3779B97F4A7C15))
+            # Box-Muller on two 53-bit uniforms, the first kept above 0.
+            u = (np.float64(h >> np.uint64(11)) + 1.0) / 9007199254740993.0
+            v = np.float64(g >> np.uint64(11)) / 9007199254740992.0
+            normal = np.sqrt(-2.0 * np.log(u)) * np.cos(2.0 * np.pi * v)
+            out[i, s] = np.float32(np.exp(sigma * normal))
+
+
+def crossing_ease(neighbours, seed, sigma):
+    """(N, k) f32: how easily water crosses from each cell to each neighbour.
+
+    At 10 km a cell's mean height does not say where its passes and gorges are, and on a
+    smooth plain the steepest of six ways is the same one cell after cell, so rivers ran dead
+    straight along the grid: 67% of steps kept their direction, where real rivers laid on the
+    same grid keep it on 25-35%. This is a lognormal number per pair of neighbours, the same
+    both ways, with `sigma` the spread of its logarithm. It depends on the pair and the seed
+    alone, so every routing of a world sees the same one and channels can settle.
+    """
+    nbr = np.ascontiguousarray(neighbours)
+    out = np.empty(nbr.shape, dtype=np.float32)
+    _ease(nbr, np.uint64(noise.sub_seed("crossing", seed)), float(sigma), out)
+    return out
 
 
 @njit(cache=True)
@@ -404,14 +475,16 @@ class RouteBuffers:
 
 
 def route(z, nbr, arc_dist, area, is_sink, slope_baseline_km=0.5,
-          metrics=True, slope=True, buffers: RouteBuffers = None) -> FlowResult:
+          metrics=True, slope=True, buffers: RouteBuffers = None, ease=None) -> FlowResult:
     """Full flow-routing stack. ~1.1 s at 6.2M cells.
 
     `metrics=False` skips the longest-upstream-path and flow-path-slope fields, which only
     Hack's law and the slope-area regression need. The erosion loop calls this every
     timestep and uses neither, so skipping them is worth it there. `slope=False` skips the
     cell-to-receiver gradient as well and leaves it None. `buffers` reuses arrays between
-    calls; see `RouteBuffers` for what that does to the previous result.
+    calls; see `RouteBuffers` for what that does to the previous result. `ease` is
+    `crossing_ease`'s array, or None for plain steepest descent; every routing of one world
+    has to be given the same (`Grid.ease`).
     """
     z = np.ascontiguousarray(z, dtype=np.float32)
     n = z.shape[0]
@@ -423,7 +496,10 @@ def route(z, nbr, arc_dist, area, is_sink, slope_baseline_km=0.5,
         raise ValueError(f"buffers hold {b.n} cells, the terrain has {n}")
 
     priority_flood(z, nbr, is_sink, b.filled, b.closed, b.keys, b.idxs)
-    compute_receivers(b.filled, nbr, arc_dist, is_sink, b.rec)
+    if ease is None:
+        compute_receivers(b.filled, nbr, arc_dist, is_sink, b.rec)
+    else:
+        compute_receivers_eased(b.filled, nbr, arc_dist, is_sink, ease, b.rec)
     ns = build_order(b.rec, b.ndon, b.don_ptr, b.don, b.order)
     if ns != n:
         raise AssertionError(f"topological order covered {ns:,} of {n:,} cells")

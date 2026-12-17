@@ -341,7 +341,7 @@ def analyse(grid, z, is_ocean, precipitation_mm, temperature_c,
     # mm/yr over km^2 -> km^3/yr
     local_volume = (r_mm * 1e-6) * area
 
-    fr = flow.route(z, nbr, arc, area, is_ocean, metrics=False)
+    fr = flow.route(z, nbr, arc, area, is_ocean, metrics=False, ease=grid.ease)
     # float64: losses are subtracted from this all the way to the sea.
     discharge = np.empty(n, dtype=np.float64)
     flow.flow_accumulate(fr.order, fr.rec, local_volume.astype(np.float64), discharge)

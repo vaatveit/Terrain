@@ -302,6 +302,9 @@ def main():
     print(f"    {grid.cell_count:,} cells, "
           f"{np.mean(grid.arc_dist[grid.neighbours >= 0]):.2f} km spacing")
 
+    if size.lem.crossing_spread > 0.0:
+        grid.ease = flow.crossing_ease(grid.neighbours, args.seed, size.lem.crossing_spread)
+
     print(f"[1] tectonic crust (preset {args.preset})")
     crust = stage1.generate_crust_tectonic(grid, crust_params, plate_params=plate_params,
                                            seed=args.seed)
@@ -413,7 +416,7 @@ def main():
           f"{(hyd.river_width_m > 0).sum():,} river cells, "
           f"max discharge {hyd.discharge.max():,.3g} km^3/yr")
 
-    fr = flow.route(z, grid.neighbours, grid.arc_dist, grid.area, is_ocean)
+    fr = flow.route(z, grid.neighbours, grid.arc_dist, grid.area, is_ocean, ease=grid.ease)
     slope = flow.ground_slope(fr, is_ocean)
     cell_km = float(np.mean(grid.arc_dist[grid.neighbours >= 0]))
     wetness = np.where(land, hydrology.wetness_index(
@@ -525,7 +528,7 @@ def main():
     # which is a whole-window fit on the highest of those nine.
     thr = float(np.median(grid.area) * 40)
     m = metrics.report(z, grid.neighbours, grid.arc_dist, grid.area, is_sink=is_ocean,
-                       channel_threshold_km2=thr, label="mesh")
+                       channel_threshold_km2=thr, label="mesh", ease=grid.ease)
     # `concavity_theta` is deliberately absent. It was reported here for a long time and it
     # is a number that cannot be acted on: 0.2710 / 0.1951 / 0.3037 on three worlds that
     # differ only in seed. Leaving it in the manifest meant every world shipped with a

@@ -274,3 +274,85 @@ def test_reused_buffers_give_the_same_routing():
                 assert np.array_equal(getattr(a, f.name), getattr(b, f.name)), (f.name, options)
         assert b.filled is buf.filled and b.order is buf.order
     assert b.slope is None
+
+
+# --------------------------------------------------------------------------------------
+# Ease of crossing (Earth size)
+# --------------------------------------------------------------------------------------
+
+
+def _kept(g, rec, inside):
+    """Share of steps that go on in the direction of the step before."""
+    i = np.flatnonzero(inside & (rec != np.arange(rec.size)))
+    j = rec[i]
+    i, j = i[rec[j] != j], j[rec[j] != j]
+    a, b = g.xyz[j] - g.xyz[i], g.xyz[rec[j]] - g.xyz[j]
+    cos = (a * b).sum(1) / (np.linalg.norm(a, axis=1) * np.linalg.norm(b, axis=1))
+    return (cos > 0.9).mean()
+
+
+def test_ease_is_the_same_both_ways_and_the_same_again():
+    g = build_goldberg(24)
+    e = flow.crossing_ease(g.neighbours, 7, 2.0)
+    assert e.dtype == np.float32 and e.shape == g.neighbours.shape and (e > 0).all()
+    for s in range(6):
+        j = g.neighbours[:, s]
+        ok = np.flatnonzero(j >= 0)
+        back = np.argmax(g.neighbours[j[ok]] == ok[:, None], axis=1)
+        assert np.array_equal(e[ok, s], e[j[ok], back])
+    assert np.array_equal(e, flow.crossing_ease(g.neighbours, 7, 2.0))
+    assert not np.array_equal(e, flow.crossing_ease(g.neighbours, 8, 2.0))
+    logs = np.log(e[g.neighbours >= 0])
+    assert abs(logs.mean()) < 0.05 and logs.std() == pytest.approx(2.0, rel=0.03)
+
+
+def test_no_ease_and_equal_ease_route_as_before():
+    g = build_goldberg(24)
+    z = np.random.default_rng(0).random(g.cell_count).astype(np.float32) * 1000.0
+    sink = g.xyz[:, 2] < -0.5
+    old = flow.route(z, g.neighbours, g.arc_dist, g.area, sink)
+    one = flow.route(z, g.neighbours, g.arc_dist, g.area, sink,
+                     ease=np.ones_like(g.arc_dist))
+    assert np.array_equal(old.rec, one.rec) and np.array_equal(old.acc, one.acc)
+
+
+def test_ease_frees_rivers_from_the_grid_on_a_smooth_slope():
+    g = build_goldberg(48)
+    z = ((g.xyz @ np.array([0.3, 0.5, 0.81])) * 1000.0 + 1000.0).astype(np.float32)
+    sink = z < 300.0
+    inside = (z > 600.0) & (z < 1800.0)
+    old = flow.route(z, g.neighbours, g.arc_dist, g.area, sink)
+    new = flow.route(z, g.neighbours, g.arc_dist, g.area, sink,
+                     ease=flow.crossing_ease(g.neighbours, 1, 2.0))
+    assert _kept(g, old.rec, inside) > 0.9
+    assert _kept(g, new.rec, inside) < 0.6
+
+
+def test_a_filled_basin_still_drains_with_ease():
+    """A flat lake has only the fill's tiny slope to steer by: every cell must still reach
+    the sea, always downhill, with no loop."""
+    g = build_goldberg(32)
+    z = np.full(g.cell_count, 2000.0, dtype=np.float32)
+    z[g.xyz[:, 2] > 0.6] = 100.0
+    sink = g.xyz[:, 2] < -0.9
+    z[sink] = 0.0
+    fr = flow.route(z, g.neighbours, g.arc_dist, g.area, sink,
+                    ease=flow.crossing_ease(g.neighbours, 3, 3.0))
+    moving = ~sink
+    assert (fr.rec[moving] != np.flatnonzero(moving)).all()
+    assert (fr.filled[fr.rec[moving]] < fr.filled[moving]).all()
+    assert fr.acc[sink].sum() == pytest.approx(g.area.sum(), rel=1e-4)
+
+
+def test_a_loaded_world_routes_the_way_it_was_made(tmp_path):
+    from terrain import export
+
+    g = build_goldberg(16)
+    land = {"land_mask": np.ones(g.cell_count, np.uint8)}
+    made = export.save_native(tmp_path / "a.npz", g, land, seed=5,
+                              params={"lem": {"crossing_spread": 2.0}})
+    plain = export.save_native(tmp_path / "b.npz", g, land, seed=5, params={"lem": {}})
+    back = export.load_native(made, grid=g)[0]
+    assert np.array_equal(back.ease, flow.crossing_ease(g.neighbours, 5, 2.0))
+    assert g.ease is None
+    assert export.load_native(plain, grid=back)[0].ease is None

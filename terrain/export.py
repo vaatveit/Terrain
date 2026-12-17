@@ -76,6 +76,7 @@ def load_native(path, grid=None, monthly=True):
     `monthly=False` skips rebuilding the twelve monthly rows, 600 MB at n=785, for a caller
     that reads neither.
     """
+    from terrain.flow import crossing_ease
     from terrain.grid import build_goldberg
 
     d = np.load(path, allow_pickle=False)
@@ -88,9 +89,16 @@ def load_native(path, grid=None, monthly=True):
     fields = {k[len("field_"):]: d[k] for k in d.files if k.startswith("field_")}
     if monthly:
         _rebuild_months(fields)
+    params = json.loads(str(d["_params_json"]))
+    # The world's own ease of crossing, so a routing of the loaded world follows the rivers
+    # it shipped with.
+    spread = ((params or {}).get("lem") or {}).get("crossing_spread", 0.0)
+    if spread or grid.ease is not None:
+        grid = dataclasses.replace(grid, ease=crossing_ease(
+            grid.neighbours, int(d["_seed"]), spread) if spread else None)
     meta = {"format": int(d["_format"]) if "_format" in d.files else 1, "n": int(d["_n"]),
             "seed": int(d["_seed"]),
-            "params": json.loads(str(d["_params_json"]))}
+            "params": params}
     return grid, fields, meta
 
 

@@ -192,7 +192,7 @@ def ice_cover(grid, z, temperature_season, precipitation_season, is_ocean,
     fr = flow.route(np.ascontiguousarray(z, dtype=np.float32),
                     np.ascontiguousarray(grid.neighbours),
                     np.ascontiguousarray(grid.arc_dist), np.ascontiguousarray(grid.area),
-                    is_ocean, metrics=False, slope=False)
+                    is_ocean, metrics=False, slope=False, ease=grid.ease)
     flux = np.empty(grid.cell_count, dtype=np.float64)
     accumulate_ice(fr.order, fr.rec,
                    mass_balance(temperature_season, precipitation_season, p),
@@ -349,7 +349,7 @@ def erode(grid, z0, temperature_season, precipitation_season, is_ocean,
     for s in range(p.steps):
         zf = z.astype(np.float32)
         fr = flow.route(zf, nbr, arc, area, is_fixed, metrics=False, slope=False,
-                        buffers=buffers)
+                        buffers=buffers, ease=grid.ease)
         accumulate_ice(fr.order, fr.rec, balance, area, flux)
         flow.flow_path_slope(fr.filled, fr.rec, fr.step,
                              np.float32(p.slope_baseline_km), driving)
@@ -365,7 +365,7 @@ def erode(grid, z0, temperature_season, precipitation_season, is_ocean,
 
     glaciated = _under_ice(grid, flux, is_fixed, p)
     fr = flow.route(z.astype(np.float32), nbr, arc, area, is_fixed, metrics=False,
-                    slope=False, buffers=buffers)
+                    slope=False, buffers=buffers, ease=grid.ease)
     # A cell sitting below the neighbour it drains into: only ice can make one of these.
     below = np.zeros(n, dtype=bool)
     moving = fr.rec != np.arange(n)

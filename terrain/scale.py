@@ -36,6 +36,7 @@ class Scale:
 NEW_SETTINGS: dict[type, tuple[str, ...]] = {
     climate.ClimateParams: ("rain_drift_km", "rain_drift_spread", "target_mean_precip_mm",
                             "aloft_share", "aloft_rainout_km", "profile_power"),
+    stage2.LemParams: ("crossing_spread",),
     plates.PlateParams: ("blend_km", "blend_share", "wander_km"),
 }
 
@@ -70,8 +71,10 @@ def earth() -> Scale:
         # troughs beside the belts (5.8% of starting land sank without it, 0.4% with it), but
         # doubled the peaks, so K rose from the design's 1.14e-8 to 6e-8. Seed 42, n=785.
         # 6.6e-8 (x1.1) with the craton floor at 15 holds the highest peak at 10,173 m; at 6e-8
-        # with floor 12 one dry range rose to 10,899.
-        lem=stage2.LemParams(n=2.0, m=0.9, K=6.6e-8, D=0.05, G=0.5, max_subsidence_m=1500.0),
+        # with floor 12 one dry range rose to 10,899. 9.0e-8 since rivers are free of the grid
+        # (crossing_spread) and uplift is blended: both raise the land, by 13% and about 4%.
+        lem=stage2.LemParams(n=2.0, m=0.9, K=9.0e-8, D=0.05, G=0.5, max_subsidence_m=1500.0,
+                             crossing_spread=2.0),
         # Rain from the design, Part 2: rain lost per metre of climb from real air's water
         # scale height, the land mean anchored at 800 mm. Drift 30 km, the one setting that
         # passed every check in spikes/earth_rain.py (earth-radius.md). Half the drift spreads

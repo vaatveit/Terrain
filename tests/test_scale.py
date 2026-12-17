@@ -39,7 +39,7 @@ def test_earth_carries_the_spec_values():
     assert e.crust.min_island_area_km2 == 1000.0
     assert (e.plates.convergent_thickening_km, e.plates.divergent_thinning_km) == (15.0, 8.0)
     assert (e.plates.u_max_m_per_myr, e.plates.craton_floor_m_per_myr) == (1200.0, 15.0)
-    assert (e.lem.n, e.lem.m, e.lem.K, e.lem.D, e.lem.max_subsidence_m) == (2.0, 0.9, 6.6e-8, 0.05, 1500.0)
+    assert (e.lem.n, e.lem.m, e.lem.K, e.lem.D, e.lem.max_subsidence_m) == (2.0, 0.9, 9.0e-8, 0.05, 1500.0)
     assert e.lem.G == 0.5
     assert (e.glacial.K, e.glacial.slope_baseline_km) == (2e-2, 120.0)
     assert (e.glacial.min_flux_km3_per_yr, e.glacial.max_incision_per_step_m) == (1e-2, 25.0)
@@ -93,7 +93,7 @@ def test_a_small_world_does_not_record_new_settings(monkeypatch):
     assert earth == p.__dict__
     assert small == {k: v for k, v in p.__dict__.items() if k not in ("eddy", "wind_seed")}
     # A type with no new settings is recorded whole on either size.
-    lem = stage2.LemParams()
+    lem = stage1.CrustParams()
     assert scale.recorded(lem, scale.small()) == lem.__dict__
 
 
