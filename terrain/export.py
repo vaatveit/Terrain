@@ -260,7 +260,7 @@ def _share_manifest(grid, land_mask, lake_mask, shares, rules):
     rules = rules or shares_mod.ShareRules()
     fitted = json.loads(shares_mod.FITTED_RULES_PATH.read_text(encoding="utf-8"))
     is_fitted = rules == shares_mod.ShareRules.fitted()
-    dry = np.asarray(land_mask, dtype=bool)
+    dry = np.array(land_mask, dtype=bool)          # a copy: the caller's mask stays as it is
     if lake_mask is not None:
         dry &= ~np.asarray(lake_mask, dtype=bool)
     area = grid.area.astype(np.float64)[dry]

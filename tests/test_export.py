@@ -483,3 +483,19 @@ def test_save_native_writes_format_3_only_with_shares(world, tmp_path):
     assert meta["format"] == 3
     for k, v in sh.items():
         assert fields[k].dtype == v.dtype and np.array_equal(fields[k], v), k
+
+
+def test_exporting_shares_leaves_the_masks_passed_in_unchanged(world, tmp_path):
+    """The manifest's dry land is land less lake; working it out must not clear the lake
+    cells out of the caller's own land mask."""
+    g, crust, res, b, ex, hyd = world
+    n = g.cell_count
+    land = crust.land_mask.astype(bool).copy()
+    lake = np.zeros(n, dtype=bool)
+    lake[np.flatnonzero(land)[:5]] = True
+    land_before, lake_before = land.copy(), lake.copy()
+    sh = {f"share_{k}": np.where(land & ~lake, 65535 if k == "gentle" else 0, 0).astype(
+        np.uint16) for k in ("floor", "gentle", "steep", "cold")}
+    export.export_world(tmp_path, g, res.elevation, land, seed=1, lake_mask=lake, shares=sh)
+    assert np.array_equal(land, land_before), "the land mask passed in was changed"
+    assert np.array_equal(lake, lake_before)
