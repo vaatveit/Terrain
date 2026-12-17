@@ -24,6 +24,8 @@ import pathlib
 import numpy as np
 from numba import njit
 
+from terrain import flow
+
 KINDS = ("floor", "gentle", "steep", "cold")
 SHARE_FULL = 65535           # u16 shares are parts of this
 
@@ -536,17 +538,32 @@ DRY_FLOOR_RATIO = 0.5      # a floor needs this much of what the air could take 
 RIVER_USE = 0.1            # ...and may draw this part of its river's flow to get it
 
 
+@njit(cache=True)
+def _share_out(order, rec, want, allowed, give):
+    """Walk every river from its springs down: each cell takes what it wants of what is
+    allowed there, less what was taken above it."""
+    taken = np.zeros(rec.shape[0])
+    for k in range(order.shape[0] - 1, -1, -1):
+        i = order[k]
+        give[i] = min(want[i], max(allowed[i] - taken[i], 0.0))
+        if rec[i] != i:
+            taken[rec[i]] += taken[i] + give[i]
+
+
 def watered_floor(grid, floor_share, floor_river, discharge_km3, lake, precipitation_mm,
-                  pet_mm) -> np.ndarray:
+                  pet_mm, receiver) -> np.ndarray:
     """(N,) f64: the part of each cell that is valley floor with enough water to farm.
 
     Valley floors are sized by drainage area, not flow, because flood plains outlive their
     rivers: a desert wadi has a wide floor and no water. A floor is watered where a year's
     water reaches `DRY_FLOOR_RATIO` of potential evaporation, the dry edge of rain-fed
     farming (the UNEP aridity index calls less than 0.5 semi-arid). What rain leaves short
-    has to come from `RIVER_USE` of the flow of the river that made the floor, shared by
-    every cell whose floor it made, so a small stream waters part of a wide floor. Floor made
-    by a lake is watered.
+    has to come from the river that made the floor: at any point, all that is taken there and
+    upstream of it is at most `RIVER_USE` of the flow there (`discharge_km3`, down the flow
+    tree `receiver`). Water goes to the upper reaches first, so a small stream waters the top
+    of its valley and a river that gathers more on its way waters more below. Cells whose
+    floor one river cell made share alike. Floor made by a lake is watered, at no cost to the
+    river.
     """
     floor = np.asarray(floor_share, dtype=np.float64)
     river = np.asarray(floor_river)
@@ -554,11 +571,18 @@ def watered_floor(grid, floor_share, floor_river, discharge_km3, lake, precipita
     at = np.maximum(river, 0)
     short_mm = np.maximum(DRY_FLOOR_RATIO * np.asarray(pet_mm, dtype=np.float64)
                           - np.asarray(precipitation_mm, dtype=np.float64), 0.0)
-    want = np.where(has, short_mm * 1e-6 * floor * grid.area, 0.0)          # km^3/yr
-    wanted = np.bincount(at, weights=want, minlength=floor.size)[at]
-    give = RIVER_USE * np.maximum(np.asarray(discharge_km3, dtype=np.float64), 0.0)[at]
-    part = np.minimum(give / np.where(wanted > 0.0, wanted, 1.0), 1.0)
-    part = np.where((short_mm <= 0.0) | np.asarray(lake, dtype=bool)[at], 1.0, part)
+    by_lake = np.asarray(lake, dtype=bool)[at]
+    want = np.where(has & ~by_lake, short_mm * 1e-6 * floor * grid.area, 0.0)      # km^3/yr
+    n = floor.size
+    wanted = np.bincount(at, weights=want, minlength=n)
+    rec = np.ascontiguousarray(receiver, dtype=np.int32)
+    order, give = np.empty(n, dtype=np.int32), np.empty(n)
+    flow.build_order(rec, np.empty(n, dtype=np.int32), np.empty(n + 1, dtype=np.int64),
+                     np.empty(n, dtype=np.int32), order)
+    _share_out(order, rec, wanted, RIVER_USE * np.maximum(
+        np.asarray(discharge_km3, dtype=np.float64), 0.0), give)
+    part = (give / np.where(wanted > 0.0, wanted, 1.0))[at]
+    part = np.where((short_mm <= 0.0) | by_lake, 1.0, part)
     return np.where(has, floor * part, 0.0)
 
 
@@ -601,7 +625,8 @@ def compute(grid, z, land, lake, receiver, discharge_km3, temperature_season,
     pet = hydrology.potential_evapotranspiration(
         np.mean(temperature_season, axis=0, dtype=np.float64),
         hydro or hydrology.HydrologyParams())
-    watered = watered_floor(grid, floor, river, discharge_km3, lake, precipitation_mm, pet)
+    watered = watered_floor(grid, floor, river, discharge_km3, lake, precipitation_mm, pet,
+                            receiver)
     floor_h, bands = heights_inside(z, spread, floor, rules, dry=dry)
     gentle, steep, cold = split_dry_ground(z, spread, floor, warmest_month_c(temperature_season),
                                            rules, dry=dry, lapse_c_per_km=lapse_c_per_km)

@@ -12,7 +12,7 @@ import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
-from terrain import plates, stage1  # noqa: E402
+from terrain import plates, scale, stage1  # noqa: E402
 from terrain.grid import R_EARTH_KM, R_WORLD_KM, build_goldberg  # noqa: E402
 
 
@@ -617,7 +617,6 @@ def test_no_foreland_on_ocean_crust():
 
 
 def _earth_crust(blend=True, n=96, seed=3):
-    from terrain import scale, stage1
 
     e = scale.earth()
     # Belts three times as wide, as the `continents` preset has them.
@@ -699,3 +698,19 @@ def test_influence_is_zero_for_kinds_of_boundary_that_are_not_there():
                            seed=1)
     assert not inf.collision.any() and not inf.arc.any() and not inf.opening.any()
     assert inf.sliding.any()
+
+
+def test_the_rock_map_reads_the_averaged_boundaries():
+    """Take the averaged arcs away and the volcanic rock of today's boundaries goes too."""
+    from terrain import lithology
+
+    e = scale.earth()
+    g = build_goldberg(32, radius_km=R_EARTH_KM)
+    crust = stage1.generate_crust_tectonic(g, e.crust, plate_params=e.plates, seed=3)
+    none = dataclasses.replace(
+        crust, influence=dataclasses.replace(crust.influence,
+                                             arc=np.zeros_like(crust.influence.arc)))
+    with_arcs, without = (
+        (lithology.build(g, c, c.fossil, e.lithology, seed=3, plate_params=e.plates)
+         == lithology.VOLCANIC).sum() for c in (crust, none))
+    assert without < with_arcs

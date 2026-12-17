@@ -49,8 +49,8 @@ band, beside CRU CL 2.0 on real land under 300 m (REAL_LOWLAND_C, committed here
 check needs no climate files); the share of land whose warmest month is under 10 C, beside
 CRU's 7.8%; and the Koppen groups A to E as shares of land.
 
-Run:  .venv\\Scripts\\python.exe scripts\\check_earth.py data/world_42_e
-      .venv\\Scripts\\python.exe scripts\\check_earth.py data/world_42_e
+Run:  .venv\\Scripts\\python.exe scripts\\check_earth.py data/world_42_f
+      .venv\\Scripts\\python.exe scripts\\check_earth.py data/world_42_f
             --baseline C:\\Projects\\Data\\world_42_v3 --minutes 64
 """
 

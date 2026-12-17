@@ -861,14 +861,15 @@ def test_cold_ground_and_zones_follow_the_cooling_rate_they_are_given():
 # --------------------------------------------------------------------------------------
 
 
-def _watered(floor, river, flow, lake, rain, pet):
-    """Four cells of 100 km2."""
+def _watered(floor, river, flow, lake, rain, pet, to=(0, 1, 2, 3)):
+    """Four cells of 100 km2; `to` is where each drains, by default nowhere."""
     import types
 
     g = types.SimpleNamespace(area=np.full(4, 100.0, dtype=np.float32))
     return shares.watered_floor(g, np.asarray(floor, float), np.asarray(river),
                                 np.asarray(flow, float), np.asarray(lake, bool),
-                                np.asarray(rain, float), np.asarray(pet, float))
+                                np.asarray(rain, float), np.asarray(pet, float),
+                                np.asarray(to, dtype=np.int32))
 
 
 def test_rain_alone_waters_a_floor_where_it_is_half_of_what_the_air_takes():
@@ -895,3 +896,14 @@ def test_a_lakeshore_is_watered_and_no_floor_stays_none():
     w = _watered([0.0, 0.3, 0.0, 0.2], [-1, 2, -1, 3], [0.0] * 4, [0, 0, 1, 0],
                  [0.0] * 4, [1000.0] * 4)
     assert w == pytest.approx([0.0, 0.3, 0.0, 0.0])
+
+
+def test_a_river_gives_its_tenth_once_however_many_cells_it_passes():
+    """Four desert cells down one river of 0.2 km3/yr, each wanting 0.02: the tenth is gone
+    after the first. With more flow joining on the way, the cells below get that tenth."""
+    one = ([0.4] * 4, [0, 1, 2, 3])
+    w = _watered(*one, [0.2] * 4, [0] * 4, [0.0] * 4, [1000.0] * 4, to=(1, 2, 3, 3))
+    assert w == pytest.approx([0.4, 0.0, 0.0, 0.0])
+    w = _watered(*one, [0.2, 0.3, 0.3, 80.0], [0] * 4, [0.0] * 4, [1000.0] * 4,
+                 to=(1, 2, 3, 3))
+    assert w == pytest.approx([0.4, 0.2, 0.0, 0.4])

@@ -372,3 +372,32 @@ def test_river_paths_tell_a_straight_river_from_a_winding_one():
     assert straight["path_over_straight"] < 1.1 < winding["path_over_straight"]
     none = metrics.river_paths(g, np.arange(g.cell_count), np.zeros(g.cell_count, bool))
     assert all(np.isnan(v) for v in none.values())
+
+
+def test_every_stage_that_routes_water_uses_the_worlds_ease():
+    """Any one of them routing without it would bring the straight rivers back, or make lakes
+    and flow disagree with the rivers the world ships with."""
+    import dataclasses
+
+    from terrain import coupled, glacial, hydrology, stage2
+
+    plain = build_goldberg(16, radius_km=6371.0)
+    eased = dataclasses.replace(plain, ease=flow.crossing_ease(plain.neighbours, 1, 2.0))
+    n = plain.cell_count
+    ocean = plain.xyz[:, 2] < -0.5
+    z = (np.random.default_rng(0).random(n) * 500.0 + 1500.0
+         + 1000.0 * plain.xyz[:, 2]).astype(np.float32)
+    z[ocean] = -1000.0
+    cold, snow = np.full((4, n), -15.0), np.full((4, n), 1000.0)
+    up = np.where(ocean, 0.0, 50.0).astype(np.float32)
+    lem = stage2.LemParams(K=1e-7, D=0.0)
+    rain, warm = np.full(n, 1000.0), np.full(n, 12.0)
+    stages = {
+        "erosion": lambda g: stage2.evolve(g, z, up, ocean, lem, n_steps=3).elevation,
+        "river evaporation": lambda g: coupled.routed_discharge(g, z, plain.area, ocean),
+        "lakes and rivers": lambda g: hydrology.analyse(g, z, ocean, rain, warm).discharge,
+        "glacial erosion": lambda g: glacial.erode(g, z, cold, snow, ocean).ice_flux,
+        "ice cover": lambda g: glacial.ice_cover(g, z, cold, snow, ocean)[1],
+    }
+    for name, run in stages.items():
+        assert not np.array_equal(np.asarray(run(plain)), np.asarray(run(eased))), name

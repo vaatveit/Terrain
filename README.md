@@ -32,11 +32,11 @@ python -m venv .venv
 ```
 
 Generate an Earth-size world. This is the command the three checked Earth-size worlds were
-made with; it takes 40 to 47 minutes and nearly 10 GB of memory (see
+made with; it takes about 40 minutes and nearly 10 GB of memory (see
 [Resolution and runtime](#resolution-and-runtime)):
 
 ```bash
-.venv\Scripts\python.exe scripts\generate_world.py --n 785 --seed 42 --preset continents --target-land-fraction 0.35 --continental-fraction 0.39 --crust-frequency 1.1 --out data/world_42_e
+.venv\Scripts\python.exe scripts\generate_world.py --n 785 --seed 42 --preset continents --target-land-fraction 0.35 --continental-fraction 0.39 --crust-frequency 1.1 --out data/world_42_f
 ```
 
 Or a quick small-planet world:
@@ -56,7 +56,7 @@ Render it from the exported rasters:
 Or compare two worlds side by side on 3D globes in the browser:
 
 ```bash
-.venv\Scripts\python.exe scripts\view_worlds.py C:\Projects\Data\world_42_e C:\Projects\Data\world_42_v3
+.venv\Scripts\python.exe scripts\view_worlds.py C:\Projects\Data\world_42_f C:\Projects\Data\world_42_v3
 ```
 
 Both worlds are optional. The page's two pickers list every world in `data/` and in the
@@ -161,8 +161,7 @@ the same file and stretches it to Earth's radius; it saves no second file.
 
 | size | run | time | peak memory | `world.npz` |
 |---|---|---|---|---|
-| Earth | seeds 1 and 149, 10 threads | 42 and 40 minutes | 9.83 GB | about 475 MB |
-| Earth | seed 42, half the cores | 47 minutes | 9.16 GB | about 475 MB |
+| Earth | seeds 42, 1 and 149, 10 threads | 36 to 37 minutes | 9.83 GB on earlier worlds | about 490 MB |
 | small | six runs, every core | 24 to 34 minutes | up to 5.7 GB | about 380 to 410 MB |
 
 An Earth-size run does at least `--passes` erosion passes, then goes on until a pass moves land
@@ -238,7 +237,7 @@ value is at `PRESETS` in `scripts/generate_world.py`.
 
 Field arrays over the mesh, plus the little needed to rebuild it. **The grid is not stored**
 — it regenerates from `n` and the radius, which saves 650 MB a world. An n=785 archive is about
-475 MB at Earth size and 380 to 410 MB on the small planet. The year is stored as the four
+490 MB at Earth size and 380 to 410 MB on the small planet. The year is stored as the four
 seasons the climate was solved for, 8 float32 rows; the twelve
 months are rebuilt from them on load. Version 1 archives stored 24 monthly rows instead and
 measured 646 MB with fewer fields. They still load.
@@ -369,16 +368,18 @@ The four kinds of ground, worked out in this order:
 - **Valley floor does not read river flow.** The design asked for floors sized by flow. The
   fit to real land chose drainage area alone (flow did worse), so a floor says how big the
   river's catchment is, not how much water it carries: a dry wadi gets the floor of a river
-  with the same catchment. On the three checked worlds 29–35% of floor area belongs to a river under 1 m³/s, and in
-  true desert (Köppen BW) 78–84%.
+  with the same catchment. On the three checked worlds 23–30% of floor area belongs to a
+  river under 1 m³/s, and in true desert (Köppen BW) 76–78%.
 - **Watered floor** is the part of the floor with enough water to farm
   (`shares.watered_floor`). The year's water has to reach half of what the air could take up.
-  What rain leaves short may come from a tenth of the flow of the river that made the floor,
-  shared by all the cells it made floor in. Floor beside a lake counts as watered. So the
-  floor of a dry wadi is left out, and the floor of a great river in a desert counts whole.
+  What rain leaves short may come from the river that made the floor. At any point, all the
+  water taken there and upstream is at most a tenth of the river's flow, and the upper reaches
+  take first. Floor beside a lake counts as watered. So the floor of a dry wadi is left out,
+  while a great river in a desert waters floor until its tenth is used up. On the three checked
+  worlds 77–90% of floor is watered, but only 3–17% of it in true desert.
 - **Soil** stays one class per cell and describes the ground outside the floor.
-- On the three checked worlds, dry land was 6.9–8.2% floor, 63–67% gentle, 14–18% steep and
-  8–15% cold.
+- On the three checked worlds, dry land was 6.8–8.2% floor, 60–63% gentle, 16–20% steep and
+  10–16% cold.
 
 `manifest.json` → `shares` records the rules the shares were made with, the tiles they were
 fitted on, and the share of dry land in each kind, by area.
@@ -411,7 +412,8 @@ entry_slots = [s for s, j in enumerate(grid.neighbours[i])
                if j >= 0 and rec[j] == i]                           # >1 is a confluence
 ```
 
-D6 steepest descent picks exactly one receiver, so there is always exactly one exit and up to
+D6 steepest descent (at Earth size the greatest slope × ease of crossing, see
+`flow.crossing_ease`) picks exactly one receiver, so there is always exactly one exit and up to
 five entries. The crossing point on a shared edge is `normalize(xyz[i] + xyz[j])`: a spherical
 Voronoi edge lies on the perpendicular bisector of the centre-to-centre arc, so that arc's
 midpoint is on the edge by construction. Note the tree is built on the depression-**filled**
@@ -641,6 +643,7 @@ exchange (BWk 18.3% → 13.4%).
 | `foreland_share` | 0.18 | depth of the sinking trough beside a mountain belt, as a share of the belt's uplift. *Judgement* |
 | `craton_floor_m_per_myr` | 2.0 | uplift on stable interiors |
 | `orogen_decay_km` | 2.04 | how far uplift reaches from a collision boundary. **World-scale** — rescaled by `PlateParams.for_radius` |
+| `blend_km` / `blend_share` / `wander_km` | 0 (off) / 0 / 0 | how a cell averages the plate boundaries near it, in true km, instead of copying the nearest one (`plates.influence`). Earth size uses 30 / 0.3 / 150 |
 | `arc_offset_km` / `arc_width_km` | 1.53 / 1.02 | volcanic arc position inland of a trench. **World-scale** — 150 / 100 km ÷ 98.125 |
 | `transform_decay_km` | 1.02 | restraining-bend reach at a transform boundary. **World-scale.** Was a bare `100.0` inside `derive_uplift` rather than a field, so `for_radius` never saw it: over a 12.2 km uplift reach `exp(−d/100)` runs 1.000 to 0.885, painting all 17.6% of transform land with a uniform slab instead of a ridge |
 | `rift_shoulder_km` | 0.82 | rift flank width. **World-scale** — 80 km ÷ 98.125. The graben **subsides**, which is what creates tectonic lake basins |
@@ -668,7 +671,9 @@ exchange (BWk 18.3% → 13.4%).
 | `deposition_iters` | 3 | sweeps that settle erosion against the sediment it sends downstream |
 | `repose_deg` | 33.0 | angle of repose for `mass_wasting`, run after diffusion each step. A **separate operator from `D`**, not a nonlinear diffusivity, because Roering's critical-slope flux diverges at `Sc` and would worsen the sub-stepping. 0 disables it. A near-no-op on this world — see Known limitations |
 | `wasting_relax` / `wasting_passes` | 0.25 / 3 | share of the excess removed per pass, and passes per timestep. Must stay under ~1/3: a cell has six edges that can all shed at once, and above that a pass overshoots and inverts the slope it was relaxing |
-| `max_subsidence_m` | 1500 | **total** subsidence one cell may accumulate over the run, however many passes it has. Erosion balances uplift; sediment does not keep up with subsidence everywhere, and without it a constant rate over 300 Myr drove a graben to 5,063 m. Rift subsidence is finite in nature, so the bound is a total rather than a smaller rate |
+| `max_subsidence_m` | 1500 | **total** subsidence one cell may accumulate over the run, however many passes it has. Erosion balances uplift; sediment does not keep up with subsidence everywhere, and without it a constant rate over 300 Myr drove a graben to 5,063 m. Rift subsidence is finite in nature, so the bound is a total rather than a smaller rate. At Earth size it is the total for ground sinking at `full_subsidence_m_per_myr` or faster |
+| `full_subsidence_m_per_myr` | 0 (off) | the rate at which ground may sink the whole total; slower ground sinks less in proportion. Earth size uses 20 |
+| `crossing_spread` | 0 (off) | spread of the fixed random ease with which water crosses between neighbouring cells, so rivers do not follow the grid. Earth size uses 2.0 |
 | `dt_myr` | 0.5 | timestep. The implicit solver is unconditionally stable, so this can be large |
 | `fill_every` | 1 | priority-flood cadence. 1 is affordable |
 
@@ -707,6 +712,7 @@ discharge in place of drainage area. Use about twice the value for an uncoupled 
 | `lapse_rate_c_per_km` | 6.5 | cooling with height, °C per km. Earth size uses 4.06, what real land temperatures fit at 10 km (`scripts/fit_temperature.py`): highlands are warmer than free air at their height |
 | `climate_relief_gain` | **1.0 (off)** | vertical exaggeration on the elevation the lapse rate reads. Would correct the fact that the rescale redenominated every world-scale *length* and missed elevation, which is emergent rather than a parameter — but **at the 7.7 that would close the gap it breaks the moisture model at n=785 and the pipeline raises.** Kept, disabled, and documented below rather than deleted |
 | `continental_cooling_c` | 15 | annual-mean cooling deep inside continents, weighted by latitude. The main non-zonal signal in temperature |
+| `seasonal_land_share` / `land_share_km` | 0 (off) / 2000 | how much wider the seasons get with the share of land within this distance, in true km. Earth size uses 1.58 |
 | `continentality_c` / `_scale_km` | 6 / 15.3 | seasonal amplitude inland, and its decay length (1500 km ÷ 98.125) |
 | `wind_speed` / `meridional_fraction` | 1.0 / 0.3 | only the ratio matters; direction comes from the three-cell bands |
 | `meander_deg` / `_frequency` | 7 / 1.8 | Rossby-like waviness. **At 0 the zero-wind latitudes render as ruler-straight rainfall stripes** |
@@ -985,33 +991,39 @@ take it back.
 Measured on three n=785 worlds, seeds 42, 1 and 149, against the design's targets. The full
 table is in [earth-radius.md](earth-radius.md), "Three Earth-size worlds".
 
-- **The largest river is too small on two seeds:** 1,057, 754 and 625 km³/yr, against at least
-  1,000. The rain is there; the river basins are too small.
-- **Too little floodplain on large rivers:** the floor of rivers draining 1,000 km² or more
-  covers 3.5–4.6% of land, against 5–8%.
-- **Straight-edged basins and grid-aligned rivers.** Wide flats lie in sinking troughs beside
-  mountain belts, and their outlines look straight-sided. Uplift jumps along the lines midway
-  between plate boundaries. Each cell drains to its one steepest neighbour, so rivers run
-  straight along the cell grid. A fix has been suggested to the owner and not decided.
-- **Southern summers are too warm:** at 30–40 S 25.5–26.4 °C in the warmest month on
-  lowland, against 23.5 °C in real data, and at 40–50 S 22.0–23.7 °C against 16.7. The
-  temperature formula gives both hemispheres the same yearly swing, and real southern land is
-  small and surrounded by sea.
-- **Summers at 60–70 N are about 2 °C too cold:** 10.8–11.5 °C in the warmest month on
-  lowland, against 13.2 °C.
-- **Mean land height is a little low:** 349–396 m against a 400–1,000 m target. It is the first
-  target allowed to give way. Seed 1's spread of land heights is also low, 468 m against at
-  least 500, the second target allowed to give way.
-- **Seed 149 has too little dry land and too much polar land:** Köppen B is 18.7% of land,
-  against 20–40%, and polar land 15.0%, against Earth's 7.8%. Less of its land lies in the dry
-  subtropics, and more near the poles.
-- **Too few river cells:** 9.3% and 9.0% of land on seeds 42 and 1, against 10–25%. Seed 42's
-  is accepted.
+- **The largest river is below target on all three seeds:** 622, 906 and 803 km³/yr, against at
+  least 1,000. Total flow is right; the largest basins lie in dry country. The owner accepted
+  this rather than change how continents and rain line up.
+- **Floodplain on large rivers is thin on seed 1:** the floor of rivers draining 1,000 km² or
+  more covers 5.2%, 4.0% and 5.3% of land, against 5–8%.
+- **Rivers still follow the grid a little.** 40% of steps keep their direction, against 25–35%
+  for real rivers laid on the same grid, and 0.21–0.22% of river cells start ten dead-straight
+  steps, against 0.03–0.15%. Before `crossing_spread` these were 67% and about 6%.
+- **Plains are a little rough:** the median spread of heights between neighbouring cells is
+  28–33 m against 21 m on real land. Freeing the rivers raised it from 23–27 m.
+- **Two peaks are a little high:** 10,334 and 10,264 m on seeds 42 and 149, against 10,000.
+- **Southern summers are still too warm at 40–50 S:** 19.9–21.2 °C in the warmest month on
+  lowland, against 16.7 °C in real data (22.0–23.7 before). 30–40 S is 23.7–25.2 against 23.5.
+  The worlds have more land there than the real south, which explains part of it.
+- **Northern summers are too cold:** at 60–70 N 8.9–9.8 °C in the warmest month on lowland,
+  against 13.2 °C (10.8–11.5 before), because less land lies around them than on Earth. Polar
+  land is 10.0–16.5%, against 7.8%.
+- **Mean land height is a little low** on seeds 42 and 1: 378 and 350 m against 400–1,000 m. It
+  is the first target allowed to give way. Seed 1's spread of land heights, 445 m against at
+  least 500, is the second.
+- **Seed 149 has too little dry land:** Köppen B is 18.3% of land, against 20–40%. Less of its
+  land lies in the dry subtropics, and more near the poles.
+- **Rich ore spots vary more than the totals.** Coverage above the 0.1 score is outside 0.5–2x
+  of the small planet's for gold on seed 42 (0.37x), copper on seed 1 (2.42x) and silver on seed
+  149 (2.29x). Mean scores moved little from the earlier Earth-size worlds: on average gold
+  −1.5%, silver +8%.
+- **Ore belts and ophiolite still read the single nearest plate boundary,** so their edges can
+  be straight, and arc ores can sit a little off the volcanic rock.
 - **The spread of heights inside a cell failed its check** on 20 real tiles held back from the
   fit: 33.8% typical error, against a 30% limit. The owner accepted it.
 - **Valley floor does not read river flow.** Floors are sized by drainage area alone, so
-  29–35% of floor area belongs to a river under 1 m³/s, 78–84% in true desert (Köppen BW). See
-  [Format 3](#format-3-what-an-earth-size-cell-says-about-itself).
+  23–30% of floor area belongs to a river under 1 m³/s, 76–78% in true desert (Köppen BW).
+  `field_share_floor_watered` is the part with water.
 
 ### Small planet
 

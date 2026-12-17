@@ -1275,3 +1275,22 @@ def test_small_lands_in_a_wide_sea_have_milder_seasons():
     assert swing(on, small) < 0.75 * swing(on, big)
     off = climate.ClimateParams()
     assert off.seasonal_land_share == 0.0 and swing(off, small) == swing(off, big)
+
+
+def test_the_year_is_solved_with_the_land_around_each_cell():
+    """`compute_seasons` hands the land share on: with the term up, the seasons widen most
+    where there is most land."""
+    import dataclasses
+
+    g = build_goldberg(24, radius_km=6371.0)
+    land = _cap(g, 40.0, 45.0)
+    z = np.where(land, 100.0, -3000.0).astype(np.float32)
+    swing = []
+    for share in (0.0, 1.0):
+        p = dataclasses.replace(climate.ClimateParams(), seasonal_land_share=share)
+        swing.append(np.ptp(climate.compute_seasons(g, z, land, p).temperature_season, axis=0))
+    more = (swing[1] - swing[0])[land]
+    around = climate.land_share(g, land, 2000.0)[land]
+    north = g.lat[land] > 30.0
+    assert (more[north] > 0.0).all()
+    assert np.corrcoef(more[north], around[north])[0, 1] > 0.5

@@ -1076,7 +1076,7 @@ Rows marked * must hold. **Bold** is a miss. Seed 42's peak, river cells and lar
 - **River cells (seed 1, 9.0%).** This is close to the tuned seed's 9.3%. The cause is not known.
 - **Rows watched as thin hold:** iron peaks at 1.91x on seed 42 (limit 2x), and ice on land is 0.3-2.0%.
 
-**Straight edges and straight rivers** have three sources in the model. All were measured on these worlds, and none is changed here.
+**Straight edges and straight rivers** have three sources in the model. All were measured on these worlds, and none is changed here. They are fixed on the worlds of [the next section](#straight-edges-and-grid-rivers-fixed).
 - **Flats.** The flats lie in sinking troughs, mostly the foreland trough of `plates.foreland` (`terrain/plates.py:783-785`).
   - Of the sinking flats (floor ≥ 0.5, uplift < 0), 95%, 75% and 96% (seeds 42, 1, 149) lie nearest a closing boundary.
   - Of all flats with floor ≥ 0.5, 84%, 59% and 89% have a foreland term above zero. Seed 1's remainder is largely rift grabens.
@@ -1095,6 +1095,64 @@ Rows marked * must hold. **Bold** is a miss. Seed 42's peak, river cells and lar
 - **Rivers along the cell lattice.** Each cell drains to its one steepest neighbour (`terrain/flow.py:152-171`). That rule runs in every erosion step (`terrain/stage2.py:673`) and in the final hydrology (`terrain/hydrology.py:344`).
   - On a smooth tilted surface, the same code sends 96% of steps in the same direction as the step before. Paths are dead straight, and up to 30 degrees off the true downslope.
   - On the worlds, 61-66% of main-stem steps keep their bearing, with straight runs up to 49 cells long.
+
+### Straight edges and grid rivers fixed
+
+2026-12-17. Design: `docs/superpowers/specs/2026-12-17-landform-fixes-design.md`. The worlds are
+`world_42_f`, `world_1_f` and `world_149_f`, made with the same command as the `_e` worlds above,
+which are kept. The `_e` figures in the section above stand as a record.
+
+**Causes.**
+
+- **Straight basins and sliced mountain belts.** Each cell copied the type and strength of its
+  one nearest boundary cell. Where that type changes, uplift jumped along a straight line.
+  23-40% of the sinking basins' rims lay on such a line, against about 3% of all land edges. This
+  settles what the section above left "not proven".
+- **Grid rivers.** Water took the steepest of six ways, and the plains are too smooth to turn it.
+
+**Changes.** All are Earth size only. The small planet's arrays are bit-identical to before at
+n=16, 32 and 64.
+
+- `plates.influence`: a cell averages all the boundaries near it. Uplift, crust thickness, the
+  foreland and the rock map read the averages, and background uplift is added everywhere. At
+  n=785, seed 42, steps over 200 m/Myr fell from 0.375% to 0.098% of land edges.
+- `flow.crossing_ease`: a fixed random ease of crossing for each pair of neighbours, the same in
+  every routing of a world. A spread of 2.0 was chosen on a 256,000-cell run.
+- `full_subsidence_m_per_myr` = 20: slow ground sinks less in total. Without it every sinking cell
+  dropped 1,500 m, and the first run put 2.1% of starting land more than 100 m under the sea.
+- `K` 6.6e-8 to 1.1e-7, since free rivers and blended uplift raise the land. The first run, at
+  9.0e-8, had a peak of 11,110 m.
+- Seasons read the land within 2,000 km, and cooling with height is 4.06 C per km
+  (`scripts/fit_temperature.py`). On real Earth the fit is within 2.6 C for the lowland warmest
+  month in each 10-degree band from 50 S to 70 N, and within 1.7 C for the annual mean at every
+  height.
+- The wetland cutoff is 26.58. Rain stays at 875 mm: the largest river was already under target.
+- `share_floor_watered`: the floor with enough water to farm.
+
+**Results.** Rows marked * must hold. **Bold** is a miss. Each cell is old (`_e`) -> new (`_f`).
+
+| measure (target) | 42 | 1 | 149 |
+|---|--:|--:|--:|
+| steps keeping direction (real 25-35%; aim ≤ 45%) | **67%** -> 40% | **68%** -> 40% | **68%** -> 40% |
+| start of ten dead-straight steps (real 0.03-0.15%; aim ≤ 0.5%) | **5.81%** -> 0.21% | **6.13%** -> 0.22% | **5.81%** -> 0.21% |
+| path over straight line (real 1.26-1.46; aim ≥ 1.22) | **1.14** -> 1.29 | **1.13** -> 1.30 | **1.13** -> 1.29 |
+| highest peak, m (6,000-10,000) * | **10,158** -> **10,334** | 6,812 -> 6,978 | 7,910 -> **10,264** |
+| mean land height, m (400-1,000) | **380** -> **378** | **349** -> **350** | **396** -> 400 |
+| SD of land heights, m (500-1,000) | 595 -> 571 | **468** -> **445** | 637 -> 631 |
+| total river flow, km³/yr (30-60k) * | 56,878 -> 57,146 | 55,640 -> 56,881 | 55,355 -> 56,070 |
+| largest river, km³/yr (1,000-10,000) * | 1,057 -> **622** | **754** -> **906** | **625** -> **803** |
+| land cells with a river (10-25%) * | **9.3%** -> 11.6% | **9.0%** -> 11.4% | 10.1% -> 12.8% |
+| Köppen B (20-40%) | 35.9% -> 36.4% | 32.0% -> 33.8% | **18.7%** -> **18.3%** |
+| starting land > 100 m under the sea (≤ 1%) | 0.7% -> 0.2% | 0.4% -> 0.4% | 0.9% -> 0.5% |
+| floor of rivers ≥ 1,000 km² (5-8%) * | **4.6%** -> 5.2% | **3.5%** -> **4.0%** | **4.5%** -> 5.3% |
+| all valley floor against the tiles (0.75-1.25x) * | 0.97 -> 0.89 | 0.91 -> 0.85 | 0.99 -> 0.94 |
+| floor with water, share of dry land | - -> 6.3% | - -> 5.4% | - -> 7.3% |
+| median neighbour spread, m (real 20.8) | 25.5 -> 30.5 | 26.9 -> 33.1 | 22.8 -> 27.8 |
+| lowland warmest month, 40-50 S, C (real 16.7) | 23.7 -> 21.2 | 22.7 -> 20.7 | 22.0 -> 19.9 |
+| lowland warmest month, 60-70 N, C (real 13.2) | 10.8 -> 9.2 | 11.2 -> 8.9 | 11.5 -> 9.8 |
+| polar land (Earth 7.8%) | 8.5% -> 10.0% | 8.8% -> 10.5% | 15.0% -> 16.5% |
+
+All rows are from `scripts/check_earth.py`.
 
 ### What building it would take
 
@@ -1123,43 +1181,50 @@ against shaded slopes, are not modelled either.
 
 **Use Earth size, the default, for the main world at n=785.** The rain, the land shares and the
 temperatures were rebuilt for it, and three seeds were checked against the design's targets
-(see [Three Earth-size worlds](#three-earth-size-worlds)). Each cell is about 10 km across, so
+(see [Straight edges and grid rivers fixed](#straight-edges-and-grid-rivers-fixed)). Each cell is about 10 km across, so
 valleys and hillsides are not places on the map; the land shares say how much of each cell
 they cover instead.
 
-What a world costs, measured on seeds 1 and 149: 42 and 40 minutes on 10 threads, at most
-9.83 GB of memory, and a `world.npz` of about 475 MB.
+What a world costs: 36 to 37 minutes on 10 threads, close to 10 GB of memory, and a
+`world.npz` of about 490 MB.
 
 Use `--size small` only to remake or compare the 100 m-cell worlds. Its files are unchanged.
 
 **Known misses.** These hold on the three checked worlds:
 
-- **The largest river is too small on two seeds:** 1,057, 754 and 625 km³/yr (seeds 42, 1
-  and 149), against at least 1,000. The rain is there; the basins are too small.
-- **Too little floodplain on large rivers:** the floor of rivers draining 1,000 km² or more
-  covers 3.5–4.6% of land, against 5–8%.
-- **Straight-edged basins and grid-aligned rivers.** Wide flats lie in sinking troughs beside
-  mountain belts, and their outlines look straight-sided. Uplift jumps along the lines midway
-  between plate boundaries. Each cell drains to its one steepest neighbour, so rivers run
-  straight along the cell grid. A fix has been suggested to the owner and not decided.
-- **Southern summers are too warm:** at 30–40 S 25.5–26.4 °C in the warmest month on
-  lowland, against 23.5 °C in the CRU data, and at 40–50 S 22.0–23.7 °C against 16.7. The
-  formula gives both hemispheres the same yearly swing; real southern land is small and
-  surrounded by sea.
-- **Summers at 60–70 N are about 2 °C too cold:** 10.8–11.5 °C in the warmest month on
-  lowland, against 13.2 °C.
-- **Mean land height is a little low:** 349–396 m against 400–1,000 m. It is the first target
-  allowed to give way. Seed 1's SD of land heights, 468 m against at
+- **The largest river is below target on all three seeds:** 622, 906 and 803 km³/yr, against at
+  least 1,000. Total flow is right; the largest basins lie in dry country. The owner accepted
+  this rather than change how continents and rain line up.
+- **Floodplain on large rivers is thin on seed 1:** the floor of rivers draining 1,000 km² or
+  more covers 5.2%, 4.0% and 5.3% of land, against 5–8%.
+- **Rivers still follow the grid a little.** 40% of steps keep their direction, against 25–35%
+  for real rivers laid on the same grid, and 0.21–0.22% of river cells start ten dead-straight
+  steps, against 0.03–0.15%. Before `crossing_spread` these were 67% and about 6%.
+- **Plains are a little rough:** the median spread of heights between neighbouring cells is
+  28–33 m against 21 m on real land. Freeing the rivers raised it from 23–27 m.
+- **Two peaks are a little high:** 10,334 and 10,264 m on seeds 42 and 149, against 10,000.
+- **Southern summers are still too warm at 40–50 S:** 19.9–21.2 °C in the warmest month on
+  lowland, against 16.7 °C in real data (22.0–23.7 before). 30–40 S is 23.7–25.2 against 23.5.
+  The worlds have more land there than the real south, which explains part of it.
+- **Northern summers are too cold:** at 60–70 N 8.9–9.8 °C in the warmest month on lowland,
+  against 13.2 °C (10.8–11.5 before), because less land lies around them than on Earth. Polar
+  land is 10.0–16.5%, against 7.8%.
+- **Mean land height is a little low** on seeds 42 and 1: 378 and 350 m against 400–1,000 m. It
+  is the first target allowed to give way. Seed 1's spread of land heights, 445 m against at
   least 500, is the second.
-- **Seed 149 has too little dry land and too much polar land:** Köppen B is 18.7% of land,
-  against 20–40%, and polar land 15.0%, against Earth's 7.8%. Less of its land lies in the dry
-  subtropics, and more near the poles.
-- **Too few river cells:** 9.3% and 9.0% of land on seeds 42 and 1, against 10–25%. Seed 42's
-  is accepted.
-- **The spread of heights inside a cell failed its check** on the 20 held-back tiles: 33.8%
-  typical error, against a 30% limit. The owner accepted it.
+- **Seed 149 has too little dry land:** Köppen B is 18.3% of land, against 20–40%. Less of its
+  land lies in the dry subtropics, and more near the poles.
+- **Rich ore spots vary more than the totals.** Coverage above the 0.1 score is outside 0.5–2x
+  of the small planet's for gold on seed 42 (0.37x), copper on seed 1 (2.42x) and silver on seed
+  149 (2.29x). Mean scores moved little from the earlier Earth-size worlds: on average gold
+  −1.5%, silver +8%.
+- **Ore belts and ophiolite still read the single nearest plate boundary,** so their edges can
+  be straight, and arc ores can sit a little off the volcanic rock.
+- **The spread of heights inside a cell failed its check** on 20 real tiles held back from the
+  fit: 33.8% typical error, against a 30% limit. The owner accepted it.
 - **Valley floor does not read river flow.** Floors are sized by drainage area alone, so
-  29–35% of floor area belongs to a river under 1 m³/s, 78–84% in true desert (Köppen BW).
+  23–30% of floor area belongs to a river under 1 m³/s, 76–78% in true desert (Köppen BW).
+  `field_share_floor_watered` is the part with water.
 
 The first experiment's advice, to stay at 100 m cells and use Earth radius only for
 whole-planet maps, was written before this work and no longer applies.
