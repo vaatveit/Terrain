@@ -73,3 +73,18 @@ def test_steep_share_decides_thin_soil_when_given():
     # The earlier rules still come first.
     args["sediment_m"] = np.full(n, 5.0)
     assert (soil.classify(**args, steep_share=steep) == soil.ALLUVIUM).all()
+
+
+def test_a_cold_steep_cell_has_thin_soil():
+    """A cell above the tree line is nearly all cold ground, so its `share_steep` is about 0.
+    Its soil still reads how steep the ground outside the floor is, cold or not: the
+    steep fraction before cold is taken out (`shares.steep_fraction`)."""
+    from terrain import shares
+
+    rules = shares.ShareRules.fitted()
+    z, spread, f = np.array([3000.0]), np.array([900.0]), np.array([0.05])
+    gentle, steep, cold = shares.split_dry_ground(z, spread, f, np.array([2.0]), rules)
+    assert cold[0] > 0.9 and steep[0] < 0.01
+    args = {k: np.full(1, v) for k, v in {**PLAIN, "temperature_c": -5.0}.items()}
+    got = soil.classify(**args, steep_share=shares.steep_fraction(z, spread, rules))
+    assert got[0] == soil.THIN, soil.NAMES[int(got[0])]

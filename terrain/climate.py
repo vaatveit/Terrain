@@ -108,7 +108,7 @@ class ClimateParams:
     # Exponent of cos(latitude) in the annual profile. 1.5 is the small planet's and the
     # default. Earth size uses 1.08: fitted to CRU CL 2.0 land temperatures (Task 5d), it
     # also puts the zonal-mean sea within about 2 C of HadCRUT's open sea from 45 S to 45 N,
-    # where 1.5 ran 3-5 C cold at 25-45 degrees.
+    # where 1.5 ran 2-5 C cold at 25-45 degrees.
     profile_power: float = 1.5
     lapse_rate_c_per_km: float = 6.5      # standard environmental lapse rate
     # Vertical exaggeration applied to the elevation THE LAPSE RATE READS, and to nothing

@@ -561,6 +561,38 @@ def test_steeper_country_has_more_steep_ground():
     np.testing.assert_allclose(gentle + steep, 0.8)
 
 
+def test_the_steep_fraction_is_the_one_split_dry_ground_applies():
+    """`steep_fraction` is the steep part of the ground outside the floor before cold ground
+    is taken out, 1 - exp(-(inside / steep_m)**steep_power). `split_dry_ground` gives steep
+    exactly that part of what cold leaves, so the formula lives in one place."""
+    rng = np.random.default_rng(11)
+    n = 50_000
+    z = rng.uniform(-50, 5000, n)
+    spread = rng.uniform(0, 1500, n) * (rng.random(n) > 0.05)
+    f = rng.random(n) ** 3
+    w = rng.uniform(-20, 35, n)
+    for rules in (RULES, shares.ShareRules.fitted()):
+        gentle, steep, cold = shares.split_dry_ground(z, spread, f, w, rules)
+        frac = shares.steep_fraction(z, spread, rules)
+        inside = shares._inside_spread(z, spread, rules)
+        np.testing.assert_array_equal(
+            frac, 1.0 - np.exp(-(inside / rules.steep_m) ** rules.steep_power))
+        np.testing.assert_array_equal(steep, np.clip(1.0 - f - cold, 0.0, 1.0) * frac)
+
+
+def test_a_cold_steep_cell_is_still_steep_outside_its_floor():
+    """Above the tree line cold ground takes nearly everything, so `share_steep` is about 0
+    there, but the ground is as steep as ever. `steep_fraction` does not see the cold."""
+    c = _cells(1, z=3000.0, spread=900.0, f=0.05, w=2.0)          # cold all the way down
+    gentle, steep, cold = shares.split_dry_ground(c["z"], c["spread"], c["f"], c["w"], RULES)
+    assert cold[0] == pytest.approx(0.95) and steep[0] == 0.0 and gentle[0] == 0.0
+    frac = shares.steep_fraction(c["z"], c["spread"], RULES)
+    assert frac[0] > 0.9
+    # The same cell warm: steep is that fraction of the ground outside the floor.
+    _, steep, _ = shares.split_dry_ground(c["z"], c["spread"], c["f"], c["w"] + 40.0, RULES)
+    assert steep[0] == pytest.approx(0.95 * frac[0], rel=1e-12)
+
+
 def test_shares_add_up_exactly():
     rng = np.random.default_rng(7)
     n = 100_000

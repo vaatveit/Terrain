@@ -4,8 +4,9 @@ Stages 0-9 end to end: grid, tectonic crust, landscape evolution coupled with cl
 glacial erosion, hydrology, land shares (Earth size only), biomes, soil, export. The output
 is the native mesh archive; scripts/render_world.py turns it into a picture.
 
-Run:  .venv\\Scripts\\python.exe scripts\\generate_world.py --n 256 --out data/world01
-      (Earth size by default; add --size small for the 100 m-cell planet)
+Run:  .venv\\Scripts\\python.exe scripts\\generate_world.py --n 256 --size small --out data/world01
+      (the 100 m-cell planet; without --size small it is Earth size, which is fitted and
+      judged at --n 785 only)
 """
 
 import argparse
@@ -66,23 +67,42 @@ def load_or_build(n, radius_km=None):
 def recorded_radius_km(world_dir):
     """The radius a saved world was made at, as `load_or_build` takes it: None for 100 m cells.
 
-    Read from the manifest's `grid.radius_km`, or from the archive's `_radius_km` when there
-    is no manifest. A radius equal to the 100 m-cell one for that n is the small planet, and
-    so is a world that records none.
+    Read from the archive's `_radius_km`, or from the manifest's `grid.radius_km` when the
+    archive records none. The archive comes first because it is the world itself; a manifest
+    can be copied in from another. A radius equal to the 100 m-cell one for that n is the
+    small planet, and so is a world that records none.
     """
     world_dir = pathlib.Path(world_dir)
+    with np.load(world_dir / "world.npz", allow_pickle=False) as d:
+        n = int(d["_n"])
+        radius = float(d["_radius_km"]) if "_radius_km" in d.files else None
     manifest = world_dir / "manifest.json"
-    n = radius = None
-    if manifest.exists():
-        g = json.loads(manifest.read_text()).get("grid", {})
-        n, radius = g.get("n"), g.get("radius_km")
-    if radius is None or n is None:
-        with np.load(world_dir / "world.npz", allow_pickle=False) as d:
-            n = int(d["_n"])
-            radius = float(d["_radius_km"]) if "_radius_km" in d.files else None
+    if radius is None and manifest.exists():
+        radius = json.loads(manifest.read_text()).get("grid", {}).get("radius_km")
     if radius is None or np.isclose(radius, radius_for_cell_km(int(n)), rtol=1e-9):
         return None
     return float(radius)
+
+
+# The grid Earth size is fitted and judged at: the share rules are fitted to 9.81 km
+# hexagons, and the three checked worlds are n=785.
+EARTH_N = 785
+
+
+def grid_warning(size, n):
+    """The warning printed for Earth size at a grid other than `EARTH_N`, or None."""
+    if size.name == "small" or n == EARTH_N:
+        return None
+    return (f"WARNING: Earth size at n={n} has cells about {9.81 * EARTH_N / n:.0f} km apart. "
+            f"The land-share rules are fitted to 9.81 km cells and Earth size is checked at "
+            f"n={EARTH_N} only, so nothing is known of how good this world is.")
+
+
+def default_out_dir(size, n, seed):
+    """Where a world goes without --out. Earth size has its own name, so a command without
+    --size or --out does not replace a small world made before --size existed."""
+    name = f"world_n{n}_s{seed}" + ("" if size.name == "small" else f"_{size.name}")
+    return ROOT / "data" / name
 
 
 def load_world_grid(world_dir):
@@ -251,6 +271,10 @@ def main():
               "world")
     else:
         print(f"Small size (100 m cells, radius {radius_for_cell_km(args.n):.1f} km)")
+    if (warning := grid_warning(size, args.n)) is not None:
+        print(warning)
+    # Read now, so a missing or broken rules file fails in seconds, not after erosion.
+    share_rules = shares.ShareRules.fitted() if size.name != "small" else None
 
     preset = PRESETS[args.preset]
 
@@ -270,7 +294,7 @@ def main():
     clim_params = dataclasses.replace(size.climate, wind_seed=args.seed)
     hyd_params = size.hydrology
 
-    out_dir = pathlib.Path(args.out or (ROOT / "data" / f"world_n{args.n}_s{args.seed}"))
+    out_dir = pathlib.Path(args.out or default_out_dir(size, args.n, args.seed))
     t_start = time.perf_counter()
 
     print(f"[0] grid n={args.n}")
@@ -408,10 +432,9 @@ def main():
     # format 2. Made from the fields as they ship (the seasons are stored as float32), so
     # scripts/check_earth.py can make them again from the archive alone. The receivers are
     # the routing the hydrology ran on, `fr` above, which is also `flow_receiver`.
-    cell_shares = share_rules = riparian = steep_share = None
-    if size.name != "small" and clim.temperature_season is not None:
+    cell_shares = riparian = steep_share = None
+    if share_rules is not None and clim.temperature_season is not None:
         print("[6b] land shares")
-        share_rules = shares.ShareRules.fitted()
         cell_shares = shares.compute(
             grid, z, land, hyd.lake_mask, fr.rec, hyd.discharge,
             np.asarray(clim.temperature_season, dtype=np.float32),
@@ -419,9 +442,10 @@ def main():
             share_rules, drainage_km2=fr.acc)
         dry = land & ~hyd.lake_mask
         floor = cell_shares["share_floor"].astype(np.float64)
-        outside = shares.SHARE_FULL - floor
-        steep_share = np.where(outside > 0,
-                               cell_shares["share_steep"] / np.maximum(outside, 1.0), 0.0)
+        # How steep the ground outside the floor is, cold ground included: share_steep has
+        # cold taken out, which leaves about none on a mountain above the tree line.
+        steep_share = np.where(dry, shares.steep_fraction(
+            z, shares.neighbour_spread_m(z, grid.neighbours), share_rules), 0.0)
         # Riparian at Earth size: dry country with valley floor on half the cell or more.
         riparian = dry & (floor >= 0.5 * shares.SHARE_FULL)
         a = grid.area[dry].astype(np.float64)
@@ -601,7 +625,7 @@ def main():
             grid.xyz, crust.plates, 100.0).astype(np.float32),
         crust_thickness=crust.crust_thickness,
         resources=ore, resource_amounts=size.minerals.amount,
-        shares=cell_shares, share_rules=share_rules,
+        shares=cell_shares, share_rules=None if cell_shares is None else share_rules,
         params=params, metrics_summary=summary)
     for name, path in res.files.items():
         mb = pathlib.Path(path).stat().st_size / 1e6

@@ -70,14 +70,21 @@ def load_native(path, grid=None, monthly=True):
     """Reload field arrays and rebuild the grid from n. Returns (grid, fields, meta).
 
     Pass `grid` to supply one already in hand -- rebuilding at n=785 is minutes of work,
-    and a caller with the cached grid on disk should not pay it twice. `monthly=False` skips
-    rebuilding the twelve monthly rows, 600 MB at n=785, for a caller that reads neither.
+    and a caller with the cached grid on disk should not pay it twice. A grid whose radius
+    is not the one the archive records is refused: every area and distance would be in the
+    wrong kilometres. An archive that records no radius takes the grid it is given.
+    `monthly=False` skips rebuilding the twelve monthly rows, 600 MB at n=785, for a caller
+    that reads neither.
     """
     from terrain.grid import build_goldberg
 
     d = np.load(path, allow_pickle=False)
     if grid is None:
         grid = build_goldberg(int(d["_n"]), radius_km=float(d["_radius_km"]))
+    elif "_radius_km" in d.files and not np.isclose(grid.radius_km, float(d["_radius_km"]),
+                                                    rtol=1e-9):
+        raise ValueError(f"{path}: the grid given has radius {grid.radius_km:,.3f} km, but the "
+                         f"world was made at {float(d['_radius_km']):,.3f} km")
     fields = {k[len("field_"):]: d[k] for k in d.files if k.startswith("field_")}
     if monthly:
         _rebuild_months(fields)

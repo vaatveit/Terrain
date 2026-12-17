@@ -397,6 +397,40 @@ def test_without_a_manifest_the_archive_says_the_radius(tmp_path):
     assert recorded_radius_km(tmp_path) == R_EARTH_KM
 
 
+def test_the_archive_outranks_a_stale_manifest(tmp_path):
+    """A manifest copied in from another world must not change the radius a world is read at:
+    the archive records the one it was made at."""
+    export.save_native(tmp_path / "world.npz", build_goldberg(16, radius_km=R_EARTH_KM),
+                       {"land_mask": np.zeros(10 * 16 ** 2 + 2, np.uint8)}, seed=1)
+    (tmp_path / "manifest.json").write_text(json.dumps(
+        {"grid": {"n": 16, "radius_km": radius_for_cell_km(16)}}))
+    assert recorded_radius_km(tmp_path) == R_EARTH_KM
+
+
+def test_a_world_is_not_loaded_on_a_grid_of_another_radius(tmp_path):
+    earth, small = build_goldberg(16, radius_km=R_EARTH_KM), build_goldberg(16)
+    land = {"land_mask": np.zeros(earth.cell_count, np.uint8)}
+    path = export.save_native(tmp_path / "world.npz", earth, land, seed=1)
+    with pytest.raises(ValueError, match="radius"):
+        export.load_native(path, grid=small)
+    assert export.load_native(path, grid=earth)[0] is earth
+    # An archive that records no radius loads on whatever grid it is given, as before.
+    with np.load(path) as d:
+        old = {k: d[k] for k in d.files if k != "_radius_km"}
+    np.savez_compressed(tmp_path / "old.npz", **old)
+    assert export.load_native(tmp_path / "old.npz", grid=small)[0] is small
+
+
+def test_the_mineral_tuner_refuses_an_earth_world(tmp_path):
+    """The weights are tuned on small-planet worlds; an Earth world measured on the small
+    grid would give wrong weights without a word."""
+    import tune_mineral_weights
+
+    _save(tmp_path, build_goldberg(16, radius_km=R_EARTH_KM))
+    with pytest.raises(SystemExit, match="small-planet"):
+        tune_mineral_weights.type_mass(tmp_path)
+
+
 # --------------------------------------------------------------------------------------
 # end to end
 # --------------------------------------------------------------------------------------

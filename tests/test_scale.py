@@ -9,11 +9,12 @@ import subprocess
 import sys
 
 import numpy as np
+import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from terrain import (  # noqa: E402
-    climate, coupled, glacial, hydrology, lithology, minerals, scale, stage1, stage2,
+    climate, coupled, glacial, hydrology, lithology, minerals, plates, scale, stage1, stage2,
 )
 from terrain.grid import R_WORLD_KM, build_goldberg  # noqa: E402
 
@@ -27,6 +28,7 @@ def test_small_is_the_stage_defaults():
     assert s.lem == stage2.LemParams() and s.climate == climate.ClimateParams()
     assert s.hydrology == hydrology.HydrologyParams() and s.minerals == minerals.MineralParams()
     assert s.crust == stage1.CrustParams() and s.glacial == glacial.GlacialParams()
+    assert s.plates == plates.PlateParams() and s.lithology == lithology.LithologyParams()
 
 
 def test_earth_carries_the_spec_values():
@@ -117,12 +119,66 @@ def test_the_default_size_is_earth_and_is_announced(tmp_path):
     out = subprocess.run([sys.executable, str(script), "--n", "16", "--seed", "1",
                           "--steps", "2", "--passes", "1", "--out", str(tmp_path)],
                          check=True, capture_output=True, text=True).stdout
-    assert "Earth size" in out.splitlines()[0]
+    lines = out.splitlines()
+    assert "Earth size" in lines[0]
+    # n=16 is not the grid Earth size is fitted and judged at, and the run says so.
+    assert "n=785" in lines[1] and "WARNING" in lines[1]
     manifest = json.loads((tmp_path / "manifest.json").read_text())
     assert manifest["grid"]["radius_km"] == 6371.0
     assert manifest["params"]["size"] == "earth"
     with np.load(tmp_path / "world.npz") as d:
         assert json.loads(str(d["_params_json"]))["size"] == "earth"
+
+
+def _generate_world():
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import generate_world
+
+    return generate_world
+
+
+def test_earth_size_off_its_grid_is_warned_of():
+    """The share rules are fitted to 9.81 km hexagons and Earth size is judged at n=785, so
+    any other n at Earth size warns. The small planet has 100 m cells at every n."""
+    gw = _generate_world()
+    for n in (16, 256, 784, 786):
+        text = gw.grid_warning(scale.earth(), n)
+        assert text and "785" in text and f"n={n}" in text
+    assert gw.grid_warning(scale.earth(), 785) is None
+    for n in (16, 256, 785):
+        assert gw.grid_warning(scale.small(), n) is None
+
+
+def test_each_size_has_its_own_default_folder():
+    """A command without --size or --out no longer replaces a small world with an Earth one.
+    The small planet keeps the name it always had."""
+    gw = _generate_world()
+    small = gw.default_out_dir(scale.small(), 256, 3)
+    earth = gw.default_out_dir(scale.earth(), 256, 3)
+    assert small == ROOT / "data" / "world_n256_s3"
+    assert earth != small and earth.parent == small.parent
+    assert "earth" in earth.name and earth.name.startswith("world_n256_s3")
+
+
+def test_earth_size_reads_its_share_rules_before_anything_else(monkeypatch):
+    """A missing or broken share-rules file fails in seconds, not after erosion."""
+    gw = _generate_world()
+
+    def broken(cls=None, path=None):
+        raise FileNotFoundError("share rules missing")
+
+    def too_late(*a, **k):
+        raise AssertionError("the grid was built before the share rules were read")
+
+    monkeypatch.setattr(gw.shares.ShareRules, "fitted", classmethod(broken))
+    monkeypatch.setattr(gw, "load_or_build", too_late)
+    monkeypatch.setattr(sys, "argv", ["generate_world.py", "--n", "16"])
+    with pytest.raises(FileNotFoundError, match="share rules missing"):
+        gw.main()
+    # The small planet reads none.
+    monkeypatch.setattr(sys, "argv", ["generate_world.py", "--n", "16", "--size", "small"])
+    with pytest.raises(AssertionError, match="grid was built"):
+        gw.main()
 
 
 def test_earth_uplift_cutoffs_keep_their_place():

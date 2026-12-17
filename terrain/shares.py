@@ -346,6 +346,24 @@ def heights_inside(z, spread_m, floor_share, rules: ShareRules | None = None, dr
             np.where(on, bands, 0.0).astype(np.float32))
 
 
+def _steep_of(inside, rules):
+    return 1.0 - np.exp(-(inside / rules.steep_m) ** rules.steep_power)
+
+
+def steep_fraction(z, spread_m, rules: ShareRules | None = None) -> np.ndarray:
+    """Steep part of the ground outside the floor, before cold ground is taken out, (N,) f64:
+    1 - exp(-(inside / steep_m)**steep_power), inside being `_inside_spread`.
+
+    `split_dry_ground` gives steep this part of what cold leaves. Read it, not
+    share_steep / (1 - share_floor), for how steep a cell's ground is: above the tree line
+    cold ground takes nearly everything, so share_steep is about 0 on the steepest mountains.
+    Earth-size soil reads it (`soil.classify`'s `steep_share`).
+    """
+    rules = rules or ShareRules()
+    z = np.asarray(z, dtype=np.float64)
+    return _steep_of(_inside_spread(z, spread_m, rules), rules)
+
+
 def split_dry_ground(z, spread_m, floor_share, warmest_month_c, rules: ShareRules | None = None,
                      dry=None):
     """Split the ground outside the floor into (gentle, steep, cold), each (N,) f64.
@@ -356,7 +374,7 @@ def split_dry_ground(z, spread_m, floor_share, warmest_month_c, rules: ShareRule
     cold = 1 - max(u_cold, floor). Where the cell is below 10 C even at its lowest ground
     u_cold is 0; where it has no inside spread (a one-cell island) it is level, so cold is
     all or nothing. Gentle and steep share what is left, steep taking
-    1 - exp(-(inside / steep_m)**steep_power) of it. floor + gentle + steep + cold = 1 on
+    `steep_fraction` of it. floor + gentle + steep + cold = 1 on
     dry land. `warmest_month_c` is the warmest month's mean at height z. Where `dry` is
     given, all three are 0 off dry land.
     """
@@ -375,7 +393,7 @@ def split_dry_ground(z, spread_m, floor_share, warmest_month_c, rules: ShareRule
     cold = np.clip(1.0 - np.maximum(u_cold, f), 0.0, 1.0)
 
     rest = np.clip(1.0 - f - cold, 0.0, 1.0)
-    steep = rest * (1.0 - np.exp(-(inside / rules.steep_m) ** rules.steep_power))
+    steep = rest * _steep_of(inside, rules)
     gentle = rest - steep
     on = _dry(dry, z.size)
     return np.where(on, gentle, 0.0), np.where(on, steep, 0.0), np.where(on, cold, 0.0)

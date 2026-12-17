@@ -388,10 +388,14 @@ def _generate(out, *extra):
                               monthly=False)
 
 
+# Seed 3 at n=16 has cold, steep cells outside any earlier soil rule, which seed 1 lacks.
+EARTH = ("--size", "earth", "--seed", "3")
+
+
 @pytest.fixture(scope="module")
 def earth_world(tmp_path_factory):
     out = tmp_path_factory.mktemp("earth")
-    g, fields, meta = _generate(out, "--size", "earth")
+    g, fields, meta = _generate(out, *EARTH)
     return out, g, fields, meta
 
 
@@ -423,14 +427,29 @@ def test_the_shares_reach_the_archive(earth_world):
 
 def test_an_earth_world_uses_its_floor_for_riparian_and_its_steep_ground_for_thin_soil(
         earth_world):
-    from terrain import soil
+    """Both ways: riparian is exactly dry country with floor on half the cell or more, and
+    THIN is exactly the cells no earlier soil rule took whose ground outside the floor is
+    half or more steep, cold ground included (`shares.steep_fraction`)."""
+    from terrain import shares, soil
 
     out, g, fields, meta = earth_world
+    land, lake = fields["land_mask"].astype(bool), fields["lake_mask"].astype(bool)
+    dry = land & ~lake
+    big_floor = dry & (fields["share_floor"] >= 0.5 * 65535)
     riparian = fields["biome"] == biomes.RIPARIAN
-    assert (fields["share_floor"][riparian] >= 0.5 * 65535).all()
-    outside = 65535.0 - fields["share_floor"].astype(np.float64)
-    steep = np.where(outside > 0, fields["share_steep"] / np.maximum(outside, 1.0), 0.0)
-    assert (steep[fields["soil"] == soil.THIN] >= 0.5).all()
+    assert not (riparian & ~big_floor).any()
+    assert not np.isin(fields["biome"][big_floor & ~riparian], biomes._DRY).any()
+
+    z = fields["elevation"]
+    steep = shares.steep_fraction(z, shares.neighbour_spread_m(z, g.neighbours),
+                                  shares.ShareRules.fitted())
+    wet = fields["wetland"].astype(bool)
+    open_ground = (dry & ~fields["glacier"].astype(bool) & ~wet
+                   & (fields["sediment_m"] < 2.0))
+    thin = fields["soil"] == soil.THIN
+    np.testing.assert_array_equal(thin, open_ground & (steep >= soil.THIN_STEEP_SHARE))
+    # The world has what the test is about: thin soil on mostly cold ground.
+    assert (thin & (fields["share_cold"] >= 0.5 * 65535)).any()
 
 
 def test_the_shares_are_those_of_the_saved_fields(earth_world):
@@ -451,17 +470,103 @@ def test_the_shares_are_those_of_the_saved_fields(earth_world):
 
 def test_an_earth_world_repeats_exactly(earth_world, tmp_path):
     out, g, fields, meta = earth_world
-    _, again, meta2 = _generate(tmp_path, "--size", "earth")
+    _, again, meta2 = _generate(tmp_path, *EARTH)
     assert set(again) == set(fields)
     for name in fields:
         np.testing.assert_array_equal(again[name], fields[name], err_msg=name)
 
 
-def test_a_small_world_is_still_format_2(tmp_path):
-    _, fields, meta = _generate(tmp_path, "--size", "small")
+@pytest.fixture(scope="module")
+def small_world(tmp_path_factory):
+    out = tmp_path_factory.mktemp("small")
+    g, fields, meta = _generate(out, "--size", "small")
+    return out, g, fields, meta
+
+
+def test_a_small_world_is_still_format_2(small_world):
+    tmp_path, _, fields, meta = small_world
     assert meta["format"] == 2
     assert not set(fields) & set(SHARE_FIELDS)
     assert "shares" not in json.loads((tmp_path / "manifest.json").read_text())
+
+
+SMALL_PRINT = pathlib.Path(__file__).with_name("small_world_n16.json")
+
+
+def _fingerprint(out):
+    """What the small planet's archive and manifest hold, in a form that survives a move.
+
+    Whole-number arrays by a hash of their bytes. Float arrays by their NaN count and, over
+    the finite values, sum, min, max and a sum weighted by cos(cell index) (which notices
+    values swapped between cells). These are compared to a part in a million of the sum of
+    absolute values, not bit for bit, so a machine whose last floating-point bits differ
+    still passes. The manifest less
+    its `files` entry, which names the folder.
+    """
+    import hashlib
+
+    prints = {}
+    with np.load(pathlib.Path(out) / "world.npz", allow_pickle=False) as d:
+        for k in sorted(d.files):
+            a = d[k]
+            if k == "_params_json":
+                prints[k] = json.loads(str(a))
+            elif a.dtype.kind == "f":
+                x = a.astype(np.float64).ravel()
+                ok = np.isfinite(x)
+                w = np.cos(np.arange(x.size))
+                prints[k] = {"dtype": str(a.dtype), "shape": list(a.shape),
+                             "nan": int((~ok).sum()), "sum": float(x[ok].sum()),
+                             "sum_abs": float(np.abs(x[ok]).sum()),
+                             "min": float(x[ok].min()) if ok.any() else None,
+                             "max": float(x[ok].max()) if ok.any() else None,
+                             "weighted": float((x[ok] * w[ok]).sum())}
+            else:
+                b = np.ascontiguousarray(a.astype(a.dtype.newbyteorder("<")))
+                prints[k] = {"dtype": str(a.dtype), "shape": list(a.shape),
+                             "sha256": hashlib.sha256(b.tobytes()).hexdigest()}
+    manifest = json.loads((pathlib.Path(out) / "manifest.json").read_text())
+    manifest.pop("files", None)
+    prints["manifest"] = manifest
+    return prints
+
+
+def test_the_small_planet_makes_the_world_it_always_has(small_world):
+    """A guard on `--size small`: every array and the manifest of an n=16 world against the
+    values committed in tests/small_world_n16.json. Earth-size work must leave the small
+    planet as it was. To record a deliberate change, run with TERRAIN_RECORD_SMALL=1 and
+    commit the file with the change that explains it."""
+    import os
+
+    out = small_world[0]
+    got = json.loads(json.dumps(_fingerprint(out)))
+    if os.environ.get("TERRAIN_RECORD_SMALL") == "1":
+        SMALL_PRINT.write_text(json.dumps(got, indent=1, sort_keys=True) + "\n")
+    want = json.loads(SMALL_PRINT.read_text())
+    assert sorted(got) == sorted(want)
+    for k in want:
+        if isinstance(want[k], dict) and "sum" in want[k]:
+            g, w = got[k], want[k]
+            assert (g["dtype"], g["shape"], g["nan"]) == (w["dtype"], w["shape"], w["nan"]), k
+            for stat in ("sum_abs", "sum", "min", "max", "weighted"):
+                tol = 1e-6 * (w["sum_abs"] or 0.0) + 1e-9
+                assert g[stat] == pytest.approx(w[stat], rel=1e-6, abs=tol), (k, stat)
+        elif k == "manifest":
+            assert json.dumps(got[k], sort_keys=True) == json.dumps(want[k], sort_keys=True) \
+                or _close(got[k], want[k]), k
+        else:
+            assert got[k] == want[k], k
+
+
+def _close(a, b):
+    """Manifests equal up to a part in a million in their numbers."""
+    if isinstance(a, dict):
+        return isinstance(b, dict) and a.keys() == b.keys() and all(_close(a[k], b[k]) for k in a)
+    if isinstance(a, list):
+        return isinstance(b, list) and len(a) == len(b) and all(map(_close, a, b))
+    if isinstance(a, float) and isinstance(b, (int, float)):
+        return b == pytest.approx(a, rel=1e-6, abs=1e-6)
+    return a == b
 
 
 def test_a_format_2_file_still_loads(world, tmp_path):

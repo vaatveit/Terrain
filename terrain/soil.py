@@ -28,18 +28,20 @@ COLOURS = {
 }
 
 
-THIN_STEEP_SHARE = 0.5      # steep share of the ground outside the floor that makes THIN
+THIN_STEEP_SHARE = 0.5      # steep part of the ground outside the floor that makes THIN
 
 
 def classify(land, lake, ice, wetland, rock, sediment_m, slope, temperature_c,
              precipitation_mm, steep_share=None):
     """(N,) uint8 soil code. First match wins; 0 only on water and ice.
 
-    `steep_share`, where given (Earth-size worlds), is the share of the ground outside the
-    valley floor that is steep, `share_steep / (1 - share_floor)` of `shares.compute`, and
-    replaces `slope` in the THIN rule: THIN where it is `THIN_STEEP_SHARE` or more. A 10 km
-    cell's mean slope says little about how much of it soil can stay on. The soil then
-    describes the ground outside the floor; the floor itself counts as alluvium.
+    `steep_share`, where given (Earth-size worlds), is the part of the ground outside the
+    valley floor that is steep, cold ground included: `shares.steep_fraction`, not
+    share_steep / (1 - share_floor), which has the cold taken out and so is about 0 on a
+    mountain above the tree line. It replaces `slope` in the THIN rule: THIN where it is
+    `THIN_STEEP_SHARE` or more. A 10 km cell's mean slope says little about how much of it
+    soil can stay on. The soil then describes the ground outside the floor; the floor itself
+    counts as alluvium.
     """
     t, r = np.asarray(temperature_c), np.asarray(precipitation_mm)
     rock, wet = np.asarray(rock), np.asarray(wetland, dtype=bool)

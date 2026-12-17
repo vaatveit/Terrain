@@ -1,0 +1,1343 @@
+{
+ "_format": {
+  "dtype": "int64",
+  "sha256": "d86e8112f3c4c4442126f8e9f44f16867da487f29052bf91b810457db34209a4",
+  "shape": []
+ },
+ "_n": {
+  "dtype": "int64",
+  "sha256": "5eb6da0e0e522104c6d50b0748e6893762f7f2c00a7163a46ccbb535bfd61a0d",
+  "shape": []
+ },
+ "_params_json": {
+  "climate": {
+   "advection_span_km": 200.0,
+   "anomaly_tol_c": 0.001,
+   "axial_tilt_deg": 23.44,
+   "background_rainout_km": 8.33,
+   "climate_relief_gain": 1.0,
+   "continental_cooling_c": 15.0,
+   "continentality_c": 6.0,
+   "continentality_scale_km": 15.3,
+   "current_scale_km": 10.0,
+   "days_per_year": 365.24,
+   "eddy": 0.07,
+   "ekman_deg": 45.0,
+   "evaporation": 1.0,
+   "inland_sea_km2": 50.0,
+   "itcz_follow": 0.4,
+   "itcz_taper_deg": 45.0,
+   "land_recycling": 0.7,
+   "lapse_rate_c_per_km": 6.5,
+   "maritime_scale_km": 5.0,
+   "meander_deg": 7.0,
+   "meander_frequency": 1.8,
+   "meridional_fraction": 0.3,
+   "monsoon_c": 0.2,
+   "monsoon_ref_c": 8.0,
+   "monsoon_ref_km": 5.0,
+   "ocean_heat_c": 1.0,
+   "orographic_coeff": 0.004,
+   "river_evaporation": 1.0,
+   "river_runoff_mm": 600.0,
+   "saturation_gain": 0.06,
+   "sea_seasonal_damping": 0.35,
+   "seasonal_continentality": 0.8,
+   "seasonal_gain": 1.0,
+   "seasonal_lag_days": 30.0,
+   "strip_zonal_mean": true,
+   "subsidence_floor": 0.1,
+   "t_equator_c": 27.0,
+   "t_pole_c": -25.0,
+   "target_median_precip_mm": 600.0,
+   "wind_seed": 1,
+   "wind_speed": 1.0,
+   "zonal_band_deg": 2.0
+  },
+  "crust": {
+   "continental_fraction": 0.4,
+   "crust_frequency": 0.7,
+   "crust_octaves": 3,
+   "min_island_area_km2": 0.104,
+   "relief_frequency": 6.0,
+   "relief_km": 1.0,
+   "relief_octaves": 7,
+   "rho_continental": 2.8,
+   "rho_mantle": 3.3,
+   "rho_oceanic": 2.9,
+   "t_continental_km": 12.0,
+   "t_oceanic_km": 2.4,
+   "target_land_fraction": 0.29,
+   "transition": 0.12,
+   "warp_amp": 0.35,
+   "warp_frequency": 2.2
+  },
+  "glacial": {
+   "K": 0.01,
+   "dt_yr": 5000.0,
+   "m": 0.3,
+   "max_balance_m_per_yr": 3.0,
+   "max_incision_per_step_m": 8.0,
+   "melt_mm_per_degc_day": 5.0,
+   "min_flux_km3_per_yr": 1.04e-06,
+   "n": 1.0,
+   "slope_baseline_km": 1.22,
+   "snow_threshold_c": 1.0,
+   "steps": 60
+  },
+  "hydrology": {
+   "channel_threshold_km3_per_yr": 5.2e-05,
+   "endorheic_margin_m": 2.0,
+   "melt_mm_per_degc_day": 5.0,
+   "min_lake_area_km2": 0.0415,
+   "pet_base_mm": 300.0,
+   "pet_cubic": 0.05,
+   "pet_linear": 25.0,
+   "pet_max_mm": 2500.0,
+   "salt_aridity": 0.5,
+   "salt_sediment_m": 2.0,
+   "salt_slope": 0.01,
+   "snow_threshold_c": 1.0,
+   "wetland_wetness": 17.0
+  },
+  "lem": {
+   "D": 0.02,
+   "G": 0.5,
+   "K": 1.7e-06,
+   "deposition_iters": 3,
+   "dt_myr": 0.5,
+   "fill_every": 1,
+   "m": 0.45,
+   "max_subsidence_m": 1500.0,
+   "n": 1.0,
+   "newton_iters": 50,
+   "repose_deg": 33.0,
+   "wasting_passes": 3,
+   "wasting_relax": 0.25
+  },
+  "lithology": {
+   "carbonate_age_myr": 100.0,
+   "carbonate_lat": [
+    35.0,
+    50.0
+   ],
+   "carbonate_max_sinking": 3.0,
+   "erodibility": {
+    "1": 0.6,
+    "2": 0.8,
+    "3": 0.7,
+    "4": 1.0,
+    "5": 0.8,
+    "6": 1.5,
+    "7": 2.5,
+    "8": 0.9
+   },
+   "least_score": 0.05,
+   "raggedness": 0.3,
+   "raggedness_frequency": 12.0,
+   "shares": {
+    "1": 0.115,
+    "2": 0.041,
+    "3": 0.074,
+    "4": 0.067,
+    "5": 0.152,
+    "7": 0.155,
+    "8": 0.01
+   },
+   "suture_km": 0.5
+  },
+  "minerals": {
+   "amount": {
+    "coal": 234700000.0,
+    "copper": 2674000.0,
+    "gold": 7338.0,
+    "iron": 64150000.0,
+    "lead": 7292000.0,
+    "mercury": 359100.0,
+    "silver": 135800.0,
+    "tin": 9946000.0
+   },
+   "back_arc_r": 0.047088369172814316,
+   "bog_thaw_c": [
+    -2.0,
+    3.0
+   ],
+   "bog_warm_c": [
+    24.0,
+    18.0
+   ],
+   "coal": {
+    "coal": 1.0
+   },
+   "coal_high_latitude": [
+    [
+     40.0,
+     48.0
+    ],
+    [
+     75.0,
+     65.0
+    ]
+   ],
+   "coal_low_latitude": [
+    15.0,
+    8.0
+   ],
+   "coal_max_uplift": 10.0,
+   "copper": {
+    "iocg": 0.0726,
+    "porphyry": 0.0323,
+    "seafloor_copper": 0.0572,
+    "sediment_copper": 0.4797,
+    "supergene_copper": 0.3581
+   },
+   "craton_fraction": 0.3,
+   "craton_frequency": 2.5,
+   "craton_margin_r": 0.01569612305760477,
+   "drowned_coal_share": 0.6,
+   "drowned_share": 0.2,
+   "enrichment_rain_mm": [
+    500.0,
+    1000.0
+   ],
+   "enrichment_warmth_c": [
+    15.0,
+    20.0
+   ],
+   "flint": {
+    "flint": 1.0
+   },
+   "flint_heights": [
+    0.3,
+    0.9
+   ],
+   "full_rate_mm_per_yr": 40.0,
+   "gold": {
+    "epithermal_hs": 0.0047,
+    "epithermal_ls": 0.0315,
+    "orogenic_gold": 0.054,
+    "placer_gold": 0.9095
+   },
+   "iron": {
+    "bif_iron": 0.0194,
+    "bog_iron": 0.2546,
+    "channel_iron": 0.3351,
+    "enriched_iron": 0.1874,
+    "kiruna_iron": 0.2033
+   },
+   "iron_formation_fraction": 0.15,
+   "iron_formation_frequency": 8.0,
+   "lead": {
+    "carbonate_lead": 0.2997,
+    "margin_lead": 0.2608,
+    "rift_lead": 0.3151,
+    "vein_lead": 0.1242
+   },
+   "lead_share_without_evaporites": 0.5,
+   "margin_lead_peak": 0.35,
+   "margin_lead_reach_r": 0.03139224611520954,
+   "margin_lead_share_without_evaporites": 0.15,
+   "mercury": {
+    "hot_spring_mercury": 0.0742,
+    "silica_carbonate_mercury": 0.9258
+   },
+   "nitrate": {
+    "nitrate": 1.0
+   },
+   "nitrate_cold_c": 5.0,
+   "nitrate_cold_share": 0.3,
+   "nitrate_rain_mm": [
+    15.0,
+    3.0
+   ],
+   "off_host_share": 0.3,
+   "old_belt_bend_frequency": 3.0,
+   "old_belt_bend_r": 0.01569612305760477,
+   "old_belt_max_uplift": 30.0,
+   "old_belt_patch_frequency": 4.0,
+   "old_belt_share": 0.35,
+   "old_gold_share": 0.5,
+   "old_myr": 300.0,
+   "ophiolite_reach_r": 0.01569612305760477,
+   "past_myr": 100.0,
+   "placer_reach_r": 0.01569612305760477,
+   "placer_tin_reach": 0.3,
+   "rift_share_off_craton": 0.15,
+   "rift_share_without_evaporites": 0.25,
+   "salt_latitude": [
+    [
+     8.0,
+     15.0
+    ],
+    [
+     42.0,
+     32.0
+    ]
+   ],
+   "silver": {
+    "carbonate_lead": 0.0113,
+    "epithermal_hs": 0.0251,
+    "epithermal_ls": 0.4796,
+    "margin_lead": 0.0308,
+    "rift_lead": 0.0496,
+    "seafloor_copper": 0.0264,
+    "sediment_copper": 0.1108,
+    "tin_granite": 0.2367,
+    "vein_lead": 0.0293
+   },
+   "supergene_rain_mm": [
+    0.0,
+    120.0
+   ],
+   "supergene_too_wet_mm": [
+    1000.0,
+    500.0
+   ],
+   "tin": {
+    "placer_tin": 0.9265,
+    "tin_granite": 0.0734
+   },
+   "tin_patch_share": 0.25,
+   "tin_province_count": 4,
+   "tin_province_frequency": 3.0,
+   "tin_province_share": 0.85,
+   "vein_offset_arcs": 1.5,
+   "vein_width_arcs": 0.5
+  },
+  "minerals_invented": "field_resource_iron rests on iron-formation provinces drawn from noise inside field_craton by minerals.invent_cratons. The model has none of its own.",
+  "passes": 1,
+  "plates": {
+   "arc_offset_km": 1.53,
+   "arc_width_km": 1.02,
+   "boundary_warp": 0.1,
+   "boundary_warp_frequency": 2.5,
+   "convergent_thickening_km": 5.0,
+   "craton_floor_m_per_myr": 2.0,
+   "divergent_thinning_km": 2.7,
+   "foreland_share": 0.18,
+   "full_uplift_rate_mm_per_yr": 50.0,
+   "lloyd_iterations": 3,
+   "max_speed_mm_per_yr": 80.0,
+   "min_separation_deg": 18.0,
+   "orogen_decay_km": 2.04,
+   "plate_count": 18,
+   "rift_shoulder_km": 0.82,
+   "stress_smoothing_passes": 8,
+   "subduction_full_km": 2.0,
+   "subduction_none_km": 6.0,
+   "transform_decay_km": 1.02,
+   "transform_ratio": 2.5,
+   "u_max_m_per_myr": 100.0
+  },
+  "preset": "earth",
+  "steps": 2
+ },
+ "_radius_km": {
+  "dtype": "float64",
+  "max": 1.323347573104615,
+  "min": 1.323347573104615,
+  "nan": 0,
+  "shape": [],
+  "sum": 1.323347573104615,
+  "sum_abs": 1.323347573104615,
+  "weighted": 1.323347573104615
+ },
+ "_seed": {
+  "dtype": "int64",
+  "sha256": "7c9fa136d4413fa6173637e883b6998d32e1d675f88cddff9dcbcf331820f4b8",
+  "shape": []
+ },
+ "field_biome": {
+  "dtype": "uint8",
+  "sha256": "3636bcba0a078b25d7c3eda38471d8649fe1611cd92bc5b767e5efd0d8a1fa8e",
+  "shape": [
+   2562
+  ]
+ },
+ "field_boundary_dist_km": {
+  "dtype": "float32",
+  "max": 4.631716728210449,
+  "min": 0.0,
+  "nan": 0,
+  "shape": [
+   2562
+  ],
+  "sum": 360.3264778405428,
+  "sum_abs": 360.3264778405428,
+  "weighted": -0.6001134220878761
+ },
+ "field_boundary_slip": {
+  "dtype": "float32",
+  "max": 87.08210754394531,
+  "min": 0.0,
+  "nan": 0,
+  "shape": [
+   2562
+  ],
+  "sum": 23460.28043577075,
+  "sum_abs": 23460.28043577075,
+  "weighted": 576.7983889490032
+ },
+ "field_boundary_speed": {
+  "dtype": "float32",
+  "max": 101.35808563232422,
+  "min": 0.0,
+  "nan": 0,
+  "shape": [
+   2562
+  ],
+  "sum": 36503.094292879105,
+  "sum_abs": 36503.094292879105,
+  "weighted": 837.9159357015491
+ },
+ "field_boundary_stress": {
+  "dtype": "float32",
+  "max": 57.2630729675293,
+  "min": -60.70073699951172,
+  "nan": 0,
+  "shape": [
+   2562
+  ],
+  "sum": 269.24129993095994,
+  "sum_abs": 17146.361119057983,
+  "weighted": -16.209310011107334
+ },
+ "field_boundary_type": {
+  "dtype": "uint8",
+  "sha256": "8d8697019bc865fb72a7ec29c0fb20b7931c7db9581ec91098c7dca3f53464e3",
+  "shape": [
+   2562
+  ]
+ },
+ "field_craton": {
+  "dtype": "uint8",
+  "sha256": "021467b1f8983020fcdf1d4f3518660c36f15e9de29130ee4afccf6fdc614aa7",
+  "shape": [
+   2562
+  ]
+ },
+ "field_crust_thickness": {
+  "dtype": "float32",
+  "max": 17.61147117614746,
+  "min": 2.4000000953674316,
+  "nan": 0,
+  "shape": [
+   2562
+  ],
+  "sum": 16158.081516742706,
+  "sum_abs": 16158.081516742706,
+  "weighted": 25.651722880009324
+ },
+ "field_discharge_km3_per_yr": {
+  "dtype": "float32",
+  "max": 8.698553574504331e-05,
+  "min": 0.0,
+  "nan": 0,
+  "shape": [
+   2562
+  ],
+  "sum": 0.006509167390136418,
+  "sum_abs": 0.006509167390136418,
+  "weighted": 0.00021892426587854824
+ },
+ "field_drainage_km2": {
+  "dtype": "float32",
+  "max": 0.1976020336151123,
+  "min": 0.0076134055852890015,
+  "nan": 0,
+  "shape": [
+   2562
+  ],
+  "sum": 31.335293786600232,
+  "sum_abs": 31.335293786600232,
+  "weighted": 0.4855469904832853
+ },
+ "field_elevation": {
+  "dtype": "float32",
+  "max": 246.7297821044922,
+  "min": -1366.1915283203125,
+  "nan": 0,
+  "shape": [
+   2562
+  ],
+  "sum": -2066610.0726358958,
+  "sum_abs": 2135735.441981978,
+  "weighted": 263.55854574103614
+ },
+ "field_endorheic": {
+  "dtype": "uint8",
+  "sha256": "f7c9ad6c88cbb5a368d5fa696e474051c1a1d29a8f9d9cf077a9fde2ebbe78d7",
+  "shape": [
+   2562
+  ]
+ },
+ "field_flow_low_ratio": {
+  "dtype": "float32",
+  "max": 1.0,
+  "min": 0.0,
+  "nan": 0,
+  "shape": [
+   2562
+  ],
+  "sum": 117.45637710645578,
+  "sum_abs": 117.45637710645578,
+  "weighted": 11.173497307459222
+ },
+ "field_flow_peak_month": {
+  "dtype": "uint8",
+  "sha256": "99c71428ba76de8649e49cbfda11447e419ae526752f366f6bc1d54a5f2c9c13",
+  "shape": [
+   2562
+  ]
+ },
+ "field_flow_peak_ratio": {
+  "dtype": "float32",
+  "max": 10.670012474060059,
+  "min": 0.0,
+  "nan": 0,
+  "shape": [
+   2562
+  ],
+  "sum": 2001.0768293142319,
+  "sum_abs": 2001.0768293142319,
+  "weighted": -54.26507378677305
+ },
+ "field_flow_receiver": {
+  "dtype": "int32",
+  "sha256": "c38f7a95e9a0665ba188bd467b8e5172bc03243d8ddf7ad327d1635c84f7fec0",
+  "shape": [
+   2562
+  ]
+ },
+ "field_foreland": {
+  "dtype": "float32",
+  "max": 1.041754126548767,
+  "min": 0.0,
+  "nan": 0,
+  "shape": [
+   2562
+  ],
+  "sum": 38.00163490241671,
+  "sum_abs": 38.00163490241671,
+  "weighted": 0.8525393322659489
+ },
+ "field_fossil_belt_dist_km": {
+  "dtype": "float32",
+  "max": 1.0000000150474662e+30,
+  "min": 0.0,
+  "nan": 0,
+  "shape": [
+   2562
+  ],
+  "sum": 1.006000015137751e+33,
+  "sum_abs": 1.006000015137751e+33,
+  "weighted": -2.5462270331264024e+30
+ },
+ "field_fossil_overriding": {
+  "dtype": "uint8",
+  "sha256": "fdd1fb3ccd5747b1f5f98caf50cc90b09ea27e90227a2873a50cdc59ca6492bf",
+  "shape": [
+   2562
+  ]
+ },
+ "field_fossil_rift_dist_km": {
+  "dtype": "float32",
+  "max": 1.0000000150474662e+30,
+  "min": 0.0,
+  "nan": 0,
+  "shape": [
+   2562
+  ],
+  "sum": 1.0820000162813584e+33,
+  "sum_abs": 1.0820000162813584e+33,
+  "weighted": 1.5022302355288947e+31
+ },
+ "field_fossil_subduction": {
+  "dtype": "float32",
+  "max": 0.9439579844474792,
+  "min": 0.0,
+  "nan": 0,
+  "shape": [
+   2562
+  ],
+  "sum": 886.163510360464,
+  "sum_abs": 886.163510360464,
+  "weighted": -10.116251150851598
+ },
+ "field_glacier": {
+  "dtype": "uint8",
+  "sha256": "b9849ade9df3793668772c61105ca39de068cb87cc5939ad64f1a574ee7cdcd6",
+  "shape": [
+   2562
+  ]
+ },
+ "field_ice_flux_km3_per_yr": {
+  "dtype": "float32",
+  "max": 5.027789484302048e-06,
+  "min": 0.0,
+  "nan": 0,
+  "shape": [
+   2562
+  ],
+  "sum": 2.9540533724059514e-05,
+  "sum_abs": 2.9540533724059514e-05,
+  "weighted": 5.942220602487106e-06
+ },
+ "field_is_continental": {
+  "dtype": "uint8",
+  "sha256": "b988a5d34f102dccee9973eb5573f3c0398b11eaa919921181e69955c778ad74",
+  "shape": [
+   2562
+  ]
+ },
+ "field_koppen": {
+  "dtype": "int8",
+  "sha256": "5f6c9d98b5c6685e1eee1dd05c9418df9d0f77d31e580ec4e9fa9bdc086981ef",
+  "shape": [
+   2562
+  ]
+ },
+ "field_lake_depth_m": {
+  "dtype": "float32",
+  "max": 0.0,
+  "min": 0.0,
+  "nan": 0,
+  "shape": [
+   2562
+  ],
+  "sum": 0.0,
+  "sum_abs": 0.0,
+  "weighted": 0.0
+ },
+ "field_lake_id": {
+  "dtype": "int32",
+  "sha256": "07963c9bb38c95e708b9509814c77f2317432fbaf5e92c9f9339f41bb727c595",
+  "shape": [
+   2562
+  ]
+ },
+ "field_lake_level_m": {
+  "dtype": "float32",
+  "max": null,
+  "min": null,
+  "nan": 2562,
+  "shape": [
+   2562
+  ],
+  "sum": 0.0,
+  "sum_abs": 0.0,
+  "weighted": 0.0
+ },
+ "field_lake_mask": {
+  "dtype": "uint8",
+  "sha256": "f7c9ad6c88cbb5a368d5fa696e474051c1a1d29a8f9d9cf077a9fde2ebbe78d7",
+  "shape": [
+   2562
+  ]
+ },
+ "field_land_mask": {
+  "dtype": "uint8",
+  "sha256": "7d6451790287a34e9e42f8c28e43c072cd1a543ecd3f703cce84e6fada5702da",
+  "shape": [
+   2562
+  ]
+ },
+ "field_margin_class": {
+  "dtype": "uint8",
+  "sha256": "c8c7d0ce1931ed114866c465162264b067def938c56a809900cc1a3f359128ee",
+  "shape": [
+   2562
+  ]
+ },
+ "field_nearest_boundary": {
+  "dtype": "int32",
+  "sha256": "467a6bacc75564fc28121d6968b2ca061856ef8860b52685a98949c58bad94d3",
+  "shape": [
+   2562
+  ]
+ },
+ "field_overriding_plate": {
+  "dtype": "uint8",
+  "sha256": "79daec67546f11e4f2c84b35bb36b8639a6ac68e3a0ec0bfe8b3a54c6a909fe7",
+  "shape": [
+   2562
+  ]
+ },
+ "field_paleolatitude_100myr_deg": {
+  "dtype": "float32",
+  "max": 80.7164535522461,
+  "min": -89.00208282470703,
+  "nan": 0,
+  "shape": [
+   2562
+  ],
+  "sum": -15590.37825533934,
+  "sum_abs": 79881.80297381245,
+  "weighted": -1236.6373220670416
+ },
+ "field_plate_advance": {
+  "dtype": "float32",
+  "max": 61.33416748046875,
+  "min": -58.89310836791992,
+  "nan": 0,
+  "shape": [
+   2562
+  ],
+  "sum": -783.5098688777653,
+  "sum_abs": 46222.26191975438,
+  "weighted": -180.2935574551092
+ },
+ "field_plate_id": {
+  "dtype": "int16",
+  "sha256": "7603639a51697f16dd974187177a96febc8b810cb916eeab647529655ad11293",
+  "shape": [
+   2562
+  ]
+ },
+ "field_precipitation_mm": {
+  "dtype": "float32",
+  "max": 7282.62060546875,
+  "min": 1.2437814474105835,
+  "nan": 0,
+  "shape": [
+   2562
+  ],
+  "sum": 3696311.6216624975,
+  "sum_abs": 3696311.6216624975,
+  "weighted": 18962.69115458471
+ },
+ "field_precipitation_season_mm": {
+  "dtype": "float32",
+  "max": 8676.802734375,
+  "min": 0.8984513878822327,
+  "nan": 0,
+  "shape": [
+   4,
+   2562
+  ],
+  "sum": 14785246.70239383,
+  "sum_abs": 14785246.70239383,
+  "weighted": -21290.309066895024
+ },
+ "field_resource_coal": {
+  "dtype": "uint16",
+  "sha256": "f12ec7465f6ec172fa38d22dcfe8aa75a65608c8d3a76c5f7a385d26d765bba8",
+  "shape": [
+   2562
+  ]
+ },
+ "field_resource_copper": {
+  "dtype": "uint16",
+  "sha256": "2da236b832d97753d732f588b48a26710de93aa1679f6bc1ffc0e42282a50725",
+  "shape": [
+   2562
+  ]
+ },
+ "field_resource_flint": {
+  "dtype": "uint16",
+  "sha256": "a8bceac618420914986d7a9dc60675d4ef536ac0e5e4109d1d6bc4151cf185eb",
+  "shape": [
+   2562
+  ]
+ },
+ "field_resource_gold": {
+  "dtype": "uint16",
+  "sha256": "0016834edb11c65b1d91894fbfe6c8b12ff149a53980457c3dd85e77a688bbc0",
+  "shape": [
+   2562
+  ]
+ },
+ "field_resource_iron": {
+  "dtype": "uint16",
+  "sha256": "1bda4c3d52e1951d9422ebfb5fdfb956acd232a701731eab80b4b5d88b4c1ea0",
+  "shape": [
+   2562
+  ]
+ },
+ "field_resource_lead": {
+  "dtype": "uint16",
+  "sha256": "049f48877b8e5333541b1f0eba78e5523ca3d9d719a8eacc94f0f8d38e8d797d",
+  "shape": [
+   2562
+  ]
+ },
+ "field_resource_mercury": {
+  "dtype": "uint16",
+  "sha256": "2199f9242f5d091eab681a57e649271d105b4e1028ed43533f6eb507867147f4",
+  "shape": [
+   2562
+  ]
+ },
+ "field_resource_nitrate": {
+  "dtype": "uint16",
+  "sha256": "f269b3a4a8432004b1e51209bbcaf58950e4f50d7540131d1b76c512fcc2cd88",
+  "shape": [
+   2562
+  ]
+ },
+ "field_resource_silver": {
+  "dtype": "uint16",
+  "sha256": "67bed8f93d16e5ee941bcdcc37e2369f4923cf760ff69d03f165e00c5ed6581e",
+  "shape": [
+   2562
+  ]
+ },
+ "field_resource_tin": {
+  "dtype": "uint16",
+  "sha256": "bf08bb196c353db5de1b3d9949f560e92069423bbf53cf18bd09ff9df4af357b",
+  "shape": [
+   2562
+  ]
+ },
+ "field_river_width_m": {
+  "dtype": "float32",
+  "max": 0.0,
+  "min": 0.0,
+  "nan": 0,
+  "shape": [
+   2562
+  ],
+  "sum": 0.0,
+  "sum_abs": 0.0,
+  "weighted": 0.0
+ },
+ "field_rock": {
+  "dtype": "uint8",
+  "sha256": "fd4e6612c168289c2e2fd4063174fa9a91afcd3bdb630ca532fa8934fa45e492",
+  "shape": [
+   2562
+  ]
+ },
+ "field_salt_flat": {
+  "dtype": "uint8",
+  "sha256": "f7c9ad6c88cbb5a368d5fa696e474051c1a1d29a8f9d9cf077a9fde2ebbe78d7",
+  "shape": [
+   2562
+  ]
+ },
+ "field_sediment_m": {
+  "dtype": "float32",
+  "max": 258.1672058105469,
+  "min": 0.0,
+  "nan": 0,
+  "shape": [
+   2562
+  ],
+  "sum": 1671.1123028099537,
+  "sum_abs": 1671.1123028099537,
+  "weighted": -5.139826171089737
+ },
+ "field_slope": {
+  "dtype": "float32",
+  "max": 1.7347902059555054,
+  "min": 0.0,
+  "nan": 0,
+  "shape": [
+   2562
+  ],
+  "sum": 186.86536768644203,
+  "sum_abs": 186.86536768644203,
+  "weighted": -3.97124761885663
+ },
+ "field_soil": {
+  "dtype": "uint8",
+  "sha256": "2a52993be082b9ae45026b317ae272be9979aca9dd1dcb14d0836fdcb7582422",
+  "shape": [
+   2562
+  ]
+ },
+ "field_subduction": {
+  "dtype": "float32",
+  "max": 1.0,
+  "min": 0.0,
+  "nan": 0,
+  "shape": [
+   2562
+  ],
+  "sum": 626.3285699579865,
+  "sum_abs": 626.3285699579865,
+  "weighted": 7.705879412115622
+ },
+ "field_temperature_c": {
+  "dtype": "float32",
+  "max": 27.041168212890625,
+  "min": -27.793987274169922,
+  "nan": 0,
+  "shape": [
+   2562
+  ],
+  "sum": 30397.456941515207,
+  "sum_abs": 42020.81278890371,
+  "weighted": -80.37555729840082
+ },
+ "field_temperature_season_c": {
+  "dtype": "float32",
+  "max": 27.722448348999023,
+  "min": -35.747352600097656,
+  "nan": 0,
+  "shape": [
+   4,
+   2562
+  ],
+  "sum": 121589.82757239894,
+  "sum_abs": 170440.2968699279,
+  "weighted": 343.6825139171309
+ },
+ "field_uplift": {
+  "dtype": "float32",
+  "max": 100.0,
+  "min": -12.116759300231934,
+  "nan": 0,
+  "shape": [
+   2562
+  ],
+  "sum": 4535.922952011228,
+  "sum_abs": 5072.077258750796,
+  "weighted": 368.33386389441534
+ },
+ "field_wetland": {
+  "dtype": "uint8",
+  "sha256": "19be136cf690536251dec684d83ae3dd51475714ef2886de3e25a76e79a080a6",
+  "shape": [
+   2562
+  ]
+ },
+ "field_wetness_index": {
+  "dtype": "float32",
+  "max": 21.55204200744629,
+  "min": 0.0,
+  "nan": 0,
+  "shape": [
+   2562
+  ],
+  "sum": 3492.559519007802,
+  "sum_abs": 3492.559519007802,
+  "weighted": 147.12290203681397
+ },
+ "manifest": {
+  "elevation_m": {
+   "max": 246.7297821044922,
+   "min": -1366.1915283203125
+  },
+  "grid": {
+   "cells": 2562,
+   "mean_spacing_km": 0.09995903819799423,
+   "n": 16,
+   "radius_km": 1.323347573104615
+  },
+  "lakes": [],
+  "land_fraction": 0.22477512061595917,
+  "metrics": {
+   "basin_theta_median": null,
+   "hack_h": null,
+   "horton_bifurcation_ratio": null,
+   "hypsometric_integral": 0.3503320495433826
+  },
+  "months": {
+   "declination_deg": [
+    -22.19346374046626,
+    -22.991169798133207,
+    -17.62841047534354,
+    -7.54213280184123,
+    4.565053265122715,
+    15.449036996291976,
+    22.193463740466257,
+    22.991169798133203,
+    17.628410475343543,
+    7.542132801841226,
+    -4.56505326512272,
+    -15.449036996291973
+   ],
+   "year_fraction": [
+    0.0,
+    0.08333333333333333,
+    0.16666666666666666,
+    0.25,
+    0.3333333333333333,
+    0.4166666666666667,
+    0.5,
+    0.5833333333333334,
+    0.6666666666666666,
+    0.75,
+    0.8333333333333334,
+    0.9166666666666666
+   ]
+  },
+  "params": {
+   "climate": {
+    "advection_span_km": 200.0,
+    "anomaly_tol_c": 0.001,
+    "axial_tilt_deg": 23.44,
+    "background_rainout_km": 8.33,
+    "climate_relief_gain": 1.0,
+    "continental_cooling_c": 15.0,
+    "continentality_c": 6.0,
+    "continentality_scale_km": 15.3,
+    "current_scale_km": 10.0,
+    "days_per_year": 365.24,
+    "eddy": 0.07,
+    "ekman_deg": 45.0,
+    "evaporation": 1.0,
+    "inland_sea_km2": 50.0,
+    "itcz_follow": 0.4,
+    "itcz_taper_deg": 45.0,
+    "land_recycling": 0.7,
+    "lapse_rate_c_per_km": 6.5,
+    "maritime_scale_km": 5.0,
+    "meander_deg": 7.0,
+    "meander_frequency": 1.8,
+    "meridional_fraction": 0.3,
+    "monsoon_c": 0.2,
+    "monsoon_ref_c": 8.0,
+    "monsoon_ref_km": 5.0,
+    "ocean_heat_c": 1.0,
+    "orographic_coeff": 0.004,
+    "river_evaporation": 1.0,
+    "river_runoff_mm": 600.0,
+    "saturation_gain": 0.06,
+    "sea_seasonal_damping": 0.35,
+    "seasonal_continentality": 0.8,
+    "seasonal_gain": 1.0,
+    "seasonal_lag_days": 30.0,
+    "strip_zonal_mean": true,
+    "subsidence_floor": 0.1,
+    "t_equator_c": 27.0,
+    "t_pole_c": -25.0,
+    "target_median_precip_mm": 600.0,
+    "wind_seed": 1,
+    "wind_speed": 1.0,
+    "zonal_band_deg": 2.0
+   },
+   "crust": {
+    "continental_fraction": 0.4,
+    "crust_frequency": 0.7,
+    "crust_octaves": 3,
+    "min_island_area_km2": 0.104,
+    "relief_frequency": 6.0,
+    "relief_km": 1.0,
+    "relief_octaves": 7,
+    "rho_continental": 2.8,
+    "rho_mantle": 3.3,
+    "rho_oceanic": 2.9,
+    "t_continental_km": 12.0,
+    "t_oceanic_km": 2.4,
+    "target_land_fraction": 0.29,
+    "transition": 0.12,
+    "warp_amp": 0.35,
+    "warp_frequency": 2.2
+   },
+   "glacial": {
+    "K": 0.01,
+    "dt_yr": 5000.0,
+    "m": 0.3,
+    "max_balance_m_per_yr": 3.0,
+    "max_incision_per_step_m": 8.0,
+    "melt_mm_per_degc_day": 5.0,
+    "min_flux_km3_per_yr": 1.04e-06,
+    "n": 1.0,
+    "slope_baseline_km": 1.22,
+    "snow_threshold_c": 1.0,
+    "steps": 60
+   },
+   "hydrology": {
+    "channel_threshold_km3_per_yr": 5.2e-05,
+    "endorheic_margin_m": 2.0,
+    "melt_mm_per_degc_day": 5.0,
+    "min_lake_area_km2": 0.0415,
+    "pet_base_mm": 300.0,
+    "pet_cubic": 0.05,
+    "pet_linear": 25.0,
+    "pet_max_mm": 2500.0,
+    "salt_aridity": 0.5,
+    "salt_sediment_m": 2.0,
+    "salt_slope": 0.01,
+    "snow_threshold_c": 1.0,
+    "wetland_wetness": 17.0
+   },
+   "lem": {
+    "D": 0.02,
+    "G": 0.5,
+    "K": 1.7e-06,
+    "deposition_iters": 3,
+    "dt_myr": 0.5,
+    "fill_every": 1,
+    "m": 0.45,
+    "max_subsidence_m": 1500.0,
+    "n": 1.0,
+    "newton_iters": 50,
+    "repose_deg": 33.0,
+    "wasting_passes": 3,
+    "wasting_relax": 0.25
+   },
+   "lithology": {
+    "carbonate_age_myr": 100.0,
+    "carbonate_lat": [
+     35.0,
+     50.0
+    ],
+    "carbonate_max_sinking": 3.0,
+    "erodibility": {
+     "1": 0.6,
+     "2": 0.8,
+     "3": 0.7,
+     "4": 1.0,
+     "5": 0.8,
+     "6": 1.5,
+     "7": 2.5,
+     "8": 0.9
+    },
+    "least_score": 0.05,
+    "raggedness": 0.3,
+    "raggedness_frequency": 12.0,
+    "shares": {
+     "1": 0.115,
+     "2": 0.041,
+     "3": 0.074,
+     "4": 0.067,
+     "5": 0.152,
+     "7": 0.155,
+     "8": 0.01
+    },
+    "suture_km": 0.5
+   },
+   "minerals": {
+    "amount": {
+     "coal": 234700000.0,
+     "copper": 2674000.0,
+     "gold": 7338.0,
+     "iron": 64150000.0,
+     "lead": 7292000.0,
+     "mercury": 359100.0,
+     "silver": 135800.0,
+     "tin": 9946000.0
+    },
+    "back_arc_r": 0.047088369172814316,
+    "bog_thaw_c": [
+     -2.0,
+     3.0
+    ],
+    "bog_warm_c": [
+     24.0,
+     18.0
+    ],
+    "coal": {
+     "coal": 1.0
+    },
+    "coal_high_latitude": [
+     [
+      40.0,
+      48.0
+     ],
+     [
+      75.0,
+      65.0
+     ]
+    ],
+    "coal_low_latitude": [
+     15.0,
+     8.0
+    ],
+    "coal_max_uplift": 10.0,
+    "copper": {
+     "iocg": 0.0726,
+     "porphyry": 0.0323,
+     "seafloor_copper": 0.0572,
+     "sediment_copper": 0.4797,
+     "supergene_copper": 0.3581
+    },
+    "craton_fraction": 0.3,
+    "craton_frequency": 2.5,
+    "craton_margin_r": 0.01569612305760477,
+    "drowned_coal_share": 0.6,
+    "drowned_share": 0.2,
+    "enrichment_rain_mm": [
+     500.0,
+     1000.0
+    ],
+    "enrichment_warmth_c": [
+     15.0,
+     20.0
+    ],
+    "flint": {
+     "flint": 1.0
+    },
+    "flint_heights": [
+     0.3,
+     0.9
+    ],
+    "full_rate_mm_per_yr": 40.0,
+    "gold": {
+     "epithermal_hs": 0.0047,
+     "epithermal_ls": 0.0315,
+     "orogenic_gold": 0.054,
+     "placer_gold": 0.9095
+    },
+    "iron": {
+     "bif_iron": 0.0194,
+     "bog_iron": 0.2546,
+     "channel_iron": 0.3351,
+     "enriched_iron": 0.1874,
+     "kiruna_iron": 0.2033
+    },
+    "iron_formation_fraction": 0.15,
+    "iron_formation_frequency": 8.0,
+    "lead": {
+     "carbonate_lead": 0.2997,
+     "margin_lead": 0.2608,
+     "rift_lead": 0.3151,
+     "vein_lead": 0.1242
+    },
+    "lead_share_without_evaporites": 0.5,
+    "margin_lead_peak": 0.35,
+    "margin_lead_reach_r": 0.03139224611520954,
+    "margin_lead_share_without_evaporites": 0.15,
+    "mercury": {
+     "hot_spring_mercury": 0.0742,
+     "silica_carbonate_mercury": 0.9258
+    },
+    "nitrate": {
+     "nitrate": 1.0
+    },
+    "nitrate_cold_c": 5.0,
+    "nitrate_cold_share": 0.3,
+    "nitrate_rain_mm": [
+     15.0,
+     3.0
+    ],
+    "off_host_share": 0.3,
+    "old_belt_bend_frequency": 3.0,
+    "old_belt_bend_r": 0.01569612305760477,
+    "old_belt_max_uplift": 30.0,
+    "old_belt_patch_frequency": 4.0,
+    "old_belt_share": 0.35,
+    "old_gold_share": 0.5,
+    "old_myr": 300.0,
+    "ophiolite_reach_r": 0.01569612305760477,
+    "past_myr": 100.0,
+    "placer_reach_r": 0.01569612305760477,
+    "placer_tin_reach": 0.3,
+    "rift_share_off_craton": 0.15,
+    "rift_share_without_evaporites": 0.25,
+    "salt_latitude": [
+     [
+      8.0,
+      15.0
+     ],
+     [
+      42.0,
+      32.0
+     ]
+    ],
+    "silver": {
+     "carbonate_lead": 0.0113,
+     "epithermal_hs": 0.0251,
+     "epithermal_ls": 0.4796,
+     "margin_lead": 0.0308,
+     "rift_lead": 0.0496,
+     "seafloor_copper": 0.0264,
+     "sediment_copper": 0.1108,
+     "tin_granite": 0.2367,
+     "vein_lead": 0.0293
+    },
+    "supergene_rain_mm": [
+     0.0,
+     120.0
+    ],
+    "supergene_too_wet_mm": [
+     1000.0,
+     500.0
+    ],
+    "tin": {
+     "placer_tin": 0.9265,
+     "tin_granite": 0.0734
+    },
+    "tin_patch_share": 0.25,
+    "tin_province_count": 4,
+    "tin_province_frequency": 3.0,
+    "tin_province_share": 0.85,
+    "vein_offset_arcs": 1.5,
+    "vein_width_arcs": 0.5
+   },
+   "minerals_invented": "field_resource_iron rests on iron-formation provinces drawn from noise inside field_craton by minerals.invent_cratons. The model has none of its own.",
+   "passes": 1,
+   "plates": {
+    "arc_offset_km": 1.53,
+    "arc_width_km": 1.02,
+    "boundary_warp": 0.1,
+    "boundary_warp_frequency": 2.5,
+    "convergent_thickening_km": 5.0,
+    "craton_floor_m_per_myr": 2.0,
+    "divergent_thinning_km": 2.7,
+    "foreland_share": 0.18,
+    "full_uplift_rate_mm_per_yr": 50.0,
+    "lloyd_iterations": 3,
+    "max_speed_mm_per_yr": 80.0,
+    "min_separation_deg": 18.0,
+    "orogen_decay_km": 2.04,
+    "plate_count": 18,
+    "rift_shoulder_km": 0.82,
+    "stress_smoothing_passes": 8,
+    "subduction_full_km": 2.0,
+    "subduction_none_km": 6.0,
+    "transform_decay_km": 1.02,
+    "transform_ratio": 2.5,
+    "u_max_m_per_myr": 100.0
+   },
+   "preset": "earth",
+   "steps": 2
+  },
+  "resources": {
+   "coal": {
+    "amount": 234700000.0,
+    "field": "field_resource_coal",
+    "full_scale": 65535
+   },
+   "copper": {
+    "amount": 2674000.0,
+    "field": "field_resource_copper",
+    "full_scale": 65535
+   },
+   "flint": {
+    "amount": null,
+    "field": "field_resource_flint",
+    "full_scale": 65535
+   },
+   "gold": {
+    "amount": 7338.0,
+    "field": "field_resource_gold",
+    "full_scale": 65535
+   },
+   "iron": {
+    "amount": 64150000.0,
+    "field": "field_resource_iron",
+    "full_scale": 65535
+   },
+   "lead": {
+    "amount": 7292000.0,
+    "field": "field_resource_lead",
+    "full_scale": 65535
+   },
+   "mercury": {
+    "amount": 359100.0,
+    "field": "field_resource_mercury",
+    "full_scale": 65535
+   },
+   "nitrate": {
+    "amount": null,
+    "field": "field_resource_nitrate",
+    "full_scale": 65535
+   },
+   "silver": {
+    "amount": 135800.0,
+    "field": "field_resource_silver",
+    "full_scale": 65535
+   },
+   "tin": {
+    "amount": 9946000.0,
+    "field": "field_resource_tin",
+    "full_scale": 65535
+   }
+  },
+  "seed": 1
+ }
+}
