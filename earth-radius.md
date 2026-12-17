@@ -818,6 +818,56 @@ As context, Frye et al. 2023 put Earth's land at 40% plains, 24% hills and low t
 world, by the fitted inside-spread rule, gives 28% / 53% / 20%. No erosion setting was changed
 and no world was run.
 
+### Smoother plains
+
+From 2026-12-16 (Task 5c), seed 42, `n` = 785, same command line and check as above. Neighbour
+spread is the SD of height over a cell and its six neighbours; real land is the 30 random tiles
+of the section above, weighted by side.
+
+**Why the plains were rough.** On run 5 the drop from each cell to its receiver matched the
+stream-power steady state, L·sqrt(U(1+G)/(K k Q^m)) on the rain-weighted discharge, at a median
+of 0.93 (10–90%: 0.84–1.31). So the roughness is steady-state relief between rivers and divides,
+not crust left over and not the rivers: spread hardly changes with drainage area (38 m on
+headwater cells, 28 m on the largest rivers). 54% of dry land is at exactly the craton floor and
+under 500 m, three quarters of the plains. With slope exponent 2, relief goes as sqrt(U/K), so the
+floor raised from 20 to 40 in Task 5 made those plains 1.41 times rougher. Only land buried by
+basin fill (5%) was as smooth as real plains. Hillslope diffusion has a 2,000 Myr time scale
+across a 10 km cell, so it smooths nothing. Dry land is rougher than wet (88 m median under 250 mm,
+16 m over 2,000 mm), as Q^(-0.45) says, but rain was left alone.
+
+**What-ifs**, scaling heights by sqrt(U'/U) with seed 42's uplift rebuilt without a floor,
+predicted both runs within 1% at the median.
+
+| | 5 (before) | 6: floor 12 | 7: floor 15, K 6.6e-8 (kept) |
+|---|--:|--:|--:|
+| minutes | 42.1 | 43.7 | 44.0 |
+| passes, last pass's mean change, m | 3, 19.8 | 3, 18.2 | 3, 17.9 |
+| highest peak, m (6,000–10,000) * | 10,432 | **10,899** | 10,173 |
+| mean land height, m (400–1,000) | 481 | **386** | **379** |
+| SD of land heights, m (500–1,000) | 640 | 624 | 593 |
+| total river flow, km³/yr * | 58,497 | 57,284 | 57,315 |
+| largest river, km³/yr * | 1,198 | 1,160 | 1,183 |
+| land cells with a river * | 9.5% | 9.4% | 9.4% |
+| rain jumps, wettest 1% (mm), rainfall check * | 0.2%, 3,997, 0.610 | 0.2%, 3,991, 0.611 | 0.2%, 3,994, 0.611 |
+| Köppen B | 30.7% | 31.7% | 31.8% |
+| spread, all land, 10/25/50/75/90 (real 5.7/9.4/20.8/61.7/144) | 14.5/22.0/37.5/70.6/118 | 8.3/12.9/24.3/51.1/110 | 8.8/13.6/25.1/51.4/105 |
+| spread, under 500 m (real 5.3/8.1/13.7/30.0/61.9) | 12.6/18.8/27.9/43.2/64.4 | 7.6/11.4/18.6/33.4/52.1 | 8.0/12.1/**19.5**/34.1/52.8 |
+| spread, over 1,500 m (real 24.5/36.0/64.4/159/231) | 114/157/239/340/446 | 126/174/254/349/455 | 127/174/250/340/441 |
+| valley floor, share of dry land (fitted rules; tiles about 13%) | 6.0% | 8.5% | 8.25% |
+| wetland, salt flat | 12.2%, 1.89% | 7.8%, 1.82% | 7.7%, 1.62% |
+
+- **Run 7 is the best world** and is now `C:/Projects/Data/world_42_e`; run 5 moved to
+  `world_42_e_run5`, run 6 is `world_42_e_try1`.
+- Plains are now 1.42 times real at the median (the aim was 1.5 or less). The craton floor is 15
+  and `coal_max_uplift` 75 (the 5x tie); K is 6.6e-8.
+- Run 6's peak rose 470 m in one hyperarid range in its last pass, though the 99.9th percentile
+  did not move. K x1.1 brought run 7 under run 5's peak.
+- Mean land height gives way, at 379 m (aim 400). Floor share rose from 6.0% to 8.25%, still
+  well under the tiles' 13%. The top of the distribution and the high ground were not touched:
+  real land over 1,500 m is mostly smooth plateau, which steady-state erosion does not make.
+- **The wetland cutoff moved to 25.33,** 6.5% of land on run 7 (5% at 26.52, 8% at 24.48).
+- `scripts/check_earth.py` now reports the spread percentiles beside real land.
+
 ### What building it would take
 
 By simulating at 1 km:

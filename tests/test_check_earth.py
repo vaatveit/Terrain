@@ -138,6 +138,53 @@ def test_the_baseline_gives_land_share_and_minerals(made_up):
     assert m["mineral_tin"] == pytest.approx(share / base_share)
 
 
+def test_neighbour_spread_percentiles_are_reported(made_up):
+    """Dry land between 56 S and 60 N, as Task 10b Part 4 measured it: all of it, under
+    500 m and over 1,500 m, each at the 10th to 90th percentiles."""
+    from terrain import shares
+    g, fields, meta = made_up
+    land = fields["land_mask"].astype(bool)
+    lake = np.zeros(g.cell_count, dtype=np.uint8)
+    lake[np.flatnonzero(land)[:5]] = 1
+    m = check_earth.measure(g, {**fields, "lake_mask": lake}, meta)
+    z = fields["elevation"].astype(np.float64)
+    sp = shares.neighbour_spread_m(z, g.neighbours)
+    lat = np.asarray(g.lat, dtype=np.float64)
+    dry = land & ~lake.astype(bool) & (lat >= -56.0) & (lat <= 60.0)
+    for kind, sel in (("all", dry), ("below_500m", dry & (z < 500.0)),
+                      ("above_1500m", dry & (z > 1500.0))):
+        for p in check_earth.SPREAD_PCTS:
+            assert m[f"spread_{kind}_p{p}"] == pytest.approx(np.percentile(sp[sel], p)), (kind, p)
+    assert check_earth.SPREAD_PCTS == (10, 25, 50, 75, 90)
+    # The real land it is read against: Task 10b Part 4, 30 random tiles weighted by side.
+    assert check_earth.REAL_SPREAD_M["below_500m"] == (5.3, 8.1, 13.7, 30.0, 61.9)
+    assert check_earth.REAL_SPREAD_M["all"] == (5.7, 9.4, 20.8, 61.7, 144.2)
+    assert check_earth.REAL_SPREAD_M["above_1500m"] == (24.5, 36.0, 64.4, 159.4, 230.7)
+    # Reported, never judged: it is not a target.
+    assert not any(k.startswith("spread_") for k in check_earth.TARGETS)
+    text = check_earth.report(m)
+    rows = [line for line in text.splitlines() if line.lstrip().startswith("spread,")]
+    assert len(rows) == 3
+    below = next(r for r in rows if "under 500" in r)
+    assert f"{m['spread_below_500m_p50']:.1f}" in below and "13.7" in below
+
+
+def test_spread_without_a_lake_mask_counts_all_land(made_up):
+    from terrain import shares
+    g, fields, meta = made_up
+    m = check_earth.measure(g, fields, meta)
+    land = fields["land_mask"].astype(bool)
+    lat = np.asarray(g.lat, dtype=np.float64)
+    sp = shares.neighbour_spread_m(fields["elevation"], g.neighbours)
+    dry = land & (lat >= -56.0) & (lat <= 60.0)
+    assert m["spread_all_p50"] == pytest.approx(np.percentile(sp[dry], 50))
+    # Flat land at 100 m has nothing over 1,500 m: a class with no cells is nan.
+    empty = dict(fields, elevation=np.where(land, 100.0, -3000.0).astype(np.float32))
+    m = check_earth.measure(g, empty, meta)
+    assert math.isnan(m["spread_above_1500m_p50"])
+    assert "spread" in check_earth.report(m)
+
+
 # Spec row label -> key in TARGETS. A new row in the spec's table fails the test below
 # until it is encoded.
 ROWS = {

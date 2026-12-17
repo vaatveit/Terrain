@@ -56,14 +56,19 @@ def earth() -> Scale:
         # spikes/earth_radius.py: BOUNDARY_THICKNESS and UPLIFT.
         plates=plates.PlateParams(convergent_thickening_km=15.0, divergent_thinning_km=8.0,
                                   u_max_m_per_myr=1200.0,
-                                  # Tuned on seed 42 at n=785 (earth-radius.md, "Erosion
-                                  # tuned at Earth size"): 20 left mean land height at 372 m.
-                                  craton_floor_m_per_myr=40.0),
+                                  # Seed 42 at n=785 (earth-radius.md, "Smoother plains"):
+                                  # the plains are steady-state relief on floor uplift, which
+                                  # goes as sqrt(U/K). 40 made them twice as rough as real
+                                  # land (median spread under 500 m 27.9 m against 13.7);
+                                  # 15, with K 6.6e-8, gives 19.5 and mean land 379 m.
+                                  craton_floor_m_per_myr=15.0),
         # D and max_subsidence_m from spikes/earth_radius.py LEM. n and m from the design:
         # slope exponent 2, theta 0.45 kept. Deposition at the small planet's 0.5 fills the
         # troughs beside the belts (5.8% of starting land sank without it, 0.4% with it), but
         # doubled the peaks, so K rose from the design's 1.14e-8 to 6e-8. Seed 42, n=785.
-        lem=stage2.LemParams(n=2.0, m=0.9, K=6e-8, D=0.05, G=0.5, max_subsidence_m=1500.0),
+        # 6.6e-8 (x1.1) with the craton floor at 15 holds the highest peak at 10,173 m; at 6e-8
+        # with floor 12 one dry range rose to 10,899.
+        lem=stage2.LemParams(n=2.0, m=0.9, K=6.6e-8, D=0.05, G=0.5, max_subsidence_m=1500.0),
         # Rain from the design, Part 2: rain lost per metre of climb from real air's water
         # scale height, the land mean anchored at 800 mm. Drift 30 km, the one setting that
         # passed every check in spikes/earth_rain.py (earth-radius.md). Half the drift spreads
@@ -82,15 +87,15 @@ def earth() -> Scale:
         glacial=glacial.GlacialParams(K=2e-2, slope_baseline_km=120.0,
                                       min_flux_km3_per_yr=1e-2, max_incision_per_step_m=25.0),
         # spikes/earth_radius.py: HYDROLOGY. The wetland cutoff from the tuned world's own
-        # wetness (run 5, rain aloft): 24.65 puts wetland on 6.5% of land (Earth 5-8%), where
-        # run 4's 22.3 gave 12.2% and 17 gave 33.2%.
+        # wetness (Task 5c run 2, smoother plains): 25.33 puts wetland on 6.5% of land (Earth
+        # 5-8%), where 24.65 (from run 5) gave it 7.7%; on run 5, 22.3 gave 12.2%.
         hydrology=hydrology.HydrologyParams(endorheic_margin_m=5.0,
                                             channel_threshold_km3_per_yr=0.5,
-                                            min_lake_area_km2=400.0, wetland_wetness=24.65),
+                                            min_lake_area_km2=400.0, wetland_wetness=25.33),
         # The uplift cutoffs keep their place against the uplift range, as on the small
         # planet (design, Part 1): coal at 5 x the craton floor, old belts at 0.3 x the
         # ceiling, and limestone buried by sinking faster than 0.03 x the ceiling.
-        minerals=minerals.MineralParams(coal_max_uplift=200.0, old_belt_max_uplift=360.0),
+        minerals=minerals.MineralParams(coal_max_uplift=75.0, old_belt_max_uplift=360.0),
         lithology=lithology.LithologyParams(carbonate_max_sinking=36.0),
         max_passes=6, settle_m=40.0)
 

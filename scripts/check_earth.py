@@ -22,6 +22,10 @@ How each is measured, as in spikes/earth_rain.py where that script has the same 
     floor of rivers draining >= 1,000 km^2      floor share whose river drains that much
     rainfall check                              land median / land mean of the year's rain
 
+Reported, not judged: neighbour spread (`shares.neighbour_spread_m`, the SD of height over
+a cell and its neighbours) at the 10th to 90th percentiles, on dry land between 56 S and
+60 N, for all of it, under 500 m and over 1,500 m, beside the same on real land.
+
 Run:  .venv\\Scripts\\python.exe scripts\\check_earth.py data/world_42_e
       .venv\\Scripts\\python.exe scripts\\check_earth.py data/world_42_e
             --baseline C:\\Projects\\Data\\world_42_v3 --minutes 64
@@ -39,7 +43,7 @@ import numpy as np
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-from terrain import climate, export, hydrology, koppen  # noqa: E402
+from terrain import climate, export, hydrology, koppen, shares  # noqa: E402
 
 INF = math.inf
 
@@ -98,6 +102,17 @@ RESOURCE_SCORE = 0.1
 MINERAL_BOUNDS = (0.5, 2.0)   # coverage against the small planet's, with the same seed
 SHARE_FULL = 65535            # u16 shares: parts of 65,535
 BIG_RIVER_KM2 = 1000.0        # SHIFT (2024): floodplains of rivers draining this or more
+
+# Neighbour spread, reported beside real land. Dry land in this band of latitude, by the
+# cell's own height (Task 10b Part 4, scripts/fit_shares.py WORLD_LAT and its classes).
+SPREAD_LAT = (-56.0, 60.0)
+SPREAD_PCTS = (10, 25, 50, 75, 90)
+SPREAD_KINDS = {"all": "spread, all dry land", "below_500m": "spread, land under 500 m",
+                "above_1500m": "spread, land over 1,500 m"}
+# The 30 random land tiles of Task 10b, weighted by side of the continent, metres.
+REAL_SPREAD_M = {"all": (5.7, 9.4, 20.8, 61.7, 144.2),
+                 "below_500m": (5.3, 8.1, 13.7, 30.0, 61.9),
+                 "above_1500m": (24.5, 36.0, 64.4, 159.4, 230.7)}
 
 
 def land_edges(neighbours, land):
@@ -183,6 +198,8 @@ def measure(grid, fields, meta, baseline=None) -> dict[str, float]:
         out["big_river_floor_share"] = float((area * floor)[land & big].sum() / land_area)
     # "floor_vs_tiles" stays nan until the rules fitted to real tiles exist (Part 4).
 
+    out.update(spread_percentiles(grid, fields))
+
     out["land_fraction"] = float(land_area / area.sum())
     if baseline is not None:
         base_land = np.asarray(baseline["land_mask"]).astype(bool)
@@ -196,6 +213,26 @@ def measure(grid, fields, meta, baseline=None) -> dict[str, float]:
             share = area[land & _covered(fields[key])].sum() / land_area
             base = area[base_land & _covered(baseline[key])].sum() / base_area
             out["mineral_" + key[len("resource_"):]] = float(share / base) if base > 0 else nan
+    return out
+
+
+def spread_percentiles(grid, fields) -> dict[str, float]:
+    """`spread_<kind>_p<pct>` for SPREAD_KINDS and SPREAD_PCTS, nan for an empty class.
+
+    Dry land is land less lakes when the world has a lake mask."""
+    z = np.asarray(fields["elevation"], dtype=np.float64)
+    land = np.asarray(fields["land_mask"]).astype(bool)
+    if fields.get("lake_mask") is not None:
+        land &= ~np.asarray(fields["lake_mask"]).astype(bool)
+    lat = np.asarray(grid.lat, dtype=np.float64)
+    dry = land & (lat >= SPREAD_LAT[0]) & (lat <= SPREAD_LAT[1])
+    sp = shares.neighbour_spread_m(z, grid.neighbours)
+    out = {}
+    for kind, sel in (("all", dry), ("below_500m", dry & (z < 500.0)),
+                      ("above_1500m", dry & (z > 1500.0))):
+        v = sp[sel]
+        for p in SPREAD_PCTS:
+            out[f"spread_{kind}_p{p}"] = float(np.percentile(v, p)) if v.size else math.nan
     return out
 
 
@@ -245,6 +282,15 @@ def report(m) -> str:
                  else f"NOT SETTLED (limit {settle:g} m)")
         lines.append(f"erosion: {m['passes_run']:.0f} passes, the last moved land "
                      f"{dz:.1f} m on average: {state}")
+    if any(k.startswith("spread_") for k in m):
+        head = "/".join(map(str, SPREAD_PCTS))
+        lines.append(f"neighbour spread, m, dry land {-SPREAD_LAT[0]:g} S to {SPREAD_LAT[1]:g} N, "
+                     f"percentiles {head} (reported; real = 30 random land tiles):")
+        for kind, label in SPREAD_KINDS.items():
+            world = " ".join(f"{m.get(f'spread_{kind}_p{p}', math.nan):6.1f}"
+                             for p in SPREAD_PCTS)
+            real = " ".join(f"{v:6.1f}" for v in REAL_SPREAD_M[kind])
+            lines.append(f"    {label:28s} {world}   real {real}")
     minerals = sorted(k for k in m if k.startswith("mineral_"))
     if minerals:
         lo, hi = MINERAL_BOUNDS
