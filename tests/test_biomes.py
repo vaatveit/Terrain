@@ -280,3 +280,20 @@ def test_a_desert_river_has_green_banks():
     assert (desert[[0, 1, 5, 6]] == biomes.SUBTROPICAL_DESERT).all()
     assert not (run(3000.0, river) == biomes.RIPARIAN).any()
     assert not (run(100.0, river * 0.3) == biomes.RIPARIAN).any(), "1.5 m is a stream"
+
+
+def test_a_riparian_mask_replaces_the_width_rule():
+    """At Earth size riparian is dry country whose floor share is at least half, given as a
+    mask; the river width and its banks then play no part."""
+    n = 7
+    cell = np.arange(n)
+    nbr = np.stack([cell - 1, np.where(cell + 1 < n, cell + 1, -1)], axis=1)
+    river = np.where(cell == 3, 5.0, 0.0)                  # would make 2..4 riparian
+    mask = np.isin(cell, [0, 5])
+    run = lambda rain: biomes.classify(
+        np.full(n, 26.0), np.full(n, rain), np.ones(n, bool), river_width_m=river,
+        neighbours=nbr, riparian=mask)
+    desert = run(100.0)
+    assert (desert[[0, 5]] == biomes.RIPARIAN).all()
+    assert (desert[[1, 2, 3, 4, 6]] == biomes.SUBTROPICAL_DESERT).all()
+    assert not (run(3000.0) == biomes.RIPARIAN).any(), "only in dry country"

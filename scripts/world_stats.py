@@ -99,17 +99,18 @@ def main():
     ap.add_argument("--json", help="also write the table to this file")
     args = ap.parse_args()
 
-    from generate_world import load_or_build
+    from generate_world import load_world_grid
 
     table = {}
     for w in args.worlds:
         path = pathlib.Path(w) / "world.npz"
-        with np.load(path, allow_pickle=False) as d:
-            if args.hash:
+        if args.hash:
+            with np.load(path, allow_pickle=False) as d:
                 print(field_hash({k: d[k] for k in d.files if k.startswith("field_")}), w)
-                continue
-            n = int(d["_n"])
-        table[pathlib.Path(w).name] = stats(*export.load_native(path, grid=load_or_build(n),
+            continue
+        # At the radius the world was made at: areas and distances are in its kilometres.
+        grid = load_world_grid(w)
+        table[pathlib.Path(w).name] = stats(*export.load_native(path, grid=grid,
                                                                      monthly=False))
     if not table:
         return

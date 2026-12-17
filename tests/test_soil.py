@@ -54,3 +54,37 @@ def test_every_dry_land_cell_has_a_soil():
     assert s.dtype == np.uint8
     assert (s[~bare] > 0).all() and (s[bare] == 0).all()
     assert set(soil.NAMES) == set(soil.COLOURS) == set(np.unique(s).tolist())
+
+
+def test_steep_share_decides_thin_soil_when_given():
+    """At Earth size a cell's slope is a 10 km average; the share of steep ground outside
+    the floor says better whether soil stays. Half or more of it steep is THIN, whatever the
+    slope."""
+    n = 6
+    steep = np.array([0.0, 0.49, 0.5, 0.9, 1.0, 0.2])
+    slope = np.array([0.4, 0.4, 0.0, 0.01, 0.3, 0.0])        # steep cells, then gentle ones
+    args = {k: np.full(n, v) for k, v in PLAIN.items()}
+    args["slope"] = slope
+    got = soil.classify(**args, steep_share=steep)
+    assert got.tolist() == [soil.LOAM, soil.LOAM, soil.THIN, soil.THIN, soil.THIN, soil.LOAM]
+    # Without it, slope decides as before.
+    assert soil.classify(**args).tolist() == [soil.THIN, soil.THIN, soil.LOAM, soil.LOAM,
+                                              soil.THIN, soil.LOAM]
+    # The earlier rules still come first.
+    args["sediment_m"] = np.full(n, 5.0)
+    assert (soil.classify(**args, steep_share=steep) == soil.ALLUVIUM).all()
+
+
+def test_a_cold_steep_cell_has_thin_soil():
+    """A cell above the tree line is nearly all cold ground, so its `share_steep` is about 0.
+    Its soil still reads how steep the ground outside the floor is, cold or not: the
+    steep fraction before cold is taken out (`shares.steep_fraction`)."""
+    from terrain import shares
+
+    rules = shares.ShareRules.fitted()
+    z, spread, f = np.array([3000.0]), np.array([900.0]), np.array([0.05])
+    gentle, steep, cold = shares.split_dry_ground(z, spread, f, np.array([2.0]), rules)
+    assert cold[0] > 0.9 and steep[0] < 0.01
+    args = {k: np.full(1, v) for k, v in {**PLAIN, "temperature_c": -5.0}.items()}
+    got = soil.classify(**args, steep_share=shares.steep_fraction(z, spread, rules))
+    assert got[0] == soil.THIN, soil.NAMES[int(got[0])]

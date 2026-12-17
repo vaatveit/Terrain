@@ -28,15 +28,23 @@ import numpy as np
 
 # 1: twelve monthly rows of temperature and rainfall, and no `_format` key.
 # 2: the four seasons they were interpolated from. `load_native` rebuilds the months.
+# 3: format 2 plus the land shares inside each cell (`shares.compute`); Earth-size worlds.
 FORMAT = 2
+FORMAT_SHARES = 3
 
 
-def save_native(path, grid, fields: dict, seed: int, params: dict = None):
-    """Field arrays plus the little that is needed to rebuild the grid."""
+def save_native(path, grid, fields: dict, seed: int, params: dict = None, shares: dict = None):
+    """Field arrays plus the little that is needed to rebuild the grid.
+
+    `shares`, the fields of `shares.compute`, are stored as fields too and make the file
+    format 3; without them it is format 2, as before they existed.
+    """
     path = pathlib.Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {f"field_{k}": np.asarray(v) for k, v in fields.items()}
-    payload["_format"] = np.int64(FORMAT)
+    for k, v in (shares or {}).items():
+        payload[f"field_{k}"] = np.asarray(v)
+    payload["_format"] = np.int64(FORMAT_SHARES if shares else FORMAT)
     payload["_n"] = np.int64(grid.n)
     payload["_radius_km"] = np.float64(grid.radius_km)
     payload["_seed"] = np.int64(seed)
@@ -62,14 +70,21 @@ def load_native(path, grid=None, monthly=True):
     """Reload field arrays and rebuild the grid from n. Returns (grid, fields, meta).
 
     Pass `grid` to supply one already in hand -- rebuilding at n=785 is minutes of work,
-    and a caller with the cached grid on disk should not pay it twice. `monthly=False` skips
-    rebuilding the twelve monthly rows, 600 MB at n=785, for a caller that reads neither.
+    and a caller with the cached grid on disk should not pay it twice. A grid whose radius
+    is not the one the archive records is refused: every area and distance would be in the
+    wrong kilometres. An archive that records no radius takes the grid it is given.
+    `monthly=False` skips rebuilding the twelve monthly rows, 600 MB at n=785, for a caller
+    that reads neither.
     """
     from terrain.grid import build_goldberg
 
     d = np.load(path, allow_pickle=False)
     if grid is None:
         grid = build_goldberg(int(d["_n"]), radius_km=float(d["_radius_km"]))
+    elif "_radius_km" in d.files and not np.isclose(grid.radius_km, float(d["_radius_km"]),
+                                                    rtol=1e-9):
+        raise ValueError(f"{path}: the grid given has radius {grid.radius_km:,.3f} km, but the "
+                         f"world was made at {float(d['_radius_km']):,.3f} km")
     fields = {k[len("field_"):]: d[k] for k in d.files if k.startswith("field_")}
     if monthly:
         _rebuild_months(fields)
@@ -104,9 +119,13 @@ def export_world(out_dir, grid, elevation, land_mask, seed, *, slope=None,
                  fossil_rift_dist_km=None, craton=None,
                  rock=None, sediment_m=None, soil=None, paleolatitude_100myr_deg=None,
                  crust_thickness=None, uplift=None, is_continental=None,
-                 resources=None, resource_amounts=None,
+                 resources=None, resource_amounts=None, shares=None, share_rules=None,
                  params=None, metrics_summary=None) -> ExportResult:
-    """Write the native archive and the manifest."""
+    """Write the native archive and the manifest.
+
+    `shares` is the dict of `shares.compute` and `share_rules` the `ShareRules` it was made
+    with. Given, the archive is format 3 and the manifest records them under "shares".
+    """
     out_dir = pathlib.Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     files = {}
@@ -203,7 +222,8 @@ def export_world(out_dir, grid, elevation, land_mask, seed, *, slope=None,
         fields[f"resource_{name}"] = as_u16(score)
     if export_monthly:
         _rebuild_months(fields)
-    files["native"] = str(save_native(out_dir / "world.npz", grid, fields, seed, params))
+    files["native"] = str(save_native(out_dir / "world.npz", grid, fields, seed, params,
+                                      shares=shares))
 
     manifest = {
         "grid": {"n": int(grid.n), "cells": int(grid.cell_count),
@@ -223,6 +243,8 @@ def export_world(out_dir, grid, elevation, land_mask, seed, *, slope=None,
         manifest["resources"] = {
             name: {"field": f"field_resource_{name}", "full_scale": 65535,
                    "amount": (resource_amounts or {}).get(name)} for name in resources}
+    if shares:
+        manifest["shares"] = _share_manifest(grid, land_mask, lake_mask, shares, share_rules)
     if lakes is not None:
         # field_lake_id indexes this table. Without it the ids are bare labels and the
         # per-lake quantities -- spill point, inflow, whether it is terminal -- are lost.
@@ -234,3 +256,27 @@ def export_world(out_dir, grid, elevation, land_mask, seed, *, slope=None,
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, default=str))
     files["manifest"] = str(out_dir / "manifest.json")
     return ExportResult(out_dir, files, manifest)
+
+
+def _share_manifest(grid, land_mask, lake_mask, shares, rules):
+    """The rules the shares were made with, the tiles those were fitted on (None for rules
+    that are not the fitted ones), and the share of dry land (land, not lake) in each kind,
+    by area."""
+    from terrain import shares as shares_mod
+
+    rules = rules or shares_mod.ShareRules()
+    fitted = json.loads(shares_mod.FITTED_RULES_PATH.read_text(encoding="utf-8"))
+    is_fitted = rules == shares_mod.ShareRules.fitted()
+    dry = np.array(land_mask, dtype=bool)          # a copy: the caller's mask stays as it is
+    if lake_mask is not None:
+        dry &= ~np.asarray(lake_mask, dtype=bool)
+    area = grid.area.astype(np.float64)[dry]
+    total = area.sum()
+    land_share = {k: (float((area * shares[f"share_{k}"][dry].astype(np.float64)).sum()
+                            / 65535.0 / total) if total > 0 else 0.0)
+                  for k in shares_mod.KINDS}
+    return {"rules": dataclasses.asdict(rules),
+            "rules_file": "terrain/share_rules.json" if is_fitted else None,
+            "fit_tiles": [t["name"] for t in fitted["fit_tiles"]] if is_fitted else None,
+            "land_share": land_share,
+            "land_share_of": "dry land (land, not lake), by area"}

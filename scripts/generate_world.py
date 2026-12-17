@@ -1,10 +1,12 @@
 """Run the whole pipeline and export a world.
 
 Stages 0-9 end to end: grid, tectonic crust, landscape evolution coupled with climate,
-glacial erosion, hydrology, biomes, export. The output is the native mesh archive;
-scripts/render_world.py turns it into a picture.
+glacial erosion, hydrology, land shares (Earth size only), biomes, soil, export. The output
+is the native mesh archive; scripts/render_world.py turns it into a picture.
 
-Run:  .venv\\Scripts\\python.exe scripts\\generate_world.py --n 256 --out data/world01
+Run:  .venv\\Scripts\\python.exe scripts\\generate_world.py --n 256 --size small --out data/world01
+      (the 100 m-cell planet; without --size small it is Earth size, which is fitted and
+      judged at --n 785 only)
 """
 
 import argparse
@@ -20,7 +22,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from terrain import (  # noqa: E402
     biomes, climate, coupled, export, flow, glacial, hydrology, koppen, lithology, metrics,
-    minerals, plates, soil, stage1, stage2,
+    minerals, plates, scale, shares, soil, stage1,
 )
 from terrain.grid import Grid, build_goldberg, radius_for_cell_km  # noqa: E402
 
@@ -36,17 +38,79 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 SRTM = {"basin_theta_median": 0.290, "hack_h": 0.513}
 
 
-def load_or_build(n):
+def load_or_build(n, radius_km=None):
+    """The grid at `n`: 100 m cells, or stretched to `radius_km` if given.
+
+    Only the 100 m grid is cached. Another radius is the same mesh with its distances and
+    areas scaled, as spikes/earth_radius.py `load_grid` does, so it needs no second file.
+    """
     # The radius is in the filename because it is no longer Earth's: a cached grid built
     # before the rescale has the same n and a 98x larger sphere, and would be loaded
     # silently. Everything downstream would then be tuned for the wrong world.
     cached = ROOT / "data" / f"grid_n{n}_r{radius_for_cell_km(n) * 1000:.0f}m.npz"
     if cached.exists():
-        return Grid.load(cached)
-    g = build_goldberg(n, verbose=True)
-    cached.parent.mkdir(parents=True, exist_ok=True)
-    g.save(cached)
-    return g
+        g = Grid.load(cached)
+    else:
+        g = build_goldberg(n, verbose=True)
+        cached.parent.mkdir(parents=True, exist_ok=True)
+        g.save(cached)
+    if radius_km is None:
+        return g
+    f = radius_km / g.radius_km
+    return dataclasses.replace(
+        g, radius_km=radius_km,
+        arc_dist=(g.arc_dist * f).astype(g.arc_dist.dtype),
+        edge_len=(g.edge_len * f).astype(g.edge_len.dtype),
+        area=(g.area * f * f).astype(g.area.dtype))
+
+
+def recorded_radius_km(world_dir):
+    """The radius a saved world was made at, as `load_or_build` takes it: None for 100 m cells.
+
+    Read from the archive's `_radius_km`, or from the manifest's `grid.radius_km` when the
+    archive records none. The archive comes first because it is the world itself; a manifest
+    can be copied in from another. A radius equal to the 100 m-cell one for that n is the
+    small planet, and so is a world that records none.
+    """
+    world_dir = pathlib.Path(world_dir)
+    with np.load(world_dir / "world.npz", allow_pickle=False) as d:
+        n = int(d["_n"])
+        radius = float(d["_radius_km"]) if "_radius_km" in d.files else None
+    manifest = world_dir / "manifest.json"
+    if radius is None and manifest.exists():
+        radius = json.loads(manifest.read_text()).get("grid", {}).get("radius_km")
+    if radius is None or np.isclose(radius, radius_for_cell_km(int(n)), rtol=1e-9):
+        return None
+    return float(radius)
+
+
+# The grid Earth size is fitted and judged at: the share rules are fitted to 9.81 km
+# hexagons, and the three checked worlds are n=785.
+EARTH_N = 785
+
+
+def grid_warning(size, n):
+    """The warning printed for Earth size at a grid other than `EARTH_N`, or None."""
+    if size.name == "small" or n == EARTH_N:
+        return None
+    return (f"WARNING: Earth size at n={n} has cells about {9.81 * EARTH_N / n:.0f} km apart. "
+            f"The land-share rules are fitted to 9.81 km cells and Earth size is checked at "
+            f"n={EARTH_N} only, so nothing is known of how good this world is.")
+
+
+def default_out_dir(size, n, seed):
+    """Where a world goes without --out. Earth size has its own name, so a command without
+    --size or --out does not replace a small world made before --size existed."""
+    name = f"world_n{n}_s{seed}" + ("" if size.name == "small" else f"_{size.name}")
+    return ROOT / "data" / name
+
+
+def load_world_grid(world_dir):
+    """The grid a saved world was made on, at the radius it records."""
+    world_dir = pathlib.Path(world_dir)
+    with np.load(world_dir / "world.npz", allow_pickle=False) as d:
+        n = int(d["_n"])
+    return load_or_build(n, recorded_radius_km(world_dir))
 
 
 # Named bundles of the world-shape flags. A flag passed explicitly beats the preset, and
@@ -127,8 +191,8 @@ PRESETS = {
 }
 
 
-def plate_params_for(plate_count, separation_deg, belt_width):
-    """PlateParams for the CLI's three plate knobs; anything left None keeps its default.
+def plate_params_for(plate_count, separation_deg, belt_width, base=None):
+    """PlateParams for the CLI's three plate knobs; anything left None keeps `base`'s value.
 
     The minimum separation follows the plate count unless given: 18 degrees was chosen for
     18 plates, and spacing on a sphere goes as 1/sqrt(count), so 30 plates get ~13.9. Left at
@@ -138,7 +202,7 @@ def plate_params_for(plate_count, separation_deg, belt_width):
     the two terms that make a range. Arc offset, rift shoulders and transforms are left
     alone: the sweep that chose the preset only measured those two.
     """
-    d = plates.PlateParams()
+    d = base or plates.PlateParams()
     count = d.plate_count if plate_count is None else plate_count
     if separation_deg is None:
         separation_deg = d.min_separation_deg * (d.plate_count / count) ** 0.5
@@ -155,7 +219,14 @@ def main():
     ap.add_argument("--n", type=int, default=256)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--steps", type=int, default=600)
-    ap.add_argument("--passes", type=int, default=3)
+    ap.add_argument("--passes", type=int, default=3,
+                    help="erosion passes, at least; an Earth-size world goes on, up to its "
+                         "size's limit, until a pass moves land by under its settling "
+                         "height. --steps is shared among these first passes, and any "
+                         "further pass is as long (default %(default)s)")
+    ap.add_argument("--size", choices=sorted(scale.SIZES), default="earth",
+                    help="planet size: 'earth' is radius 6,371 km, 'small' the 100 m-cell "
+                         "planet every stage default was tuned on (default %(default)s)")
     ap.add_argument("--preset", choices=sorted(PRESETS), default="earth",
                     help="named world shape; explicit flags below override it. 'continents' "
                          "gives several large landmasses with more mountain belts "
@@ -192,28 +263,42 @@ def main():
                          "readers that open world.npz directly (adds ~0.6 GB at n=785)")
     args = ap.parse_args()
 
+    # The first line says which size, because a command written before --size existed now
+    # builds an Earth-size world.
+    size = scale.get(args.size)
+    if size.name == "earth":
+        print(f"Earth size (radius {size.radius_km:,.0f} km); use --size small for the 100 m "
+              "world")
+    else:
+        print(f"Small size (100 m cells, radius {radius_for_cell_km(args.n):.1f} km)")
+    if (warning := grid_warning(size, args.n)) is not None:
+        print(warning)
+    # Read now, so a missing or broken rules file fails in seconds, not after erosion.
+    share_rules = shares.ShareRules.fitted() if size.name != "small" else None
+
     preset = PRESETS[args.preset]
 
     def pick(name):
         v = getattr(args, name)
         return preset.get(name) if v is None else v
 
-    crust_params = dataclasses.replace(crust_defaults, **{
+    crust_params = dataclasses.replace(size.crust, **{
         k: v for k in ("target_land_fraction", "continental_fraction", "crust_frequency",
                        "crust_octaves")
         if (v := pick(k)) is not None})
     plate_params = plate_params_for(pick("plate_count"), pick("plate_separation_deg"),
-                                    pick("belt_width"))
+                                    pick("belt_width"), base=size.plates)
 
     # One set of climate parameters for the coupled loop, the re-solve on the final coastline,
     # the month labels and the provenance record.
-    clim_params = climate.ClimateParams(wind_seed=args.seed)
+    clim_params = dataclasses.replace(size.climate, wind_seed=args.seed)
+    hyd_params = size.hydrology
 
-    out_dir = pathlib.Path(args.out or (ROOT / "data" / f"world_n{args.n}_s{args.seed}"))
+    out_dir = pathlib.Path(args.out or default_out_dir(size, args.n, args.seed))
     t_start = time.perf_counter()
 
     print(f"[0] grid n={args.n}")
-    grid = load_or_build(args.n)
+    grid = load_or_build(args.n, size.radius_km)
     print(f"    {grid.cell_count:,} cells, "
           f"{np.mean(grid.arc_dist[grid.neighbours >= 0]):.2f} km spacing")
 
@@ -229,26 +314,39 @@ def main():
           f"{grid.area[land & (crust.uplift > 20.0)].sum() / grid.area[land].sum():.1%} "
           f"of land uplifting > 20 m/Myr")
 
-    rock = lithology.build(grid, crust, crust.fossil, seed=args.seed,
+    rock = lithology.build(grid, crust, crust.fossil, size.lithology, seed=args.seed,
                            plate_params=plate_params)
     print("[1b] rocks: " + ", ".join(
         f"{lithology.NAMES[k]} {grid.area[rock == k].sum() / grid.area[land].sum():.0%}"
         for k in sorted(lithology.NAMES) if k != lithology.WATER))
 
-    print(f"[2-4] landscape evolution, {args.passes} passes coupled with climate")
+    # `passes` is the minimum. The size says how far beyond it to go and what counts as
+    # settled; a small world's limit is 3 and its settling height 0, which is exactly
+    # `passes` passes, as before. A --passes above the limit raises the limit.
+    max_passes = max(size.max_passes, args.passes)
+    if size.settle_m > 0:
+        print(f"[2-4] landscape evolution, {args.passes} to {max_passes} passes coupled with "
+              f"climate, until a pass moves land under {size.settle_m:.0f} m")
+    else:
+        print(f"[2-4] landscape evolution, {args.passes} passes coupled with climate")
     per_pass = max(1, args.steps // args.passes)
     cres = coupled.run(grid, crust.elevation, crust.uplift, is_ocean,
-                       passes=args.passes, steps_per_pass=per_pass, clim=clim_params,
-                       erodibility=lithology.erodibility(rock, grid.area, land),
-                       verbose=True)
+                       lem=size.lem, passes=args.passes, steps_per_pass=per_pass,
+                       clim=clim_params, hydro=hyd_params,
+                       erodibility=lithology.erodibility(rock, grid.area, land, size.lithology),
+                       verbose=True, max_passes=max_passes, settle_m=size.settle_m)
     z, clim = cres.elevation, cres.climate
     sediment = cres.sediment_m
-    print(f"    {cres.seconds:.0f} s, peaks {z[land].max():,.0f} m")
+    last_dz = cres.convergence[-1][1]
+    print(f"    {cres.seconds:.0f} s, {cres.passes} passes, peaks {z[land].max():,.0f} m")
+    if size.settle_m > 0 and last_dz > size.settle_m:
+        print(f"    NOT SETTLED: the last pass moved land {last_dz:.1f} m on average, "
+              f"against {size.settle_m:.0f} m")
 
     if not args.no_glacial:
         print("[5] glacial erosion")
         gres = glacial.erode(grid, z, clim.temperature_season, clim.precipitation_season,
-                             is_ocean)
+                             is_ocean, size.glacial)
         moved = np.abs(gres.elevation - z)
         print(f"    glaciated {gres.glaciated[land].mean():.1%} of land, "
               f"{moved[land & gres.glaciated].mean():.0f} m mean lowering under ice")
@@ -256,6 +354,10 @@ def main():
         sediment = np.maximum(sediment - np.maximum(z - gres.elevation, 0.0), 0.0)
         z = gres.elevation
     rock = lithology.relabel_sediment(rock, sediment)
+    # Starting land now more than 100 m below the sea, before the reflood lets the sea into
+    # some of it: troughs that sank where deposition should have filled them.
+    sunk = float(grid.area[crust.land_mask & (z < -100.0)].sum()
+                 / grid.area[crust.land_mask].sum())
 
     # The coastline is not a constant of the pipeline. Erosion -- glacial erosion above
     # all, which cuts below its own outlet -- leaves ground below the datum that is joined
@@ -289,21 +391,22 @@ def main():
     q = coupled.routed_discharge(grid, z, cres.discharge_weight, is_ocean)
     # And the lakes as they now lie, sized by the climate the erosion ended on.
     lakes = hydrology.analyse(grid, z, is_ocean, clim.precipitation_mm,
-                              clim.temperature_c).lake_mask
+                              clim.temperature_c, hyd_params).lake_mask
     clim = climate.compute_seasons(grid, z, land, clim_params, discharge=q, lake_mask=lakes)
     print(f"    land mean {clim.temperature_c[land].mean():.1f} C, "
           f"precip median "
-          f"{climate._area_median(clim.precipitation_mm, grid.area, land):,.0f} mm")
+          f"{climate._area_median(clim.precipitation_mm, grid.area, land):,.0f} mm, mean "
+          f"{np.average(clim.precipitation_mm[land], weights=grid.area[land]):,.0f} mm")
 
     # The ice that ships, on the coastline and climate that ship. Stage 5's own mask is of
     # the ice that did the carving, before the reflood.
     ice, ice_flux = glacial.ice_cover(grid, z, clim.temperature_season,
-                                      clim.precipitation_season, is_ocean)
+                                      clim.precipitation_season, is_ocean, size.glacial)
     print(f"    ice on {grid.area[ice].sum() / grid.area[land].sum():.1%} of land")
 
     print("[6] hydrology")
     hyd = hydrology.analyse(grid, z, is_ocean, clim.precipitation_mm, clim.temperature_c,
-                            temperature_season=clim.temperature_season,
+                            hyd_params, temperature_season=clim.temperature_season,
                             precipitation_season=clim.precipitation_season)
     endo = sum(1 for L in hyd.lakes if L["endorheic"])
     print(f"    {len(hyd.lakes)} lakes ({endo} endorheic), "
@@ -313,7 +416,6 @@ def main():
     fr = flow.route(z, grid.neighbours, grid.arc_dist, grid.area, is_ocean)
     slope = flow.ground_slope(fr, is_ocean)
     cell_km = float(np.mean(grid.arc_dist[grid.neighbours >= 0]))
-    hyd_params = hydrology.HydrologyParams()
     wetness = np.where(land, hydrology.wetness_index(
         fr.acc, slope, cell_km, clim.precipitation_mm,
         hydrology.potential_evapotranspiration(clim.temperature_c, hyd_params)),
@@ -325,18 +427,45 @@ def main():
         clim.precipitation_mm, clim.temperature_c, hyd_params)
     print(f"    salt flat on {grid.area[salt].sum() / grid.area[land].sum():.2%} of land")
 
+    # The land inside each cell: valley floor, gentle, steep and cold ground, height bands
+    # and climate zones. Earth size only, where a cell is 10 km across; a small world stays
+    # format 2. Made from the fields as they ship (the seasons are stored as float32), so
+    # scripts/check_earth.py can make them again from the archive alone. The receivers are
+    # the routing the hydrology ran on, `fr` above, which is also `flow_receiver`.
+    cell_shares = riparian = steep_share = None
+    if share_rules is not None and clim.temperature_season is not None:
+        print("[6b] land shares")
+        cell_shares = shares.compute(
+            grid, z, land, hyd.lake_mask, fr.rec, hyd.discharge,
+            np.asarray(clim.temperature_season, dtype=np.float32),
+            np.asarray(clim.precipitation_season, dtype=np.float32), clim.precipitation_mm,
+            share_rules, drainage_km2=fr.acc)
+        dry = land & ~hyd.lake_mask
+        floor = cell_shares["share_floor"].astype(np.float64)
+        # How steep the ground outside the floor is, cold ground included: share_steep has
+        # cold taken out, which leaves about none on a mountain above the tree line.
+        steep_share = np.where(dry, shares.steep_fraction(
+            z, shares.neighbour_spread_m(z, grid.neighbours), share_rules), 0.0)
+        # Riparian at Earth size: dry country with valley floor on half the cell or more.
+        riparian = dry & (floor >= 0.5 * shares.SHARE_FULL)
+        a = grid.area[dry].astype(np.float64)
+        part = {k: float((a * cell_shares[f"share_{k}"][dry]).sum() / a.sum()) / shares.SHARE_FULL
+                for k in shares.KINDS}
+        print("    " + ", ".join(f"{k} {v:.1%}" for k, v in part.items()) + " of dry land")
+
     print("[7] biomes")
     biome = biomes.classify(clim.temperature_c, clim.precipitation_mm, land, z, grid.lat,
                             lake_mask=hyd.lake_mask, ice_mask=ice,
                             temperature_season=clim.temperature_season,
                             precipitation_season=clim.precipitation_season, wetland=wetland,
                             salt_flat=salt,
-                            river_width_m=hyd.river_width_m, neighbours=grid.neighbours)
-    shares = biomes.summary(biome, grid.area, land)
-    print("    " + ", ".join(f"{n} {s:.0%}" for n, s in shares[:4]))
+                            river_width_m=hyd.river_width_m, neighbours=grid.neighbours,
+                            riparian=riparian)
+    biome_shares = biomes.summary(biome, grid.area, land)
+    print("    " + ", ".join(f"{n} {s:.0%}" for n, s in biome_shares[:4]))
 
     ground = soil.classify(land, hyd.lake_mask, ice, wetland, rock, sediment, slope,
-                           clim.temperature_c, clim.precipitation_mm)
+                           clim.temperature_c, clim.precipitation_mm, steep_share=steep_share)
     print("    soil: " + ", ".join(
         f"{soil.NAMES[k]} {grid.area[land & (ground == k)].sum() / grid.area[land].sum():.0%}"
         for k in soil.NAMES if (land & (ground == k)).any()))
@@ -441,28 +570,40 @@ def main():
         precipitation_mm=clim.precipitation_mm, temperature_c=clim.temperature_c,
         # The rivers that ship, for what they carry off a lode and drop downstream.
         flow_receiver=fr.rec, slope=slope, river_width_m=hyd.river_width_m), plate_params,
-        drawn=crust.plates))
+        size.minerals, drawn=crust.plates), size.minerals)
     print("    " + ", ".join(
         f"{name} on {grid.area[land & (score > 0.1)].sum() / grid.area[land].sum():.1%} "
         f"of land (peak {score.max():.2f})" for name, score in ore.items()))
 
     print(f"[9] export -> {out_dir}")
+
+    def record(p):
+        return scale.recorded(p, size)
+
     params = {
+        # Recorded for Earth only, so a small world's record is as it was before --size.
+        **({} if size.name == "small" else {"size": size.name}),
         # The one that RAN, not a fresh default -- the two now differ whenever a crust flag
         # is passed, and the provenance file is the only record of which world this is.
         # Plates likewise: they were a fresh default here until the plate flags existed.
         "preset": args.preset,
-        "crust": crust_params.__dict__, "plates": plate_params.__dict__,
-        "lem": stage2.LemParams().__dict__, "climate": clim_params.__dict__,
-        "glacial": None if args.no_glacial else glacial.GlacialParams().__dict__,
-        "hydrology": hydrology.HydrologyParams().__dict__,
-        "lithology": lithology.LithologyParams().__dict__,
-        "minerals": minerals.MineralParams().__dict__,
+        "crust": record(crust_params), "plates": record(plate_params),
+        "lem": record(size.lem), "climate": record(clim_params),
+        "glacial": None if args.no_glacial else record(size.glacial),
+        "hydrology": record(hyd_params),
+        "lithology": record(size.lithology),
+        "minerals": record(size.minerals),
         "minerals_invented": (
             "field_resource_iron rests on iron-formation provinces drawn from noise inside "
             "field_craton by minerals.invent_cratons. The model has none of its own."),
         "steps": args.steps, "passes": args.passes,
     }
+    if size.name != "small":
+        # How the erosion loop ended, for scripts/check_earth.py. Earth only, so a small
+        # world's record is as it was before the loop could run on.
+        params["erosion"] = {
+            "max_passes": max_passes, "settle_m": size.settle_m, "passes_run": cres.passes,
+            "last_pass_mean_dz_m": last_dz, "sunk_start_land_share": sunk}
     res = export.export_world(
         out_dir, grid, z, land, args.seed, slope=slope, drainage_km2=fr.acc,
         temperature_c=clim.temperature_c, precipitation_mm=clim.precipitation_mm,
@@ -483,11 +624,12 @@ def main():
         paleolatitude_100myr_deg=plates.paleolatitude(
             grid.xyz, crust.plates, 100.0).astype(np.float32),
         crust_thickness=crust.crust_thickness,
-        resources=ore, resource_amounts=minerals.MineralParams().amount,
+        resources=ore, resource_amounts=size.minerals.amount,
+        shares=cell_shares, share_rules=None if cell_shares is None else share_rules,
         params=params, metrics_summary=summary)
     for name, path in res.files.items():
-        size = pathlib.Path(path).stat().st_size / 1e6
-        print(f"    {name:10s} {size:8.1f} MB  {pathlib.Path(path).name}")
+        mb = pathlib.Path(path).stat().st_size / 1e6
+        print(f"    {name:10s} {mb:8.1f} MB  {pathlib.Path(path).name}")
 
     print(f"\ndone in {time.perf_counter() - t_start:.0f} s")
     print(json.dumps({k: v for k, v in res.manifest.items()

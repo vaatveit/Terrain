@@ -105,6 +105,11 @@ class ClimateParams:
     # Temperature
     t_equator_c: float = 27.0
     t_pole_c: float = -25.0
+    # Exponent of cos(latitude) in the annual profile. 1.5 is the small planet's and the
+    # default. Earth size uses 1.08: fitted to CRU CL 2.0 land temperatures (Task 5d), it
+    # also puts the zonal-mean sea within about 2 C of HadCRUT's open sea from 45 S to 45 N,
+    # where 1.5 ran 2-5 C cold at 25-45 degrees.
+    profile_power: float = 1.5
     lapse_rate_c_per_km: float = 6.5      # standard environmental lapse rate
     # Vertical exaggeration applied to the elevation THE LAPSE RATE READS, and to nothing
     # else. This is not physics and the docs say so in those words.
@@ -319,6 +324,19 @@ class ClimateParams:
     # inland. The raw number is almost entirely the coast-to-interior gradient. An earlier
     # version of this file reported 1.9-2.9x "rain shadows" that were nothing of the kind.
     orographic_coeff: float = 0.004
+    # Mean distance rain travels downwind between forming and landing, in REAL km. Unlike
+    # the other lengths in this class it does NOT scale with the radius: rain forms and
+    # falls over about 10-30 km on any planet. 0 lands it where it forms. See `drift_rain`.
+    rain_drift_km: float = 0.0
+    # Share of the drift that spreads equally to every neighbour instead of along the wind.
+    rain_drift_spread: float = 0.0
+    # The upper moisture layer (see `aloft_rain`). Share of the ocean's evaporation that
+    # rises into it, in the units of the surface source; 0 is off. And the distance over
+    # which it rains out to 1/e where air rises, in world km at the reference radius as
+    # `background_rainout_km` is; 0 is off too. Real water vapour stays aloft about nine
+    # days and travels thousands of km. Both are set for Earth size only (`scale.earth`).
+    aloft_share: float = 0.0
+    aloft_rainout_km: float = 0.0
     # Distance over which airborne moisture decays to 1/e, in the same units as
     # `continentality_scale_km` -- world km at the reference radius, so 8.33 here is 818 km
     # on Earth. It used to be a fraction lost per advection STEP, which is a length in CELLS
@@ -467,6 +485,10 @@ class ClimateParams:
     # rainfall runs off more efficiently than an even one. No anchor fixes that; see the
     # note on why the shape does not respond to tuning in `_advect_step`.
     target_median_precip_mm: float = 600.0
+    # Above 0, anchor the area-weighted land MEAN here instead, and the median target is
+    # unused. For Earth size, where fixing the median inflates the total: see the design
+    # docs/superpowers/specs/2026-12-15-earth-scale-terrain-design.md, Part 2.
+    target_mean_precip_mm: float = 0.0
 
 
 @dataclasses.dataclass
@@ -577,13 +599,13 @@ def daily_insolation(lat_deg, decl_deg):
 def equilibrium_temperature(grid, p: ClimateParams, decl_deg=0.0, mean_insol=None):
     """Sea-level temperature from latitude and the season: the profile all else departs from.
 
-    At `decl_deg = 0` this reproduces the original cos(lat)**1.5 profile exactly, so every
-    caller that does not care about seasons is unaffected. `t_equator_c` and `t_pole_c` go
-    on meaning the annual means they were calibrated as; see the note on clipping below for
-    why that survives.
+    At `decl_deg = 0` this reproduces the annual cos(lat)**profile_power profile exactly
+    (1.5 by default), so every caller that does not care about seasons is unaffected.
+    `t_equator_c` and `t_pole_c` go on meaning the annual means they were calibrated as; see
+    the note on clipping below for why that survives.
     """
     lat = np.radians(grid.lat.astype(np.float64))
-    annual = np.cos(lat) ** 1.5
+    annual = np.cos(lat) ** p.profile_power
     if decl_deg == 0.0 or p.seasonal_gain == 0.0:
         return p.t_pole_c + (p.t_equator_c - p.t_pole_c) * annual
 
@@ -1306,6 +1328,10 @@ def _advect_step(moisture, nbr, rev, out_w, lift_loss, retain, source, capacity,
     `out_w` spreads each parcel over several neighbours on the way -- rather than anything
     the rainout constants control. That is an argument for a moisture source standing IN the
     interior, and against tuning the ones that are already there.
+
+    At Earth size that source is now the upper layer, `aloft_rain`: moisture that crosses
+    the coast above the surface layer and its rainouts, so the path length that decays the
+    surface layer does not decay it. It is off on the small planet.
     """
     n = moisture.shape[0]
     k = nbr.shape[1]
@@ -1339,6 +1365,186 @@ def _advect_step(moisture, nbr, rev, out_w, lift_loss, retain, source, capacity,
         precip[i] = rained
         new_m[i] = total
     return new_m, precip
+
+
+@njit(cache=True, parallel=True)
+def drift_rain(precip, nbr, rev, out_w, fall, spread=0.0):
+    """Carry rain downwind before it lands: `fall` of what is aloft lands each hop.
+
+    The rest moves on through w = (1 - spread) * out_w + spread / degree. A row of w that
+    sums to less than one (calm air, where only the eddy share leaves) lands its shortfall
+    where it is, so no water is made or lost. A parcel takes (1 - fall) / fall hops on
+    average, so fall = 1 / (1 + drift / spacing) carries it `drift` on average.
+    """
+    n, k = nbr.shape
+    w = np.zeros((n, k), dtype=np.float64)
+    stay = np.zeros(n, dtype=np.float64)
+    for i in prange(n):
+        degree = 0
+        for s in range(k):
+            if nbr[i, s] >= 0:
+                degree += 1
+        row = 0.0
+        for s in range(k):
+            if nbr[i, s] >= 0:
+                w[i, s] = (1.0 - spread) * out_w[i, s] + spread / degree
+                row += w[i, s]
+        stay[i] = 1.0 - row if row < 1.0 else 0.0
+
+    landed = np.zeros(n, dtype=np.float64)
+    aloft = precip.astype(np.float64)
+    rest = np.empty(n, dtype=np.float64)
+    limit = 1e-12 * np.sum(aloft)
+    while np.sum(aloft) >= limit and limit > 0.0:
+        for i in prange(n):
+            landed[i] += fall * aloft[i]
+            rest[i] = (1.0 - fall) * aloft[i]
+            landed[i] += stay[i] * rest[i]
+        for i in prange(n):
+            incoming = 0.0
+            for s in range(k):
+                j = nbr[i, s]
+                t = rev[i, s]
+                if j < 0 or t < 0:
+                    continue
+                incoming += rest[j] * w[j, t]
+            aloft[i] = incoming
+    for i in prange(n):
+        landed[i] += aloft[i]
+    return landed
+
+
+# --------------------------------------------------------------------------------------
+# The upper moisture layer.
+#
+# The surface layer above has no aloft: what reaches an interior must ride the surface wind
+# from the coast through every rainout on the way, so the coast takes the water and the
+# interior gets the remainder of a remainder (`_advect_step` records the measurements). At
+# Earth size that left the 4.9 million km^2 basin of the seed-42 world at 500 mm against
+# 1,700 mm within 100 km of the sea, and its river at 440 km^3/yr where Earth's largest
+# carry thousands. Real water vapour stays aloft about nine days and travels thousands of
+# km before it falls. This layer is that: a share of the ocean's evaporation rises into it,
+# it travels on the same wind, and it rains out over `aloft_rainout_km`, faster where air
+# rises (`rainout_factor`). Nothing tops it up from below and there is no saturation cap:
+# it is linear, and in steady state it rains out exactly what rose into it.
+#
+# It is solved on a coarser grid of its own, ALOFT_N, and interpolated back. A field that
+# varies over thousands of km needs no 10 km cells, and on the fine grid its slow decay
+# took over 3,000 sweeps (50 s) a season without converging at n=785. At n=64 a cell is
+# about 110 km on Earth, the size of a weather model's.
+ALOFT_N = 64
+_ALOFT_MESHES = {}
+
+
+def _grid_frequency(grid):
+    """The Goldberg frequency n of a grid of 10 n^2 + 2 cells."""
+    return int(round(np.sqrt((grid.cell_count - 2) / 10.0)))
+
+
+def _aloft_mesh(grid):
+    """(coarse grid, nearest coarse cell of each cell, (N, 3) coarse cells and weights to
+    interpolate each cell from), or None when the grid is no finer than ALOFT_N.
+
+    Kept per mesh: a Goldberg grid is fixed by its frequency, and the radius only scales it.
+    """
+    from scipy.spatial import cKDTree
+
+    from terrain.grid import build_goldberg
+
+    n = min(ALOFT_N, _grid_frequency(grid))
+    if n >= _grid_frequency(grid):
+        return None
+    key = (grid.cell_count, n, float(grid.radius_km))
+    if key not in _ALOFT_MESHES:
+        coarse = build_goldberg(n, radius_km=float(grid.radius_km))
+        dist, idx = cKDTree(coarse.xyz).query(grid.xyz, k=3, workers=-1)
+        w = 1.0 / np.maximum(dist, 1e-9) ** 2
+        w /= w.sum(axis=1, keepdims=True)
+        near = np.ascontiguousarray(idx[:, 0], dtype=np.int64)
+        if np.bincount(near, minlength=coarse.cell_count).min() == 0:
+            raise AssertionError("upper layer: a coarse cell holds no cell of the grid")
+        _ALOFT_MESHES[key] = coarse, near, idx.astype(np.int64), w
+    return _ALOFT_MESHES[key]
+
+
+@njit(cache=True, parallel=True)
+def _aloft_rainout(moisture, nbr, rev, out_w, retain, rain):
+    """Rain out of the converged upper layer: the share of what arrives that falls, plus
+    what a cell cannot pass on (calm air, where only the eddy share leaves), so no water is
+    lost."""
+    n, k = nbr.shape
+    for i in prange(n):
+        incoming = 0.0
+        row = 0.0
+        for s in range(k):
+            if nbr[i, s] >= 0:
+                row += out_w[i, s]
+            j = nbr[i, s]
+            t = rev[i, s]
+            if j < 0 or t < 0:
+                continue
+            incoming += moisture[j] * out_w[j, t]
+        rain[i] = incoming * (1.0 - retain[i])
+        if row < 1.0:
+            rain[i] += moisture[i] * (1.0 - row)
+    return rain
+
+
+def aloft_rain(grid, source, wind, ascent, rainout_km, eddy):
+    """Rain out of the upper moisture layer, per cell, in the units of `source`.
+
+    `source` is what rises into the layer each step, `wind` the wind it travels on,
+    `ascent` the `rainout_factor` (1 where air rises), `rainout_km` the e-folding distance
+    of its rainout where air rises, in world km at the reference radius. Solved on ALOFT_N
+    (see above). Over the whole sphere the rain sums to the source, area-weighted.
+    """
+    source = np.asarray(source, dtype=np.float64)
+    wind = np.asarray(wind, dtype=np.float64)
+    ascent = np.asarray(ascent, dtype=np.float64)
+    area = grid.area.astype(np.float64)
+    mesh = _aloft_mesh(grid)
+    if mesh is None:
+        g, src, asc, w = grid, source, ascent, wind
+    else:
+        g, near, idx, wts = mesh
+        cells = g.cell_count
+        cover = np.bincount(near, weights=area, minlength=cells)
+        src = np.bincount(near, weights=source * area, minlength=cells) / cover
+        asc = np.bincount(near, weights=ascent * area, minlength=cells) / cover
+        w = np.stack([np.bincount(near, weights=wind[:, c] * area, minlength=cells)
+                      for c in range(3)], axis=1)
+        x = g.xyz.astype(np.float64)
+        w -= np.sum(w * x, axis=1, keepdims=True) * x   # back onto the sphere's tangent
+    w = np.ascontiguousarray(w)
+    nbr = np.ascontiguousarray(g.neighbours)
+    xyz = np.ascontiguousarray(g.xyz, dtype=np.float64)
+    spacing = mean_spacing_km(g)
+    out_w = np.zeros(nbr.shape, dtype=np.float64)
+    _outgoing_weights(xyz, nbr, w, eddy, out_w)
+    rev = _reverse_slots(nbr, np.empty(nbr.shape, dtype=np.int32))
+    relax = per_step_relax(g, rainout_km, spacing)
+    retain = np.ascontiguousarray(1.0 - relax * asc)
+    nbr_in = np.empty(nbr.shape, dtype=np.int32)
+    in_w = np.empty(nbr.shape, dtype=np.float64)
+    _inflow_tables(nbr, rev, out_w, nbr_in, in_w)
+    tiling = _moisture_tiling(xyz, w, nbr, spacing, g.radius_km)
+    ones = np.ones(g.cell_count)
+    # Enough sweeps for 60 e-foldings where the air sinks, the slowest rainout anywhere;
+    # the solve stops well before that once nothing moves by more than 1e-12 of the source.
+    slowest = rainout_km / max(float(asc.min()), 1e-3)
+    m, _ = _solve_moisture(nbr_in, in_w, ones, retain, np.ascontiguousarray(src),
+                           np.full(g.cell_count, np.inf), np.zeros(g.cell_count), tiling,
+                           max_sweeps=sweeps_for_span(g, 60.0 * slowest, spacing),
+                           tol=1e-12 * max(float(src.max()), 1e-300) / relax)
+    rain = _aloft_rainout(m, nbr, rev, out_w, retain, np.zeros(g.cell_count))
+    if mesh is not None:
+        rain = np.sum(wts * rain[idx], axis=1)
+    # Close the budget exactly: cells differ in area by about 1%, and the transport moves
+    # amounts per cell, so the sums agree per cell rather than per km^2.
+    total = float((rain * area).sum())
+    if total > 0.0:
+        rain *= float((source * area).sum()) / total
+    return rain
 
 
 # --------------------------------------------------------------------------------------
@@ -1649,8 +1855,8 @@ def precipitation(grid, elevation_m, land_mask, temperature_c, wind, p: ClimateP
     ascent = _weighted_ascent(xyz, nbr, rev, out_w, elevation_m.astype(np.float64))
     lift_loss = np.exp(-p.orographic_coeff * np.maximum(ascent, 0.0))
     rainout = per_step_relax(grid, p.background_rainout_km, spacing_km)
-    retain = np.ascontiguousarray(
-        1.0 - rainout * rainout_factor(grid, p, decl_deg=decl_deg, meander=meander))
+    rising = rainout_factor(grid, p, decl_deg=decl_deg, meander=meander)
+    retain = np.ascontiguousarray(1.0 - rainout * rising)
 
     recycle = np.ascontiguousarray(np.where(land_mask, p.land_recycling, 0.0))
 
@@ -1671,14 +1877,35 @@ def precipitation(grid, elevation_m, land_mask, temperature_c, wind, p: ClimateP
                  new_m, precip)
     moisture = new_m
 
+    # The upper layer, Earth size only: a share of the ocean's evaporation that travels
+    # far before it falls. The surface layer keeps its own source whole; it fills a deficit
+    # and the ocean's air stands near saturation, so taking the share off it would change
+    # little. `moisture` stays the surface layer's.
+    if p.aloft_share > 0.0 and p.aloft_rainout_km > 0.0:
+        rose = np.where(land_mask, 0.0, p.aloft_share * p.evaporation * capacity)
+        precip = precip + aloft_rain(grid, rose, wind, rising, p.aloft_rainout_km, p.eddy)
+
+    # All the rain drifts, not only what a climb wrung out: the rest varies smoothly, so
+    # drift hardly moves it. `rain_drift_km` is real km, so it is not scaled to the radius.
+    if p.rain_drift_km > 0.0:
+        fall = 1.0 / (1.0 + p.rain_drift_km / spacing_km)
+        precip = drift_rain(precip, nbr, rev, out_w, fall, p.rain_drift_spread)
+
     # Scale to a realistic annual total. Absolute units are not derivable from this model;
     # what it produces is a spatial pattern, and the pattern is what Stage 4 needs. The
     # anchor is the area-weighted land MEDIAN, not the mean, because the mean here is a
     # statistic of the wet tail rather than of the world -- see `target_median_precip_mm`.
+    # `target_mean_precip_mm` overrides that at Earth size.
     if anchor:
-        ref = _area_median(precip, grid.area, land_mask)
+        if p.target_mean_precip_mm > 0.0:
+            ref = (float(np.average(precip[land_mask], weights=grid.area[land_mask]))
+                   if np.any(land_mask) else 0.0)
+            target = p.target_mean_precip_mm
+        else:
+            ref = _area_median(precip, grid.area, land_mask)
+            target = p.target_median_precip_mm
         if ref > 0:
-            precip *= p.target_median_precip_mm / ref
+            precip *= target / ref
     return precip.astype(np.float32), moisture.astype(np.float32)
 
 
@@ -1688,8 +1915,11 @@ def precipitation(grid, elevation_m, land_mask, temperature_c, wind, p: ClimateP
 MIN_ANCHOR_RATIO = 0.03
 
 
-def _annual_anchor_scale(precip, area, land_mask, target_mm):
+def _annual_anchor_scale(precip, area, land_mask, target_mm, target_mean_mm=0.0):
     """One factor for the whole year, checked before it is used.
+
+    `target_mean_mm` above 0 anchors the land mean there instead of the median at
+    `target_mm`, after the same ratio check.
 
     TWO CHANGES LIVE HERE, and the second is the reason the first is safe.
 
@@ -1797,6 +2027,8 @@ def _annual_anchor_scale(precip, area, land_mask, target_mm):
             "distribution. The continents are too wide for a surface-only moisture model to "
             "carry water across. Lower continental_fraction or target_land_fraction, or "
             "break the continents up with a higher crust_frequency.")
+    if target_mean_mm > 0.0:
+        return target_mean_mm / mean
     return target_mm / ref
 
 
@@ -1982,7 +2214,8 @@ def _lake_vapour(grid, land_mask, lake_mask, seasons, p: ClimateParams):
     from terrain import hydrology
 
     precip = np.mean([s.precipitation_mm for s in seasons], axis=0)
-    mm_per_unit = _annual_anchor_scale(precip, grid.area, land_mask, p.target_median_precip_mm)
+    mm_per_unit = _annual_anchor_scale(precip, grid.area, land_mask, p.target_median_precip_mm,
+                                       p.target_mean_precip_mm)
     pet = hydrology.potential_evapotranspiration(
         np.mean([s.temperature_c for s in seasons], axis=0), hydrology.HydrologyParams())
     return np.where(lake_mask, p.river_evaporation * pet / mm_per_unit, 0.0)
@@ -2033,7 +2266,8 @@ def compute_seasons(grid, elevation_m, land_mask, params: ClimateParams = None,
     # single factor is what puts the year in millimetres. Carrying it into the season stack
     # unchanged is what preserves the seasonal SHAPE, which is what Koppen reads -- and now
     # the seasonal AMPLITUDE too, which self-normalising seasons destroyed.
-    scale = _annual_anchor_scale(precip, grid.area, land_mask, p.target_median_precip_mm)
+    scale = _annual_anchor_scale(precip, grid.area, land_mask, p.target_median_precip_mm,
+                                 p.target_mean_precip_mm)
     precip = precip * scale
     stack_p = stack_p * scale
     precip = precip.astype(np.float32)

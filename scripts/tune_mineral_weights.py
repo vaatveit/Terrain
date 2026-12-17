@@ -6,10 +6,11 @@ whatever the two are weighted. This measures how much ground each type covers on
 worlds and prints the weights under which each carries the share in SHARES below. The
 weights in `minerals.MineralParams` are this script's output.
 
-Give it PRODUCTION worlds, n=785. The routed types cannot be measured on anything smaller --
-the reach of a river is a world-scale length and a river is a cell-scale thing, so placer
-gold covers 20x less ground per unit of land at n=128 -- and neither can the climatic ones,
-which came out 2x off between n=128 and n=785 on the same seed.
+Give it PRODUCTION small-planet worlds (`--size small`), n=785. It refuses an Earth-size
+world, which it would measure on the wrong grid. The routed types cannot be measured on
+anything smaller -- the reach of a river is a world-scale length and a river is a cell-scale
+thing, so placer gold covers 20x less ground per unit of land at n=128 -- and neither can the
+climatic ones, which came out 2x off between n=128 and n=785 on the same seed.
 
 Run:  .venv\\Scripts\\python.exe scripts\\tune_mineral_weights.py data/world_a data/world_b
 """
@@ -24,9 +25,9 @@ import numpy as np
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
-from terrain import export, minerals, plates  # noqa: E402
+from terrain import export, minerals, plates, scale  # noqa: E402
 
-from generate_world import load_or_build  # noqa: E402
+from generate_world import load_or_build, recorded_radius_km  # noqa: E402
 
 # What each deposit type should carry, before industry: what hand miners worked, not what
 # is mined now. Why each is what it is, and which are sourced, is in mineral-plan.md.
@@ -72,9 +73,17 @@ OUTPUT = {
 
 
 def type_mass(world_dir):
-    """Each deposit type's score summed over area, per unit of the world's land area."""
+    """Each deposit type's score summed over area, per unit of the world's land area.
+
+    Small-planet worlds only: the weights are tuned on them, and this reads them on the
+    small grid. An Earth-size world is refused.
+    """
+    radius = recorded_radius_km(world_dir)
+    if radius is not None:
+        raise SystemExit(f"{world_dir}: made at radius {radius:,.0f} km. The mineral weights "
+                         "are tuned on small-planet worlds (--size small) only; give it those.")
     d = np.load(pathlib.Path(world_dir) / "world.npz", allow_pickle=False)
-    grid = load_or_build(int(d["_n"]))
+    grid = load_or_build(int(d["_n"]), scale.small().radius_km)   # the worlds it tunes on
     _, fields, meta = export.load_native(pathlib.Path(world_dir) / "world.npz", grid=grid,
                                          monthly=False)
     # The belts this world was built with; a world may lack the newest parameters.
