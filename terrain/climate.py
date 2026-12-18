@@ -338,6 +338,11 @@ class ClimateParams:
     # days and travels thousands of km. Both are set for Earth size only (`scale.earth`).
     aloft_share: float = 0.0
     aloft_rainout_km: float = 0.0
+    # Moisture, sea warmth and drifting rain leave a cell through each side in proportion to
+    # the side's length, not only to how the wind lines up with it. Off, every side counts
+    # the same and rainfall carries a line along the grid's 30 icosahedron edges; see
+    # `_outgoing_weights`. Set for Earth size only (`scale.earth`).
+    edge_weighted: bool = False
     # Distance over which airborne moisture decays to 1/e, in the same units as
     # `continentality_scale_km` -- world km at the reference radius, so 8.33 here is 818 km
     # on Earth. It used to be a fraction lost per advection STEP, which is a length in CELLS
@@ -1122,7 +1127,8 @@ def sst_anomaly(grid, land_mask, equilibrium_c, p: ClimateParams, spacing_km=Non
     nbr = np.ascontiguousarray(grid.neighbours)
     out_w = np.zeros(nbr.shape, dtype=np.float64)
     _outgoing_weights(np.ascontiguousarray(grid.xyz), nbr,
-                      current_field(grid, land_mask, p, meander), p.eddy, out_w)
+                      current_field(grid, land_mask, p, meander), p.eddy, out_w,
+                      _sides(grid, p))
     if rev is None:
         rev = _reverse_slots(nbr, np.empty(nbr.shape, dtype=np.int32))
 
@@ -1175,7 +1181,8 @@ def maritime_anomaly(grid, land_mask, sst_anom, wind, p: ClimateParams, spacing_
 
     nbr = np.ascontiguousarray(grid.neighbours)
     out_w = np.zeros(nbr.shape, dtype=np.float64)
-    _outgoing_weights(np.ascontiguousarray(grid.xyz), nbr, wind, p.eddy, out_w)
+    _outgoing_weights(np.ascontiguousarray(grid.xyz), nbr, wind, p.eddy, out_w,
+                      _sides(grid, p))
     if rev is None:
         rev = _reverse_slots(nbr, np.empty(nbr.shape, dtype=np.int32))
 
@@ -1225,9 +1232,30 @@ def _band_mean(values, lat_deg, valid, band_deg):
 # --------------------------------------------------------------------------------------
 
 
-@njit(cache=True, parallel=True)
-def _outgoing_weights(xyz, nbr, wind, eddy, out_w):
+def _outgoing_weights(xyz, nbr, wind, eddy, out_w, edge=None):
     """Fraction of a cell's moisture leaving toward each neighbour, by wind alignment.
+
+    `edge` is the length of the side shared with each neighbour, `grid.edge_len`, and makes
+    each share the flow through that side: alignment times its length. Without it every
+    side counts the same, which is right for a regular hexagon only. Along the 30 edges of
+    the icosahedron the grid bends and a cell's sides differ by half, so by alignment alone
+    the shares arriving at a cell there summed to 1.5% more or less than one under a
+    uniform wind, against 0.01% on any other line, and rainfall carried a one-cell line
+    along every one of them. With the lengths the error is 0.04%. See `_outflow`.
+    """
+    if edge is None:
+        edge = np.ones(nbr.shape, dtype=np.float64)
+    return _outflow(xyz, nbr, wind, eddy, np.ascontiguousarray(edge, dtype=np.float64), out_w)
+
+
+def _sides(grid, p):
+    """The `edge` of `_outgoing_weights` for these settings: None unless `edge_weighted`."""
+    return grid.edge_len if p.edge_weighted else None
+
+
+@njit(cache=True, parallel=True)
+def _outflow(xyz, nbr, wind, eddy, edge, out_w):
+    """`_outgoing_weights`, with every side's length given.
 
     `eddy` blends in an isotropic component standing for turbulent mixing, and it is not
     optional. The zonal wind passes through exactly zero at 0, 30, 60 and 90 degrees where
@@ -1263,12 +1291,13 @@ def _outgoing_weights(xyz, nbr, wind, eddy, out_w):
                 continue
             align = (wind[i, 0] * dx + wind[i, 1] * dy + wind[i, 2] * dz) / (dn * speed)
             if align > 0.0:
-                out_w[i, s] = align
-                total += align
+                out_w[i, s] = align * edge[i, s]
+                total += align * edge[i, s]
         if total > 0.0:
             for s in range(k):
                 out_w[i, s] /= total
-        # Blend toward isotropic spreading.
+        # Blend toward isotropic spreading. Equal shares, whatever the sides: every cell
+        # then receives exactly as many shares as it has neighbours.
         share = eddy / degree if degree > 0 else 0.0
         for s in range(k):
             if nbr[i, s] < 0:
@@ -1552,7 +1581,7 @@ def _aloft_rainout(moisture, nbr, rev, out_w, retain, rain):
     return rain
 
 
-def aloft_rain(grid, source, wind, ascent, rainout_km, eddy):
+def aloft_rain(grid, source, wind, ascent, rainout_km, eddy, edge_weighted=False):
     """Rain out of the upper moisture layer, per cell, in the units of `source`.
 
     `source` is what rises into the layer each step, `wind` the wind it travels on,
@@ -1582,7 +1611,7 @@ def aloft_rain(grid, source, wind, ascent, rainout_km, eddy):
     xyz = np.ascontiguousarray(g.xyz, dtype=np.float64)
     spacing = mean_spacing_km(g)
     out_w = np.zeros(nbr.shape, dtype=np.float64)
-    _outgoing_weights(xyz, nbr, w, eddy, out_w)
+    _outgoing_weights(xyz, nbr, w, eddy, out_w, g.edge_len if edge_weighted else None)
     rev = _reverse_slots(nbr, np.empty(nbr.shape, dtype=np.int32))
     relax = per_step_relax(g, rainout_km, spacing)
     retain = np.ascontiguousarray(1.0 - relax * asc)
@@ -1892,7 +1921,7 @@ def precipitation(grid, elevation_m, land_mask, temperature_c, wind, p: ClimateP
         spacing_km = mean_spacing_km(grid)
 
     out_w = np.zeros(nbr.shape, dtype=np.float64)
-    _outgoing_weights(xyz, nbr, wind, p.eddy, out_w)
+    _outgoing_weights(xyz, nbr, wind, p.eddy, out_w, _sides(grid, p))
     if rev is None:
         rev = _reverse_slots(nbr, np.empty(nbr.shape, dtype=np.int32))
 
@@ -1945,7 +1974,8 @@ def precipitation(grid, elevation_m, land_mask, temperature_c, wind, p: ClimateP
     # little. `moisture` stays the surface layer's.
     if p.aloft_share > 0.0 and p.aloft_rainout_km > 0.0:
         rose = np.where(land_mask, 0.0, p.aloft_share * p.evaporation * capacity)
-        precip = precip + aloft_rain(grid, rose, wind, rising, p.aloft_rainout_km, p.eddy)
+        precip = precip + aloft_rain(grid, rose, wind, rising, p.aloft_rainout_km, p.eddy,
+                                     p.edge_weighted)
 
     # All the rain drifts, not only what a climb wrung out: the rest varies smoothly, so
     # drift hardly moves it. `rain_drift_km` is real km, so it is not scaled to the radius.

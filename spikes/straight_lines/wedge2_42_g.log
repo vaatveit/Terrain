@@ -1,0 +1,46 @@
+
+== world_42_g  lines where old overriding side flips
+elevation              on line     65.65 beside     65.87 x  1.00 n=39139
+uplift                 on line     2.498 beside     2.587 x  0.97 n=39139
+rock                   on line    0.1014 beside   0.03486 x  2.91 n=39139  <<<
+soil                   on line    0.1577 beside    0.1421 x  1.11 n=39139
+sediment_m             on line  0.009467 beside  0.008978 x  1.05 n=39139
+temperature_c          on line    0.2702 beside     0.271 x  1.00 n=39139
+precipitation_mm       on line   0.01523 beside   0.01543 x  0.99 n=39139
+koppen                 on line   0.06056 beside   0.06189 x  0.98 n=39139
+biome                  on line    0.1396 beside    0.1397 x  1.00 n=39139
+craton                 on line  0.002744 beside   0.00263 x  1.04 n=39139
+crust_thickness        on line    0.1862 beside    0.1933 x  0.96 n=39139
+resource_copper        on line   0.04895 beside   0.05801 x  0.84 n=39139
+resource_iron          on line    0.1718 beside    0.1682 x  1.02 n=39139
+resource_gold          on line    0.1552 beside    0.1553 x  1.00 n=39139
+resource_silver        on line   0.04717 beside   0.04907 x  0.96 n=39139
+resource_tin           on line    0.1001 beside   0.08495 x  1.18 n=39139
+resource_lead          on line   0.05822 beside    0.0542 x  1.07 n=39139
+resource_mercury       on line   0.02042 beside   0.02082 x  0.98 n=39139
+resource_flint         on line    0.2005 beside   0.09644 x  2.08 n=39139  <<<
+resource_nitrate       on line         0 beside         0 x   nan n=39139
+resource_coal          on line    0.1578 beside    0.0879 x  1.79 n=39139  <<<
+
+== world_42_g  lines where old subduction jumps > 0.2
+elevation              on line     71.62 beside     70.78 x  1.01 n=24200
+uplift                 on line     3.371 beside       3.4 x  0.99 n=24200
+rock                   on line   0.03321 beside   0.03055 x  1.09 n=24200
+soil                   on line    0.1342 beside    0.1331 x  1.01 n=24200
+sediment_m             on line   0.01005 beside  0.009596 x  1.05 n=24200
+temperature_c          on line    0.2928 beside    0.2896 x  1.01 n=24200
+precipitation_mm       on line   0.01596 beside   0.01578 x  1.01 n=24200
+koppen                 on line   0.07413 beside   0.07265 x  1.02 n=24200
+biome                  on line    0.1334 beside     0.131 x  1.02 n=24200
+craton                 on line  0.005744 beside  0.006237 x  0.92 n=24200
+crust_thickness        on line    0.1764 beside    0.1773 x  0.99 n=24200
+resource_copper        on line   0.02789 beside   0.02704 x  1.03 n=24200
+resource_iron          on line    0.1004 beside   0.09712 x  1.03 n=24200
+resource_gold          on line    0.1343 beside    0.1352 x  0.99 n=24200
+resource_silver        on line   0.03647 beside   0.03843 x  0.95 n=24200
+resource_tin           on line   0.08428 beside   0.08357 x  1.01 n=24200
+resource_lead          on line   0.05167 beside   0.05289 x  0.98 n=24200
+resource_mercury       on line   0.02308 beside   0.02275 x  1.01 n=24200
+resource_flint         on line   0.09721 beside   0.09995 x  0.97 n=24200
+resource_nitrate       on line 0.0003082 beside 0.0005878 x  0.52 n=24200
+resource_coal          on line    0.1115 beside    0.1038 x  1.07 n=24200

@@ -1,0 +1,14 @@
+== world_1_f: flips inside one old plate 28470, across the old boundary 46898
+  rock             inside x 3.71   across x 7.75
+  resource_flint   inside x 1.86   across x 2.71
+  resource_coal    inside x 1.71   across x 2.41
+  resource_tin     inside x 1.18   across x 1.65
+  resource_lead    inside x 0.96   across x 1.59
+  soil             inside x 1.16   across x 1.34
+== world_1_g: flips inside one old plate 28470, across the old boundary 46878
+  rock             inside x 0.76   across x 7.22
+  resource_flint   inside x 0.91   across x 2.74
+  resource_coal    inside x 0.88   across x 2.43
+  resource_tin     inside x 1.03   across x 1.50
+  resource_lead    inside x 0.83   across x 1.67
+  soil             inside x 1.03   across x 1.37

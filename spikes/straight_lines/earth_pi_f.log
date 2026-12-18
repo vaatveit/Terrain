@@ -1,0 +1,56 @@
+C:/Projects/Data/world_pi_f: n=785, seed 31415927, size earth, radius 6,371.0 km, land 36.7%
+measure                                             value           target  verdict
+highest peak, m                                     9,266  6,000 to 10,000  ok  (must hold)
+mean land height, m                                   383     400 to 1,000  MISSES  (gives way 1)
+spread of land heights (SD), m                        589     500 to 1,000  ok  (gives way 2)
+total river flow, km3/yr                           61,499 30,000 to 60,000  MISSES  (must hold)
+largest river, km3/yr                               1,409  1,000 to 10,000  ok  (must hold)
+land cells with a river                             12.3%       10% to 25%  ok  (must hold)
+neighbours whose rain differs 2x or more             0.3%            <= 5%  ok  (must hold)
+wettest 1% of land gets at least, mm                4,192         <= 7,000  ok  (must hold)
+dry climates (Koppen B), share of land              26.5%       20% to 40%  ok  (gives way 3)
+starting land more than 100 m below the sea          0.4%            <= 1%  ok
+land share, against the small planet's               1.9%        -3% to 3%  ok
+floor of rivers draining 1,000 km2 or more           6.3%         5% to 8%  ok  (must hold)
+all valley floor, against the fitted tiles          0.950   0.75x to 1.25x  ok  (must hold)
+rainfall check (land median / mean)                 0.762          >= 0.03  ok  (must hold)
+run time, minutes                                       -           <= 120  needs --minutes  (must hold)
+dry land by kind: floor 9.2%, gentle 58.6%, steep 15.4%, cold 16.8%
+floor, reported: all of it 9.24% of dry land, with enough water to farm 7.50%; tiles compared on 100% of dry land 56 S to 60 N
+mountain cells (neighbour spread >= 300 m, 43,680 of them): 100.0% have some floor (most should), 0.0% are more than a fifth floor (few should)
+rivers on the grid (real rivers in brackets): 40% of steps keep direction (25-35%), 0.24% start ten dead-straight steps (0.03-0.15%), path over straight line 1.29 (1.26-1.46)
+erosion: 3 passes, the last moved land 5.6 m on average: settled
+neighbour spread, m, dry land 56 S to 60 N, percentiles 10/25/50/75/90 (reported; real = 30 random land tiles):
+    spread, all dry land            8.4   14.2   25.2   51.8   97.2   real    5.7    9.4   20.8   61.7  144.2
+    spread, land under 500 m        7.5   12.9   21.2   36.9   59.3   real    5.3    8.1   13.7   30.0   61.9
+    spread, land over 1,500 m     131.5  170.0  223.5  288.1  360.3   real   24.5   36.0   64.4  159.4  230.7
+temperature by latitude, C, dry land under 300 m (reported; real = CRU CL 2.0 1961-90, land under 300 m):
+    band               annual   warmest month   coldest month
+    80-90 N     -22.3 (-17.1)    -1.4 (  1.9)   -37.6 (-31.4)
+    70-80 N     -14.5 (-14.0)     3.9 (  7.2)   -28.4 (-32.1)
+    60-70 N      -5.2 ( -6.3)    10.0 ( 13.2)   -18.8 (-24.6)
+    50-60 N       2.4 (  2.3)    15.8 ( 17.3)   -10.5 (-13.8)
+    40-50 N       9.5 (  8.6)    20.4 ( 22.6)    -1.4 ( -6.4)
+    30-40 N      15.8 ( 17.1)    24.2 ( 27.9)     7.2 (  5.6)
+    20-30 N      21.6 ( 24.5)    27.5 ( 31.4)    15.1 ( 15.8)
+    10-20 N      25.4 ( 27.7)    29.0 ( 31.5)    20.8 ( 23.5)
+    0-10 N       27.3 ( 26.7)    28.9 ( 28.0)    25.1 ( 25.6)
+    0-10 S       27.2 ( 26.3)    28.8 ( 27.1)    25.0 ( 25.4)
+    10-20 S      25.2 ( 25.9)    29.2 ( 28.5)    20.2 ( 22.1)
+    20-30 S      21.7 ( 22.4)    28.2 ( 28.2)    14.6 ( 15.5)
+    30-40 S      16.5 ( 16.9)    25.2 ( 23.5)     7.5 ( 10.4)
+    40-50 S       9.8 ( 11.2)    20.8 ( 16.7)    -1.2 (  5.6)
+    50-60 S       2.2 (  6.2)    14.8 ( 10.4)    -9.8 (  1.6)
+polar (warmest month under 10 C): 17.5% of land, real 7.8% (CRU, no Antarctica)
+Koppen groups, share of land (reported): A 26.6%, B 26.5%, C 15.3%, D 15.8%, E 15.8%
+resource coverage against the baseline, passes 0.5x to 2x:
+    coal         1.05x  ok
+    copper       1.26x  ok
+    flint        0.93x  ok
+    gold         0.84x  ok
+    iron         1.62x  ok
+    lead         0.93x  ok
+    mercury      1.07x  ok
+    nitrate      5.32x  MISSES
+    silver       1.52x  ok
+    tin          1.05x  ok

@@ -38,6 +38,13 @@ class FossilEpoch:
     rift_dist_km: np.ndarray    # (N,) f32 to the nearest old divergent boundary on continental crust
     craton: np.ndarray          # (N,) bool
     quiet_km: np.ndarray        # (N,) f32 to the nearest closing or opening boundary of either epoch
+    # The two weights of `plates.Convergence.weights`, each (N,) f32, averaged over the old
+    # belt near a cell. None unless `PlateParams.blend_km` is set, and then they stand in
+    # for `subduction` and `overriding`: those are copied from the one nearest cell of the
+    # belt, and jump along a straight line wherever which cell that is changes. Rock took
+    # its class from them, and changed 4 to 5.5 times as often on those lines as beside them.
+    collision: np.ndarray = None
+    arc: np.ndarray = None
 
 
 def fossil_epoch(grid, is_continental, present: plates.Plates,
@@ -75,6 +82,16 @@ def fossil_epoch(grid, is_continental, present: plates.Plates,
     if cont.any():
         craton = cont & (quiet > area_quantile(quiet[cont], grid.area[cont],
                                                1.0 - craton_fraction))
+    collision = arc = None
+    if p.blend_km > 0.0:
+        b = np.flatnonzero(kept & (old.boundary_type == plates.CONVERGENT))
+        s = conv.subduction[b].astype(np.float64)
+        mean, upper = plates.blend_boundary(
+            grid, old.plate_id, b, plates.upper_plate(grid, old, conv, b), [s], [s], p,
+            grid.radius_km, cells=cont & reached)
+        # `Convergence.weights`: 1 - 0.6 s on the upper plate, 1 - s on the lower.
+        collision = np.where(cont & reached, 1.0 - mean + 0.4 * upper, 1.0).astype(np.float32)
+        arc = upper
     return FossilEpoch(belt_dist_km=belt_dist, subduction=subduction.astype(np.float32),
                        overriding=conv.overriding & reached, rift_dist_km=rift_dist,
-                       craton=craton, quiet_km=quiet)
+                       craton=craton, quiet_km=quiet, collision=collision, arc=arc)

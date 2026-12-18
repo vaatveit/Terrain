@@ -103,6 +103,8 @@ def build(grid, crust, fossil, params: LithologyParams = None, seed: int = 0,
         return subduction * np.clip(1.0 - dist / suture_km, 0.0, 1.0)
 
     old_collision, old_arc = old.weights()
+    if getattr(fossil, "collision", None) is not None:   # Earth size: averaged along the belt
+        old_collision, old_arc = fossil.collision, fossil.arc
     inf = getattr(crust, "influence", None)
     if inf is None:
         collision, arc = crust.convergence.weights()
@@ -122,9 +124,24 @@ def build(grid, crust, fossil, params: LithologyParams = None, seed: int = 0,
     uplift = np.asarray(crust.uplift, dtype=np.float64)
     flooded = warm / (1.0 + np.maximum(filled, 0.0) / typical)
 
+    if inf is None:
+        caught = np.minimum(strength, 1.0) * suture(d, crust.convergence.subduction)
+        old_caught = suture(old_d, fossil.subduction)
+    else:
+        # The same, averaged over the boundary near a cell, read from where uplift read it.
+        b = np.flatnonzero(pl.boundary_type == plates.CONVERGENT)
+        todo = ground & (near < suture_km)
+        rate = np.clip(np.abs(pl.boundary_stress[b].astype(np.float64))
+                       / pp.full_uplift_rate_mm_per_yr, 0.0, 1.0)
+        q, _ = plates.reading_points(grid, pl, pp, seed, np.flatnonzero(todo))
+        went_down, = plates.blend_boundary(
+            grid, pl.plate_id, b, np.full(b.size, -1), [rate * crust.convergence.subduction[b]],
+            np.zeros((0, b.size)), pp, grid.radius_km, cells=todo, q=q)
+        caught = went_down * np.clip(1.0 - near / suture_km, 0.0, 1.0)
+        # `fossil.collision` is 1 - s + 0.4 x `fossil.arc`, s the old belt's subduction.
+        old_caught = suture(old_d, 1.0 - old_collision + 0.4 * old_arc)
     scores = {
-        OPHIOLITE: np.maximum(np.minimum(strength, 1.0) * suture(d, crust.convergence.subduction),
-                              suture(old_d, fossil.subduction)),
+        OPHIOLITE: np.maximum(caught, old_caught),
         VOLCANIC: volcanic,
         METAMORPHIC: axis,
         GRANITE: np.maximum(axis, np.maximum(arc_band(old_d, old_arc),

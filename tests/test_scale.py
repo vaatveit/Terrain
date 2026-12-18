@@ -77,11 +77,12 @@ def test_earth_temperatures_are_fitted_to_the_real_earth():
 def test_the_rain_settings_are_new():
     assert set(scale.NEW_SETTINGS[climate.ClimateParams]) == {
         "rain_drift_km", "rain_drift_spread", "target_mean_precip_mm", "aloft_share",
-        "aloft_rainout_km", "profile_power", "seasonal_land_share", "land_share_km"}
+        "aloft_rainout_km", "profile_power", "seasonal_land_share", "land_share_km",
+        "edge_weighted"}
     small = scale.recorded(climate.ClimateParams(), scale.small())
     assert "rain_drift_km" not in small and "target_median_precip_mm" in small
     assert "aloft_share" not in small and "aloft_rainout_km" not in small
-    assert "profile_power" not in small
+    assert "profile_power" not in small and "edge_weighted" not in small
 
 
 def test_get_finds_each_size_by_name():

@@ -287,6 +287,8 @@ grid, fields, meta = load_native("data/world01/world.npz")
 | `field_fossil_subduction` | float32 | 0–1 | how far that old belt subducted rather than collided |
 | `field_fossil_overriding` | uint8 | — | 1 where the cell was on that old belt's upper side |
 | `field_fossil_rift_dist_km` | float32 | km | distance to the nearest rift of those older plates; `1e30` beyond the uplift reach |
+| `field_fossil_collision` | float32 | 0..1 | Earth size only: the collision weight of the old belt (`plates.Convergence.weights`), averaged along the belt near the cell |
+| `field_fossil_arc` | float32 | 0..1 | Earth size only: the arc weight of the old belt, averaged the same way |
 | `field_craton` | uint8 | — | 1 on old quiet continent: the 30% of continental crust farthest from any closing or opening boundary, present or fossil |
 | `field_rock` | uint8 | code | rock at the surface: `0` sea, `1` shield, `2` metamorphic, `3` granite, `4` volcanic, `5` carbonate, `6` clastic sediment, `7` basin fill, `8` ophiolite. Rivers cut each at its own rate. See `terrain/lithology.py` |
 | `field_soil` | uint8 | code | `0` water or ice, `1` peat, `2` alluvium, `3` thin upland, `4` volcanic, `5` desert, `6` calcareous, `7` laterite, `8` podzol, `9` loam; the first rule that matches wins. See `terrain/soil.py` |

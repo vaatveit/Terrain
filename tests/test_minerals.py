@@ -1035,3 +1035,71 @@ def test_resource_fields_ship_at_16_bits_with_their_amounts(tmp_path):
     assert ex.manifest["resources"] == {
         "copper": {"field": "field_resource_copper", "full_scale": 65535, "amount": 2.5},
         "flint": {"field": "field_resource_flint", "full_scale": 65535, "amount": None}}
+
+
+# --------------------------------------------------------------------------------------
+# Averaged over the boundaries near a cell (Earth size)
+# --------------------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def earth_world():
+    import dataclasses
+
+    from terrain import scale
+    from terrain.grid import R_EARTH_KM
+
+    e = scale.earth()
+    pp = dataclasses.replace(e.plates, orogen_decay_km=3.0 * e.plates.orogen_decay_km,
+                             arc_width_km=3.0 * e.plates.arc_width_km)
+    g = build_goldberg(96, radius_km=R_EARTH_KM)
+    return g, pp, stage1.generate_crust_tectonic(g, e.crust, plate_params=pp, seed=3)
+
+
+def _belts_both_ways(earth_world):
+    g, pp, c = earth_world
+    pl, cv = c.plates, c.convergence
+    kw = dict(land_mask=c.land_mask, is_continental=c.is_continental,
+              boundary_stress=pl.boundary_stress, boundary_speed=pl.boundary_speed,
+              boundary_slip=pl.boundary_slip, boundary_dist_km=pl.boundary_dist_km,
+              nearest_boundary=pl.nearest_boundary, uplift=c.uplift, radius_km=g.radius_km,
+              plate_params=pp, boundary_type=pl.boundary_type, subduction=cv.subduction,
+              overriding=cv.overriding, plate_advance=plates.plate_advance(g, pl, pp))
+    near = minerals.nearby(g, pl, cv.subduction, cv.overriding, pp, 3,
+                           cells=c.land_mask & c.is_continental)
+    return minerals.belts(**kw), minerals.belts(**kw, nearby=near)
+
+
+def test_averaged_belts_stay_in_range(earth_world):
+    _, averaged = _belts_both_ways(earth_world)
+    for name in ("arc", "axis", "rift", "wide_rift", "fore_arc", "back_arc", "vein", "fault",
+                 "stretch", "collision", "slip_share"):
+        v = getattr(averaged, name)
+        assert np.isfinite(v).all() and v.min() >= 0.0 and v.max() <= 1.0 + 1e-6, name
+
+
+def test_averaged_belts_do_not_step_where_the_nearest_boundary_cell_jumps(earth_world):
+    """The wedge lines: neighbours whose nearest boundary cells lie far apart. Read off one
+    cell, the axis and the stretch of an arc stepped there several to a hundred times as far
+    as between other neighbours; three Earth-size worlds showed it in seven minerals."""
+    g, _, c = earth_world
+    nearest, averaged = _belts_both_ways(earth_world)
+    src = c.plates.nearest_boundary
+    i = np.repeat(np.arange(g.cell_count), 6)
+    j = g.neighbours.ravel()
+    i, j = i[j >= 0], j[j >= 0]
+    at = g.xyz[np.maximum(src, 0)]
+    spacing = np.mean(g.arc_dist[g.neighbours >= 0]) / g.radius_km
+    gap = np.linalg.norm(at[i] - at[j], axis=1) / spacing
+    on = c.land_mask & c.is_continental & (src >= 0)
+    same = on[i] & on[j] & (c.plates.plate_id[i] == c.plates.plate_id[j])
+    wedge, calm = same & (gap > 10), same & (gap < 2)
+    assert wedge.sum() > 500
+
+    def ratio(v):
+        step = np.abs(v[i] - v[j])
+        return step[wedge].mean() / step[calm].mean()
+
+    for name in ("axis", "back_arc", "stretch"):
+        assert ratio(getattr(nearest, name)) > 1.0, name
+        assert ratio(getattr(averaged, name)) < 1.0, name

@@ -514,11 +514,153 @@ class Belts:
     old_collision: np.ndarray = None
 
 
+def _band(dist, at, width):
+    return np.exp(-((dist - at) / width) ** 2)
+
+
+def _back_arc(dist, radius_km, pp, p):
+    return _band(dist, pp.arc_offset_km + p.back_arc_r * radius_km, pp.arc_width_km)
+
+
+def _vein(dist, pp, p):
+    return _band(dist, p.vein_offset_arcs * pp.arc_offset_km, p.vein_width_arcs * pp.arc_width_km)
+
+
+def _old_belts(out, ground, uplift, radius_km, pp, fossil_belt_dist_km, fossil_subduction,
+               fossil_overriding, fossil_rift_dist_km, fossil_collision, fossil_arc,
+               old_strength, p):
+    """The layers of `Belts` that come from the old plates, set on `out`."""
+    worn = ground & (np.asarray(uplift) < p.old_belt_max_uplift)
+    if old_strength is not None:
+        worn = worn * np.asarray(old_strength, dtype=np.float64)
+    if fossil_belt_dist_km is not None and fossil_overriding is not None:
+        od = np.asarray(fossil_belt_dist_km, dtype=np.float64)
+        if fossil_collision is not None:
+            old_collision, old_arc = (np.asarray(fossil_collision, dtype=np.float64),
+                                      np.asarray(fossil_arc, dtype=np.float64))
+        else:
+            old_collision, old_arc = plates.Convergence(
+                np.asarray(fossil_subduction), np.asarray(fossil_overriding, dtype=bool)).weights()
+        out.old_collision = old_collision
+        out.old_axis = worn * old_collision * np.exp(-od / pp.orogen_decay_km)
+        out.old_back_arc = worn * _back_arc(od, radius_km, pp, p)
+        out.old_vein = worn * np.maximum(old_collision, old_arc) * _vein(od, pp, p)
+        out.old_foreland = worn * np.maximum(old_collision, old_arc) * _band(
+            od, 2.5 * pp.orogen_decay_km, 0.6 * pp.orogen_decay_km)
+    if fossil_rift_dist_km is not None:
+        rd = np.asarray(fossil_rift_dist_km, dtype=np.float64)
+        out.old_rift = worn * _band(rd, 0.0, pp.rift_shoulder_km)
+        out.old_wide_rift = worn * _band(rd, 0.0, 2.0 * pp.rift_shoulder_km)
+    return out
+
+
+def _belts_nearby(near: Nearby, land_mask, is_continental, nearest_boundary, uplift, radius_km,
+                  pp, fossil_belt_dist_km, fossil_subduction, fossil_overriding,
+                  fossil_rift_dist_km, fossil_collision, fossil_arc, old_strength, p):
+    """`belts` from the averages of `Nearby`: the same layers, term for term."""
+    ground = np.asarray(land_mask, dtype=bool) & np.asarray(is_continental, dtype=bool)
+    ok = (np.asarray(nearest_boundary) >= 0) & ground
+
+    def there(v):
+        return np.where(ok, np.asarray(v, dtype=np.float64), 0.0)
+
+    speed, slip, d = there(near.speed), there(near.slip), np.asarray(near.dist_km, np.float64)
+    moving = speed > 0.0
+    slip_share = np.where(moving, np.clip(slip / np.where(moving, speed, 1.0), 0.0, 1.0) ** 2, 0.0)
+    closing, opening = there(near.closing), there(near.opening)
+    collision, arc = there(near.collision), there(near.arc)
+    out = Belts(
+        slip_share=slip_share,
+        arc=arc * _band(d, pp.arc_offset_km, pp.arc_width_km),
+        axis=collision * np.exp(-d / pp.orogen_decay_km),
+        rift=opening * np.exp(-(d / pp.rift_shoulder_km) ** 2),
+        wide_rift=opening * np.exp(-(d / (2.0 * pp.rift_shoulder_km)) ** 2),
+        fore_arc=arc * np.exp(-(d / (0.5 * pp.arc_offset_km)) ** 2),
+        # The weight alone: 1 where nothing closes, as a lone boundary cell gives it.
+        collision=np.where(closing > 0.0, collision / np.where(closing > 0.0, closing, 1.0), 1.0),
+        back_arc=closing * _back_arc(d, radius_km, pp, p),
+        vein=there(near.either) * _vein(d, pp, p),
+        fault=there(near.fault) * np.exp(-d / pp.transform_decay_km),
+        stretch=there(near.stretch))
+    return _old_belts(out, ground, uplift, radius_km, pp, fossil_belt_dist_km,
+                      fossil_subduction, fossil_overriding, fossil_rift_dist_km,
+                      fossil_collision, fossil_arc, old_strength, p)
+
+
+@dataclasses.dataclass
+class Nearby:
+    """What the boundaries near each cell are doing, averaged over them: `nearby`.
+
+    Each (N,) f32. It stands in for what `belts` otherwise copies from the one nearest
+    boundary cell, which jumps along a straight line wherever which cell that is changes:
+    on three Earth-size worlds mercury stepped 27 times as far across those lines as beside
+    them, copper 11 to 14 times, silver 6 to 8.
+    """
+    speed: np.ndarray       # relative plate speed, mm/yr
+    slip: np.ndarray        # the part of it along the boundary
+    closing: np.ndarray     # the closing rate over `full_rate_mm_per_yr`, 0..1
+    opening: np.ndarray
+    collision: np.ndarray   # closing, times the collision weight of `Convergence.weights`
+    arc: np.ndarray         # closing, times the arc weight
+    either: np.ndarray      # closing, times the larger of the two
+    fault: np.ndarray       # sliding along a transform boundary, 0..1
+    stretch: np.ndarray     # how far the upper plate draws back from its trench, 0..1
+    dist_km: np.ndarray     # distance to the nearest boundary from where the cell reads
+
+
+def nearby(grid, drawn: plates.Plates, subduction, overriding,
+           plate_params: plates.PlateParams, seed, cells=None,
+           params: MineralParams = None) -> Nearby:
+    """`Nearby` for a world, read from the places `plates.influence` reads uplift from.
+
+    `subduction` and `overriding` are `plates.convergence`'s. `cells` limits the work to a
+    mask; the rest get 0.
+    """
+    p = params or MineralParams()
+    pl = drawn
+    radius = float(pl.radius_km or grid.radius_km)
+    conv = plates.Convergence(np.asarray(subduction), np.asarray(overriding, dtype=bool))
+    b = np.flatnonzero(pl.boundary_type != plates.NONE)
+    upper = plates.upper_plate(grid, pl, conv, b)
+    speed = np.asarray(pl.boundary_speed, dtype=np.float64)[b]
+    slip = np.asarray(pl.boundary_slip, dtype=np.float64)[b]
+    stress = np.asarray(pl.boundary_stress)[b]
+    moving = speed > 0.0
+    slip_share = np.where(moving, np.clip(slip / np.where(moving, speed, 1.0), 0.0, 1.0) ** 2, 0.0)
+    rate = np.clip(speed * np.sqrt(1.0 - slip_share) / p.full_rate_mm_per_yr, 0.0, 1.0)
+    closing, opening = np.where(stress > 0.0, rate, 0.0), np.where(stress < 0.0, rate, 0.0)
+    down = closing * conv.subduction[b]
+    fault = ((pl.boundary_type[b] == plates.TRANSFORM)
+             * np.clip(speed / p.full_rate_mm_per_yr, 0.0, 1.0) * slip_share)
+    retreat = np.clip(-plates.upper_advance(grid, pl, upper, b, plate_params)
+                      / p.full_rate_mm_per_yr, 0.0, 1.0)
+
+    todo = np.arange(grid.cell_count) if cells is None else np.flatnonzero(cells)
+    q, near = plates.reading_points(grid, pl, plate_params, seed, todo)
+    dist = pl.boundary_dist_km.astype(np.float32).copy()
+    dist[todo] = near
+    # `Convergence.weights`: collision 1 - 0.6 s on the upper plate and 1 - s on the lower,
+    # arc s on the upper plate alone. So each is a part every cell gets and a part only the
+    # upper plate's cells do.
+    v = plates.blend_boundary(
+        grid, pl.plate_id, b, upper, [speed, slip, closing, opening, down, fault],
+        [down, down * retreat, np.maximum(closing - 0.6 * down, down) - (closing - down)],
+        plate_params, radius, cells=cells, q=q)
+    v[:, pl.nearest_boundary < 0] = 0.0
+    speed, slip, closing, opening, down, fault, arc, drawn_back, more = v
+    return Nearby(speed=speed, slip=slip, closing=closing, opening=opening,
+                  collision=closing - down + 0.4 * arc, arc=arc,
+                  either=closing - down + more, fault=fault,
+                  stretch=np.where(closing > 0.0, drawn_back / np.where(closing > 0.0, closing, 1.0),
+                                   0.0).astype(np.float32), dist_km=dist)
+
+
 def belts(*, land_mask, is_continental, boundary_stress, boundary_speed, boundary_slip,
           boundary_dist_km, nearest_boundary, uplift, radius_km,
           plate_params: plates.PlateParams, boundary_type=None, subduction=None,
           overriding=None, plate_advance=None, fossil_belt_dist_km=None,
           fossil_subduction=None, fossil_overriding=None, fossil_rift_dist_km=None,
+          fossil_collision=None, fossil_arc=None, nearby=None,
           old_strength=None, params: MineralParams = None) -> Belts:
     """The layers every boundary deposit type is built from.
 
@@ -526,9 +668,18 @@ def belts(*, land_mask, is_continental, boundary_stress, boundary_speed, boundar
     which is `overriding_plate` there. The optional ones reached the archive later than the
     rest; a world without them can have them drawn again from its seed, by
     `plates.build_plates`, `plates.plate_advance` and `fossil.fossil_epoch`.
+
+    `nearby` is a `Nearby`, and with it nothing is copied from the nearest boundary cell;
+    `fossil_collision` and `fossil_arc` are `fossil.FossilEpoch`'s, and do the same for the
+    old belts. Earth-size worlds have both.
     """
     p = params or MineralParams()
     pp = plate_params.for_radius(radius_km)
+    if nearby is not None:
+        return _belts_nearby(nearby, land_mask, is_continental, nearest_boundary, uplift,
+                             radius_km, pp, fossil_belt_dist_km, fossil_subduction,
+                             fossil_overriding, fossil_rift_dist_km, fossil_collision,
+                             fossil_arc, old_strength, p)
 
     near = np.asarray(nearest_boundary)
     ground = np.asarray(land_mask, dtype=bool) & np.asarray(is_continental, dtype=bool)
@@ -583,23 +734,9 @@ def belts(*, land_mask, is_continental, boundary_stress, boundary_speed, boundar
                           / p.full_rate_mm_per_yr, 0.0, 1.0)
         out.stretch = np.where(closing > 0.0, retreat * arc_weight, 0.0)
 
-    worn = ground & (np.asarray(uplift) < p.old_belt_max_uplift)
-    if old_strength is not None:
-        worn = worn * np.asarray(old_strength, dtype=np.float64)
-    if fossil_belt_dist_km is not None and fossil_overriding is not None:
-        od = np.asarray(fossil_belt_dist_km, dtype=np.float64)
-        old_collision, old_arc = weights(fossil_subduction, fossil_overriding)
-        out.old_collision = old_collision
-        out.old_axis = worn * old_collision * np.exp(-od / pp.orogen_decay_km)
-        out.old_back_arc = worn * back_arc(od)
-        out.old_vein = worn * np.maximum(old_collision, old_arc) * vein(od)
-        out.old_foreland = worn * np.maximum(old_collision, old_arc) * band(
-            od, 2.5 * pp.orogen_decay_km, 0.6 * pp.orogen_decay_km)
-    if fossil_rift_dist_km is not None:
-        rd = np.asarray(fossil_rift_dist_km, dtype=np.float64)
-        out.old_rift = worn * band(rd, 0.0, pp.rift_shoulder_km)
-        out.old_wide_rift = worn * band(rd, 0.0, 2.0 * pp.rift_shoulder_km)
-    return out
+    return _old_belts(out, ground, uplift, radius_km, pp, fossil_belt_dist_km,
+                      fossil_subduction, fossil_overriding, fossil_rift_dist_km,
+                      fossil_collision, fossil_arc, old_strength, p)
 
 
 def deposit_scores(*, land_mask, is_continental, boundary_stress, boundary_speed,
@@ -612,7 +749,8 @@ def deposit_scores(*, land_mask, is_continental, boundary_stress, boundary_speed
                    glacier, lake_mask,
                    cell_km, radius_km,
                    plate_params: plates.PlateParams, subduction=None, overriding=None,
-                   tin_provinces=None, old_strength=None, params: MineralParams = None):
+                   tin_provinces=None, old_strength=None, fossil_collision=None,
+                   fossil_arc=None, nearby=None, params: MineralParams = None):
     """Score per deposit type, each (N,) float32 in 0..1. See the module docstring.
 
     `score_world` gathers all of this for a whole world, and is the one to call. The array
@@ -637,6 +775,7 @@ def deposit_scores(*, land_mask, is_continental, boundary_stress, boundary_speed
               boundary_type=boundary_type, plate_advance=plate_advance,
               fossil_belt_dist_km=fossil_belt_dist_km, fossil_subduction=fossil_subduction,
               fossil_overriding=fossil_overriding, fossil_rift_dist_km=fossil_rift_dist_km,
+              fossil_collision=fossil_collision, fossil_arc=fossil_arc, nearby=nearby,
               old_strength=old_strength, params=p)
     arc, axis, slip_share = b.arc, b.axis, b.slip_share
     # An arc stretches where its plates slide and where the upper one draws back.
@@ -806,10 +945,22 @@ def score_inputs(grid, seed, fields, plate_params: plates.PlateParams,
     source, old_strength = invent_old_belt_noise(grid, seed, p)
     archived = {name: fields[name] for name in _AS_ARCHIVED}
     archived.update(late)
+    # Earth size: averages over the boundaries near a cell, in place of its nearest one.
+    near = None
+    if plate_params.blend_km > 0.0:
+        near = nearby(grid, pl, fields["subduction"], fields["overriding_plate"], plate_params,
+                      seed, cells=np.asarray(fields["land_mask"], dtype=bool)
+                      & np.asarray(fields["is_continental"], dtype=bool), params=p)
+        if fields.get("fossil_collision") is None:
+            old = fossil.fossil_epoch(grid, fields["is_continental"], pl, plate_params, seed)
+            archived.update(fossil_collision=old.collision, fossil_arc=old.arc)
+        else:
+            archived.update(fossil_collision=fields["fossil_collision"],
+                            fossil_arc=fields["fossil_arc"])
     archived.update({name: np.asarray(v)[source] for name, v in archived.items()
                      if name.startswith("fossil_")})
     return dict(
-        archived, old_strength=old_strength,
+        archived, old_strength=old_strength, nearby=near,
         overriding=fields["overriding_plate"],
         ophiolite_km=km_from(np.asarray(rock) == lithology.OPHIOLITE, p.ophiolite_reach_r),
         passive_coast_km=km_from(np.asarray(fields["margin_class"]) == plates.PASSIVE,

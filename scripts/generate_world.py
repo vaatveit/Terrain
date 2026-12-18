@@ -574,6 +574,7 @@ def main():
         fossil_subduction=crust.fossil.subduction,
         fossil_overriding=crust.fossil.overriding,
         fossil_rift_dist_km=crust.fossil.rift_dist_km, craton=crust.fossil.craton,
+        fossil_collision=crust.fossil.collision, fossil_arc=crust.fossil.arc,
         uplift=crust.uplift, is_continental=crust.is_continental,
         rock=np.where(land, rock, lithology.WATER).astype(np.uint8))
     # Where iron formation lies inside the cratons, and which tin belts are rich, is invented,

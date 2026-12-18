@@ -1294,3 +1294,45 @@ def test_the_year_is_solved_with_the_land_around_each_cell():
     north = g.lat[land] > 30.0
     assert (more[north] > 0.0).all()
     assert np.corrcoef(more[north], around[north])[0, 1] > 0.5
+
+
+# --------------------------------------------------------------------------------------
+# Weighting by side length (Earth size): no rain line along the grid's seams
+# --------------------------------------------------------------------------------------
+
+
+def test_side_lengths_count_at_earth_size_only():
+    from terrain import scale
+
+    assert not climate.ClimateParams().edge_weighted
+    assert scale.earth().climate.edge_weighted
+
+
+def test_weighting_by_side_length_keeps_every_cell_passing_all_it_holds():
+    g = build_goldberg(32)
+    xyz, nbr = np.ascontiguousarray(g.xyz, dtype=np.float64), np.ascontiguousarray(g.neighbours)
+    w = np.zeros(nbr.shape)
+    climate._outgoing_weights(xyz, nbr, _east_wind(g), 0.15, w, g.edge_len)
+    moving = np.abs(g.xyz[:, 2]) < 0.99           # the poles have no east
+    np.testing.assert_allclose(w[moving].sum(axis=1), 1.0, atol=1e-12)
+    assert (w[nbr < 0] == 0.0).all()
+
+
+def test_weighting_by_side_length_evens_what_a_cell_takes_in():
+    """Under a wind turning the sphere as one, every cell should take in what it gives. Where
+    the grid bends its sides are uneven, and counting each side alike missed by up to a
+    quarter there; that was the line rainfall drew along the 30 edges of the icosahedron."""
+    g = build_goldberg(32)
+    xyz, nbr = np.ascontiguousarray(g.xyz, dtype=np.float64), np.ascontiguousarray(g.neighbours)
+    axis = np.array([0.3, 0.5, 0.81]) / np.linalg.norm([0.3, 0.5, 0.81])
+    wind = np.ascontiguousarray(np.cross(axis, xyz))
+    rev = climate._reverse_slots(nbr, np.empty(nbr.shape, dtype=np.int32))
+    j, t = np.where(nbr >= 0, nbr, 0), np.where(rev >= 0, rev, 0)
+    far = np.abs(xyz @ axis) < 0.5                # away from the still points of the turn
+
+    def worst(edge):
+        w = np.zeros(nbr.shape)
+        climate._outgoing_weights(xyz, nbr, wind, 0.0, w, edge)
+        return np.abs((w[j, t] * (nbr >= 0)).sum(axis=1) - 1.0)[far].max()
+
+    assert worst(g.edge_len) < 0.4 * worst(None)

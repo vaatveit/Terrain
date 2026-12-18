@@ -36,7 +36,7 @@ class Scale:
 NEW_SETTINGS: dict[type, tuple[str, ...]] = {
     climate.ClimateParams: ("rain_drift_km", "rain_drift_spread", "target_mean_precip_mm",
                             "aloft_share", "aloft_rainout_km", "profile_power",
-                            "seasonal_land_share", "land_share_km"),
+                            "seasonal_land_share", "land_share_km", "edge_weighted"),
     stage2.LemParams: ("crossing_spread", "full_subsidence_m_per_myr"),
     plates.PlateParams: ("blend_km", "blend_share", "wander_km"),
 }
@@ -107,6 +107,8 @@ def earth() -> Scale:
                                       rain_drift_spread=0.5, target_mean_precip_mm=875.0,
                                       river_runoff_mm=330.0, aloft_share=0.4,
                                       aloft_rainout_km=20.0,
+                                      # No rain line along the grid's seams (2026-12-18).
+                                      edge_weighted=True,
                                       t_equator_c=28.0, t_pole_c=-25.0, profile_power=1.19,
                                       seasonal_gain=0.80, seasonal_continentality=0.52,
                                       seasonal_land_share=1.58, land_share_km=2000.0,

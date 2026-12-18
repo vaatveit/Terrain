@@ -1154,6 +1154,71 @@ n=16, 32 and 64.
 
 All rows are from `scripts/check_earth.py`.
 
+### Straight lines in minerals, rock and rain fixed
+
+2026-12-18. The `_f` worlds were reviewed for straight lines in every layer, on flat cube faces
+(where a straight line on the globe is straight) and by two measured tests over every cell:
+the step between neighbours on a wedge line (their nearest boundary cells lie far apart)
+against the same cell's other neighbours, and the cells on the grid's 30 icosahedron edges
+against six randomly turned copies of those lines. Scripts and pictures are in
+`spikes/straight_lines/`. The new worlds are `world_42_g`, `world_1_g`, `world_149_g` and
+`world_pi_g`, made with the same command as the `_f` worlds, which are kept.
+
+**Causes.**
+
+- **Minerals.** `minerals.belts` copied speed, slip, stress, subduction, upper side and plate
+  advance from the one nearest boundary cell: the cause of the straight basins, which uplift
+  had already lost. On a wedge line mercury stepped 27 times as far as beside it, copper 11-14,
+  silver 6-8, lead 3, tin 2, gold 2, iron 1.2-1.5.
+- **Rock.** The old plates' subduction and upper side were copied the same way, from the
+  nearest cell of an old belt. Inside one old plate, rock changed class 2.5-4.9 times as often
+  on those lines as beside them; flint and coal follow rock.
+- **Rain.** Moisture left a cell by how its six directions line up with the wind, every side
+  counting alike. Where the grid bends, along the edges of the icosahedron, a cell's sides
+  differ by half, and what reached such a cell under a uniform wind was up to 1.5% too much or
+  too little. Rain carried a one-cell line along all 30 edges, about 0.5% on average and 6%
+  at most.
+
+**Changes.** All are Earth size only.
+
+- `plates.blend_boundary`: the average `plates.influence` takes, for any boundary values.
+  `minerals.nearby` reads every belt input that way, from the places uplift reads from.
+- `fossil.FossilEpoch.collision` and `.arc`: the old belts' two weights, averaged along the
+  belt. Rock and minerals read them; the archive stores them as `fossil_collision` and
+  `fossil_arc`. The sea-floor rock along sutures is averaged too.
+- `ClimateParams.edge_weighted`: moisture, sea warmth and drifting rain leave through each
+  side in proportion to its length.
+
+**Results.** On every world: no layer carries a line on the icosahedron edges (rain 1.00-1.22
+against 1.30-1.94 before); every mineral steps 0.83-1.05 times as far on a present wedge line
+as beside it; rock inside one old plate 0.76-1.11. Rock still changes about 5 times as often
+across an old plate boundary as beside it; that is the old belt itself, whose line wanders.
+Rows marked * must hold. Each cell is old (`_f`) -> new (`_g`).
+
+| measure (target) | 42 | 1 | 149 | pi |
+|---|--:|--:|--:|--:|
+| highest peak, m (6,000-10,000) * | 10,334 -> 10,068 | 6,978 -> 8,357 | 10,264 -> 9,324 | 9,266 -> 9,264 |
+| mean land height, m (400-1,000) | 378 -> 380 | 350 -> 349 | 400 -> 402 | 383 -> 384 |
+| total river flow, km³/yr (30-60k) * | 57,146 -> 57,051 | 56,881 -> 56,750 | 56,070 -> 56,393 | 61,499 -> 60,744 |
+| largest river, km³/yr (1,000-10,000) * | 622 -> 880 | 906 -> 916 | 803 -> 702 | 1,409 -> 1,342 |
+| land cells with a river (10-25%) * | 11.6% -> 11.6% | 11.4% -> 11.4% | 12.8% -> 12.8% | 12.3% -> 12.3% |
+| Köppen B (20-40%) | 36.4% -> 36.4% | 33.8% -> 33.3% | 18.3% -> 17.9% | 26.5% -> 25.7% |
+| floor of rivers ≥ 1,000 km² (5-8%) * | 5.2% -> 5.2% | 4.0% -> 4.1% | 5.3% -> 5.2% | 6.3% -> 6.3% |
+| polar land (Earth 7.8%) | 10.0% -> 10.0% | 10.5% -> 10.5% | 16.5% -> 16.5% | 17.5% -> 17.5% |
+| copper: land above 0.1, against `_v3` | 1.62 -> 0.97 | 2.42 -> 1.26 | 1.18 -> 0.71 | 1.26 -> 0.83 |
+| silver: land above 0.1, against `_v3` | 1.56 -> 0.16 | 1.29 -> 0.45 | 2.29 -> 0.23 | 1.52 -> 0.32 |
+| lead: land above 0.1, against `_v3` | 0.96 -> 0.73 | 0.96 -> 0.69 | 0.96 -> 0.89 | 0.93 -> 0.66 |
+| mercury: land above 0.1, against `_v3` | 1.11 -> 0.68 | 1.21 -> 0.85 | 1.07 -> 0.67 | 1.07 -> 0.87 |
+| gold: land above 0.1, against `_v3` | 0.37 -> 0.39 | 0.87 -> 0.97 | 1.24 -> 1.46 | 0.84 -> 0.96 |
+| tin: land above 0.1, against `_v3` | 1.04 -> 1.08 | 0.55 -> 0.78 | 1.46 -> 1.39 | 1.05 -> 0.96 |
+| iron: land above 0.1, against `_v3` | 1.84 -> 1.89 | 1.19 -> 1.22 | 1.48 -> 1.51 | 1.62 -> 1.64 |
+
+Rain moves everywhere, not only on the seams, since cells' sides are uneven by about 15% across
+the whole grid: on land, a tenth of cells lose more than 23% and a tenth gain more than 19%,
+against the old weights on the same heights, and the pattern correlates at 0.991. The mineral
+rows are the cost: averaging takes the sharp peaks off single cells, and silver, which lived in
+them, keeps 0.16-0.45 of the `_v3` coverage. The amount weights have not been retuned.
+
 ### What building it would take
 
 By simulating at 1 km:

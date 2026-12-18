@@ -97,3 +97,42 @@ def test_a_single_plate_has_no_craton_and_no_crash():
     assert not crust.fossil.craton.any()
     invented = minerals.invent_cratons(g, 1, crust.land_mask, craton=crust.fossil.craton)
     assert not invented["craton"].any() and not invented["iron_formation"].any()
+
+
+def _earth_fossil(blend=True):
+    import dataclasses
+
+    from terrain import scale
+    from terrain.grid import R_EARTH_KM
+
+    e = scale.earth()
+    pp = dataclasses.replace(e.plates, orogen_decay_km=3.0 * e.plates.orogen_decay_km,
+                             arc_width_km=3.0 * e.plates.arc_width_km,
+                             **({} if blend else {"blend_km": 0.0}))
+    g = build_goldberg(96, radius_km=R_EARTH_KM)
+    return g, stage1.generate_crust_tectonic(g, e.crust, plate_params=pp, seed=3)
+
+
+def test_old_belt_weights_are_averaged_at_earth_size_only():
+    _, c = _earth_fossil(blend=False)
+    assert c.fossil.collision is None and c.fossil.arc is None
+    _, c = _earth_fossil()
+    for v in (c.fossil.collision, c.fossil.arc):
+        assert np.isfinite(v).all() and v.min() >= 0.0 and v.max() <= 1.0 + 1e-6
+
+
+def test_averaging_takes_the_jumps_out_of_the_old_belts():
+    """Copied from the one nearest cell of an old belt, which side is on top flips along
+    straight lines; rock took its class from it. Averaged, the step there halves at least."""
+    g, c = _earth_fossil()
+    f = c.fossil
+    i = np.repeat(np.arange(g.cell_count), 6)
+    j = g.neighbours.ravel()
+    i, j = i[j >= 0], j[j >= 0]
+    on = c.is_continental & (f.belt_dist_km < 1e29)
+    flip = on[i] & on[j] & (f.overriding[i] != f.overriding[j])
+    assert flip.sum() > 100
+    collision, arc = plates.Convergence(f.subduction, f.overriding).weights()
+    for nearest, averaged in ((collision, f.collision), (arc, f.arc)):
+        before, after = (np.abs(v[i] - v[j])[flip].mean() for v in (nearest, averaged))
+        assert after < 0.5 * before

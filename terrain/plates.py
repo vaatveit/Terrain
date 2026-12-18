@@ -837,6 +837,148 @@ def _blend(cells, plate, q, at, count, upper, closing, sub, opening, sliding, ra
             out[4, i] = s4 / total
 
 
+def upper_plate(grid, plates: Plates, conv: Convergence, b):
+    """The plate on top at each boundary cell of `b`; -1 where the boundary does not close."""
+    plate = plates.plate_id.astype(np.int64)
+    partner = np.full(b.size, -1, dtype=np.int64)
+    for s in range(grid.neighbours.shape[1]):
+        j = np.maximum(grid.neighbours[b, s], 0)
+        ok = (partner < 0) & (grid.neighbours[b, s] >= 0) & (plate[j] != plate[b])
+        partner[ok] = plate[j[ok]]
+    return np.where(plates.boundary_type[b] == CONVERGENT,
+                    np.where(conv.overriding[b], plate[b], partner), -1)
+
+
+def reading_points(grid, plates: Plates, params: PlateParams, seed, todo):
+    """Where the cells `todo` read the boundaries from, and how far the nearest is from there.
+
+    Their own places moved by noise of about `wander_km`, fading to nothing at the boundary
+    itself. With `wander_km` 0 the places and the plain distances.
+    """
+    from scipy.spatial import cKDTree
+
+    from terrain import noise
+
+    p = params
+    radius = float(plates.radius_km or grid.radius_km)
+    xyz = np.ascontiguousarray(grid.xyz, dtype=np.float64)
+    dist = plates.boundary_dist_km.astype(np.float32)[todo]
+    b = np.flatnonzero(plates.boundary_type != NONE)
+    q = xyz[todo].copy()
+    if p.wander_km > 0.0 and b.size:
+        shift = np.empty(grid.cell_count, dtype=np.float64)
+        fade = (dist / (dist + p.wander_km)).astype(np.float64)
+        for a, tag in enumerate(("influence_x", "influence_y", "influence_z")):
+            noise.fbm(xyz, noise.permutation(noise.sub_seed(tag, seed)), noise.GRAD3, 6, 8.0,
+                      2.0, 0.5, shift)
+            q[:, a] += p.wander_km / radius * fade * shift[todo]
+        q /= np.linalg.norm(q, axis=1)[:, None]
+        chord, _ = cKDTree(xyz[b]).query(q, workers=-1)
+        near = 2.0 * radius * np.arcsin(np.clip(chord * 0.5, 0.0, 1.0))
+        # Cells past the reach keep the far value build_plates gives them.
+        dist = np.where(plates.nearest_boundary[todo] >= 0, near, dist).astype(np.float32)
+    return q, dist
+
+
+@njit(cache=True, parallel=True)
+def _blend_values(cells, plate, q, at, count, upper, both, mine, radius_km, reach_km,
+                  blend_km, blend_share, out):
+    """The weighted averages of `blend_boundary`, as `_blend` takes them."""
+    m = at.shape[0]
+    na, nm = both.shape[0], mine.shape[0]
+    for t in prange(cells.shape[0]):
+        i = cells[t]
+        best = -2.0
+        for k in range(m):
+            c = q[t, 0] * at[k, 0] + q[t, 1] * at[k, 1] + q[t, 2] * at[k, 2]
+            if c > best:
+                best = c
+        near = radius_km * np.arccos(min(1.0, best))
+        if near > reach_km:
+            continue
+        span = blend_km + blend_share * near
+        least = np.cos(min(np.pi, (near + 6.0 * span) / radius_km))
+        total = 0.0
+        acc = np.zeros(na + nm)
+        for k in range(m):
+            c = q[t, 0] * at[k, 0] + q[t, 1] * at[k, 1] + q[t, 2] * at[k, 2]
+            if c < least:
+                continue
+            w = np.exp(-(radius_km * np.arccos(min(1.0, c)) - near) / span)
+            total += w * count[k]
+            for a in range(na):
+                acc[a] += w * both[a, k]
+            if upper[k] == plate[i]:
+                for a in range(nm):
+                    acc[na + a] += w * mine[a, k]
+        if total > 0.0:
+            for a in range(na + nm):
+                out[a, i] = acc[a] / total
+
+
+def blend_boundary(grid, plate_id, b, upper, both, mine, params: PlateParams, radius_km,
+                   cells=None, q=None):
+    """Values of the boundary cells `b`, averaged at each cell over the boundary near it.
+
+    The average `influence` takes, for any values: `both` is (A, b.size), one row a value,
+    and `mine` (M, b.size) are values that count only at a cell whose plate is the upper one
+    there (`upper`, as `upper_plate` gives it), and as 0 at every other cell. Returns
+    (A + M, N) f32, 0 beyond the uplift reach of `b` and outside `cells`. `q` is where the
+    cells of `cells` read from, their own places without it.
+    """
+    p = params
+    n = grid.cell_count
+    xyz = np.ascontiguousarray(grid.xyz, dtype=np.float64)
+    both = np.atleast_2d(np.asarray(both, dtype=np.float64))
+    mine = np.atleast_2d(np.asarray(mine, dtype=np.float64))
+    out = np.zeros((both.shape[0] + mine.shape[0], n), dtype=np.float32)
+    todo = np.arange(n) if cells is None else np.flatnonzero(cells)
+    if b.size == 0 or todo.size == 0:
+        return out
+    clump = np.floor(xyz[b] * radius_km / max(p.blend_km, 1e-9)).astype(np.int64)
+    _, at = np.unique(np.column_stack([clump, upper]), axis=0, return_inverse=True)
+    at = at.ravel()
+    m = int(at.max()) + 1
+
+    def total(v):
+        return np.bincount(at, weights=v, minlength=m)
+
+    centre = np.column_stack([total(xyz[b, a]) for a in range(3)])
+    centre /= np.linalg.norm(centre, axis=1)[:, None]
+    top = np.empty(m, dtype=np.int64)
+    top[at] = upper
+    _blend_values(todo, np.asarray(plate_id).astype(np.int64),
+                  np.ascontiguousarray(xyz[todo] if q is None else q),
+                  np.ascontiguousarray(centre), total(np.ones(b.size)), top,
+                  np.ascontiguousarray(np.stack([total(v) for v in both])
+                                       if both.shape[0] else np.zeros((0, m))),
+                  np.ascontiguousarray(np.stack([total(v) for v in mine])
+                                       if mine.shape[0] else np.zeros((0, m))),
+                  float(radius_km), UPLIFT_REACH_R * float(radius_km), p.blend_km,
+                  p.blend_share, out)
+    return out
+
+
+def upper_advance(grid, plates: Plates, upper, b, params: PlateParams = None):
+    """How fast the upper plate at each boundary cell of `b` moves toward the line, mm/yr.
+
+    `plate_advance` for the plate on top, read at the boundary: negative where it draws
+    back from its trench. 0 where the boundary does not close.
+    """
+    p = params or PlateParams()
+    cells, _, _, normal = _boundary_normal(grid.xyz, grid.neighbours, plates.plate_id,
+                                           p.stress_smoothing_passes)
+    out = np.zeros(b.size)
+    has = upper >= 0
+    if cells.size == 0 or not has.any():
+        return out
+    vel = plate_velocity(grid.xyz[b[has]], plates.euler_axis, plates.euler_rate, upper[has],
+                         plates.radius_km or grid.radius_km)
+    toward = np.einsum("ij,ij->i", vel, normal[np.searchsorted(cells, b[has])])
+    out[has] = np.where(plates.plate_id[b[has]] == upper[has], toward, -toward)
+    return out
+
+
 def influence(grid, plates: Plates, conv: Convergence, params: PlateParams = None, seed=0,
               cells=None) -> Influence:
     """Closing, opening and sliding at each cell, averaged over the boundaries near it.
@@ -847,10 +989,6 @@ def influence(grid, plates: Plates, conv: Convergence, params: PlateParams = Non
     plate, whichever pair the boundary belongs to. `cells` limits the work to a mask; the rest
     get 0 and their plain distance.
     """
-    from scipy.spatial import cKDTree
-
-    from terrain import noise
-
     p = params or PlateParams()
     radius = float(plates.radius_km or grid.radius_km)
     n = grid.cell_count
@@ -862,16 +1000,9 @@ def influence(grid, plates: Plates, conv: Convergence, params: PlateParams = Non
     if b.size == 0 or todo.size == 0:
         return Influence(*out, dist_km=dist)
 
-    # Which plate is on top at each boundary cell; -1 where the boundary does not close.
     plate = plates.plate_id.astype(np.int64)
-    partner = np.full(b.size, -1, dtype=np.int64)
-    for s in range(grid.neighbours.shape[1]):
-        j = np.maximum(grid.neighbours[b, s], 0)
-        ok = (partner < 0) & (grid.neighbours[b, s] >= 0) & (plate[j] != plate[b])
-        partner[ok] = plate[j[ok]]
     kind = plates.boundary_type[b]
-    upper = np.where(kind == CONVERGENT,
-                     np.where(conv.overriding[b], plate[b], partner), -1)
+    upper = upper_plate(grid, plates, conv, b)
 
     rate = np.clip(np.abs(plates.boundary_stress[b].astype(np.float64))
                    / p.full_uplift_rate_mm_per_yr, 0.0, 1.5)
@@ -888,20 +1019,7 @@ def influence(grid, plates: Plates, conv: Convergence, params: PlateParams = Non
     top = np.empty(m, dtype=np.int64)
     top[at] = upper
 
-    q = xyz[todo].copy()
-    if p.wander_km > 0.0:
-        shift = np.empty(n, dtype=np.float64)
-        fade = (dist[todo] / (dist[todo] + p.wander_km)).astype(np.float64)
-        for a, tag in enumerate(("influence_x", "influence_y", "influence_z")):
-            noise.fbm(xyz, noise.permutation(noise.sub_seed(tag, seed)), noise.GRAD3, 6, 8.0,
-                      2.0, 0.5, shift)
-            q[:, a] += p.wander_km / radius * fade * shift[todo]
-        q /= np.linalg.norm(q, axis=1)[:, None]
-        chord, _ = cKDTree(xyz[b]).query(q, workers=-1)
-        near = 2.0 * radius * np.arcsin(np.clip(chord * 0.5, 0.0, 1.0))
-        # Cells past the reach keep the far value build_plates gives them.
-        near = np.where(plates.nearest_boundary[todo] >= 0, near, dist[todo])
-        dist[todo] = near
+    q, dist[todo] = reading_points(grid, plates, p, seed, todo)
     closes = kind == CONVERGENT
     _blend(todo, plate, np.ascontiguousarray(q), np.ascontiguousarray(centre),
            total(np.ones(b.size)), top, total(np.where(closes, rate, 0.0)),

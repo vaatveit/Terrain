@@ -714,3 +714,34 @@ def test_the_rock_map_reads_the_averaged_boundaries():
         (lithology.build(g, c, c.fossil, e.lithology, seed=3, plate_params=e.plates)
          == lithology.VOLCANIC).sum() for c in (crust, none))
     assert without < with_arcs
+
+
+def test_a_value_alike_on_every_boundary_cell_is_that_value_once_blended():
+    g, pl, _ = ocean_under_continent()
+    p = dataclasses.replace(plates.PlateParams(), blend_km=0.3 * g.radius_km / 64.9,
+                            blend_share=0.3)
+    b = np.flatnonzero(pl.boundary_type != plates.NONE)
+    upper = np.ones(b.size, dtype=np.int64)       # plate 1 on top all along
+    out = plates.blend_boundary(g, pl.plate_id, b, upper, [np.full(b.size, 7.0)],
+                                [np.full(b.size, 3.0)], p, g.radius_km)
+    reached = pl.nearest_boundary >= 0
+    np.testing.assert_allclose(out[0, reached], 7.0, rtol=1e-5)
+    np.testing.assert_allclose(out[1, reached & (pl.plate_id == 1)], 3.0, rtol=1e-5)
+    assert not out[1, pl.plate_id == 0].any(), "a value of the upper plate on the lower one"
+    assert not out[:, ~reached].any()
+
+
+def test_influence_is_one_case_of_blend_boundary():
+    g, pl, _ = ocean_under_continent()
+    n = g.cell_count
+    p = dataclasses.replace(plates.PlateParams(), blend_km=0.5, blend_share=0.3)
+    conv = plates.Convergence(np.full(n, 0.5, np.float32), pl.plate_id == 1)
+    inf = plates.influence(g, pl, conv, p, seed=1)
+    b = np.flatnonzero(pl.boundary_type != plates.NONE)
+    rate = np.clip(np.abs(pl.boundary_stress[b].astype(np.float64))
+                   / p.full_uplift_rate_mm_per_yr, 0.0, 1.5)
+    opening, = plates.blend_boundary(
+        g, pl.plate_id, b, plates.upper_plate(g, pl, conv, b),
+        [np.where(pl.boundary_type[b] == plates.DIVERGENT, rate, 0.0)],
+        np.zeros((0, b.size)), p, g.radius_km)
+    np.testing.assert_allclose(opening, inf.opening, atol=1e-6)
