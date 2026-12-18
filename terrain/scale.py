@@ -127,7 +127,32 @@ def earth() -> Scale:
         # The uplift cutoffs keep their place against the uplift range, as on the small
         # planet (design, Part 1): coal at 5 x the craton floor, old belts at 0.3 x the
         # ceiling, and limestone buried by sinking faster than 0.03 x the ceiling.
-        minerals=minerals.MineralParams(coal_max_uplift=75.0, old_belt_max_uplift=360.0),
+        #
+        # The weights and amounts are Earth's own, from `scripts/tune_mineral_weights.py
+        # --size earth` on world_{42,1,149,pi}_g (2026-12-18): averaged belts (`minerals.
+        # nearby`) cover other ground than the small planet's, and with its weights bog iron
+        # carried 57-69% of iron against 40%. They put every type within a few points of its
+        # share but take land at 0.1 or more down: silver to 0.03-0.24 of the small planet's,
+        # copper to 0.40-0.67, under scripts/check_earth.py's 0.5. Accepted by the user: what
+        # a sim samples, and the tonnes, are what the shares and amounts are for.
+        minerals=minerals.MineralParams(
+            coal_max_uplift=75.0, old_belt_max_uplift=360.0,
+            copper={"supergene_copper": 0.2912, "sediment_copper": 0.5213,
+                    "seafloor_copper": 0.0727, "porphyry": 0.0364, "iocg": 0.0781},
+            gold={"placer_gold": 0.9171, "orogenic_gold": 0.0550, "epithermal_ls": 0.0232,
+                  "epithermal_hs": 0.0045},
+            iron={"bog_iron": 0.1136, "enriched_iron": 0.2488, "kiruna_iron": 0.3458,
+                  "bif_iron": 0.0221, "channel_iron": 0.2694},
+            silver={"epithermal_ls": 0.3839, "epithermal_hs": 0.0264, "vein_lead": 0.0328,
+                    "tin_granite": 0.2993, "margin_lead": 0.0344, "rift_lead": 0.0549,
+                    "carbonate_lead": 0.0133, "sediment_copper": 0.1209,
+                    "seafloor_copper": 0.0337},
+            tin={"tin_granite": 0.0718, "placer_tin": 0.9281},
+            lead={"vein_lead": 0.1226, "carbonate_lead": 0.3115, "margin_lead": 0.2576,
+                  "rift_lead": 0.3082},
+            mercury={"hot_spring_mercury": 0.0686, "silica_carbonate_mercury": 0.9313},
+            amount={"copper": 2.451e6, "gold": 7296.0, "iron": 5.431e7, "silver": 1.240e5,
+                    "tin": 1.174e7, "lead": 7.540e6, "mercury": 3.799e5, "coal": 2.485e8}),
         lithology=lithology.LithologyParams(carbonate_max_sinking=36.0),
         max_passes=6, settle_m=40.0)
 

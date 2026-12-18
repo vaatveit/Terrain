@@ -1,0 +1,90 @@
+measured C:/Projects/Data/world_42_g  (n=785 s=42)
+measured C:/Projects/Data/world_1_g  (n=785 s=1)
+measured C:/Projects/Data/world_149_g  (n=785 s=149)
+measured C:/Projects/Data/world_pi_g  (n=785 s=31415927)
+
+copper: share carried by each type, per world
+  type               target   weight    n=785 s=42     n=785 s=1   n=785 s=149  n=785 s=31415927   ->   weight    n=785 s=42     n=785 s=1   n=785 s=149  n=785 s=31415927
+  supergene_copper      35%    0.358         43.9%         39.4%         43.7%         44.2%   ->   0.2912         35.9%         31.9%         35.9%         36.3%
+  sediment_copper       30%    0.480         27.2%         32.4%         26.1%         24.2%   ->   0.5213         29.8%         35.1%         28.6%         26.5%
+  seafloor_copper       15%    0.057         13.2%         12.1%         10.4%         11.3%   ->   0.0727         17.0%         15.4%         13.3%         14.5%
+  porphyry              10%    0.032          6.9%          7.2%         10.2%         10.8%   ->   0.0364          7.9%          8.1%         11.6%         12.2%
+  iocg                  10%    0.073          8.7%          8.9%          9.7%          9.6%   ->   0.0781          9.5%          9.5%         10.5%         10.4%
+  land at 0.1 or more:   0.30%   0.32%   0.37%   0.46%   ->    0.14%   0.17%   0.21%   0.32%
+  copper: dict = dataclasses.field(default_factory=lambda: {'supergene_copper': 0.2912, 'sediment_copper': 0.5213, 'seafloor_copper': 0.0727, 'porphyry': 0.0364, 'iocg': 0.0781})
+
+gold: share carried by each type, per world
+  type               target   weight    n=785 s=42     n=785 s=1   n=785 s=149  n=785 s=31415927   ->   weight    n=785 s=42     n=785 s=1   n=785 s=149  n=785 s=31415927
+  placer_gold           55%    0.909         51.4%         55.8%         52.3%         53.9%   ->   0.9171         52.9%         57.0%         54.1%         55.4%
+  orogenic_gold         35%    0.054         34.9%         34.4%         31.9%         33.6%   ->   0.0550         36.4%         35.5%         33.3%         34.8%
+  epithermal_ls          8%    0.032         11.7%          8.4%         13.0%         10.4%   ->   0.0232          8.8%          6.3%          9.8%          7.8%
+  epithermal_hs          2%    0.005          2.0%          1.3%          2.8%          2.1%   ->   0.0045          2.0%          1.3%          2.8%          2.0%
+  land at 0.1 or more:   0.07%   0.35%   0.15%   0.20%   ->    0.07%   0.35%   0.16%   0.21%
+  gold: dict = dataclasses.field(default_factory=lambda: {'placer_gold': 0.9171, 'orogenic_gold': 0.055, 'epithermal_ls': 0.0232, 'epithermal_hs': 0.0045})
+
+iron: share carried by each type, per world
+  type               target   weight    n=785 s=42     n=785 s=1   n=785 s=149  n=785 s=31415927   ->   weight    n=785 s=42     n=785 s=1   n=785 s=149  n=785 s=31415927
+  bog_iron              40%    0.255         69.0%         57.1%         64.1%         69.4%   ->   0.1136         44.1%         31.5%         38.7%         44.4%
+  enriched_iron         35%    0.187         16.7%         22.7%         21.1%         17.3%   ->   0.2488         31.7%         37.3%         38.0%         33.0%
+  kiruna_iron           10%    0.203          3.4%          7.0%          3.8%          3.8%   ->   0.3458          8.2%         14.8%          8.8%          9.2%
+  bif_iron              10%    0.019          7.0%          8.4%          5.7%          5.3%   ->   0.0221         11.4%         11.8%          8.8%          8.7%
+  channel_iron           5%    0.335          4.0%          4.7%          5.3%          4.2%   ->   0.2694          4.6%          4.7%          5.8%          4.8%
+  land at 0.1 or more:   4.42%   3.52%   5.62%   5.84%   ->    3.74%   3.24%   5.02%   5.36%
+  iron: dict = dataclasses.field(default_factory=lambda: {'bog_iron': 0.1136, 'enriched_iron': 0.2488, 'kiruna_iron': 0.3458, 'bif_iron': 0.0221, 'channel_iron': 0.2694})
+
+silver: share carried by each type, per world
+  type               target   weight    n=785 s=42     n=785 s=1   n=785 s=149  n=785 s=31415927   ->   weight    n=785 s=42     n=785 s=1   n=785 s=149  n=785 s=31415927
+  epithermal_ls         46%    0.480         53.5%         53.3%         56.8%         56.1%   ->   0.3839         44.5%         44.4%         47.9%         47.1%
+  epithermal_hs          4%    0.025          3.2%          2.9%          4.3%          3.9%   ->   0.0264          3.5%          3.2%          4.8%          4.4%
+  vein_lead             20%    0.029         17.6%         18.5%         15.8%         16.6%   ->   0.0328         20.5%         21.5%         18.7%         19.5%
+  tin_granite           10%    0.237          8.1%          7.5%          7.5%          7.2%   ->   0.2993         10.7%          9.8%         10.0%          9.5%
+  margin_lead            5%    0.031          5.1%          3.6%          4.5%          4.0%   ->   0.0344          5.9%          4.2%          5.2%          4.7%
+  rift_lead              5%    0.050          4.1%          5.5%          3.7%          4.0%   ->   0.0549          4.7%          6.4%          4.3%          4.7%
+  carbonate_lead         2%    0.011          1.6%          1.2%          1.8%          1.9%   ->   0.0133          1.9%          1.5%          2.2%          2.3%
+  sediment_copper        4%    0.111          3.4%          4.2%          3.1%          3.3%   ->   0.1209          3.9%          4.8%          3.6%          3.8%
+  seafloor_copper        4%    0.026          3.3%          3.2%          2.5%          3.1%   ->   0.0337          4.4%          4.2%          3.3%          4.1%
+  land at 0.1 or more:   0.05%   0.41%   0.06%   0.19%   ->    0.01%   0.22%   0.02%   0.04%
+  silver: dict = dataclasses.field(default_factory=lambda: {'epithermal_ls': 0.3839, 'epithermal_hs': 0.0264, 'vein_lead': 0.0328, 'tin_granite': 0.2993, 'margin_lead': 0.0344, 'rift_lead': 0.0549, 'carbonate_lead': 0.0133, 'sediment_copper': 0.1209, 'seafloor_copper': 0.0337})
+
+tin: share carried by each type, per world
+  type               target   weight    n=785 s=42     n=785 s=1   n=785 s=149  n=785 s=31415927   ->   weight    n=785 s=42     n=785 s=1   n=785 s=149  n=785 s=31415927
+  tin_granite           50%    0.073         54.0%         52.5%         43.6%         54.9%   ->   0.0718         53.4%         51.9%         43.0%         54.3%
+  placer_tin            50%    0.926         46.0%         47.5%         56.4%         45.1%   ->   0.9281         46.6%         48.1%         57.0%         45.7%
+  land at 0.1 or more:   0.03%   0.05%   0.07%   0.04%   ->    0.03%   0.05%   0.07%   0.04%
+  tin: dict = dataclasses.field(default_factory=lambda: {'tin_granite': 0.0718, 'placer_tin': 0.9281})
+
+lead: share carried by each type, per world
+  type               target   weight    n=785 s=42     n=785 s=1   n=785 s=149  n=785 s=31415927   ->   weight    n=785 s=42     n=785 s=1   n=785 s=149  n=785 s=31415927
+  vein_lead             40%    0.124         40.2%         44.3%         38.4%         39.1%   ->   0.1226         39.8%         43.9%         37.9%         38.6%
+  carbonate_lead        25%    0.300         22.8%         18.4%         26.6%         28.0%   ->   0.3115         23.7%         19.3%         27.7%         29.0%
+  margin_lead           20%    0.261         23.0%         17.4%         21.6%         18.7%   ->   0.2576         22.8%         17.3%         21.4%         18.5%
+  rift_lead             15%    0.315         14.0%         19.9%         13.3%         14.2%   ->   0.3082         13.7%         19.5%         13.0%         13.9%
+  land at 0.1 or more:   0.99%   0.74%   1.45%   1.24%   ->    1.03%   0.79%   1.50%   1.30%
+  lead: dict = dataclasses.field(default_factory=lambda: {'vein_lead': 0.1226, 'carbonate_lead': 0.3115, 'margin_lead': 0.2576, 'rift_lead': 0.3082})
+
+mercury: share carried by each type, per world
+  type               target   weight    n=785 s=42     n=785 s=1   n=785 s=149  n=785 s=31415927   ->   weight    n=785 s=42     n=785 s=1   n=785 s=149  n=785 s=31415927
+  hot_spring_mercury    40%    0.074         40.5%         50.5%         37.0%         39.8%   ->   0.0686         38.5%         48.4%         35.1%         37.8%
+  silica_carbonate_mercury    60%    0.926         59.5%         49.5%         63.0%         60.2%   ->   0.9313         61.5%         51.6%         64.9%         62.2%
+  land at 0.1 or more:   0.20%   0.25%   0.43%   0.40%   ->    0.20%   0.25%   0.44%   0.40%
+  mercury: dict = dataclasses.field(default_factory=lambda: {'hot_spring_mercury': 0.0686, 'silica_carbonate_mercury': 0.9313})
+
+flint: share carried by each type, per world
+  type               target   weight    n=785 s=42     n=785 s=1   n=785 s=149  n=785 s=31415927   ->   weight    n=785 s=42     n=785 s=1   n=785 s=149  n=785 s=31415927
+  flint                100%    1.000        100.0%        100.0%        100.0%        100.0%   ->   1.0000        100.0%        100.0%        100.0%        100.0%
+  land at 0.1 or more:  13.02%  13.08%  13.03%  12.92%   ->   13.02%  13.08%  13.03%  12.92%
+  flint: dict = dataclasses.field(default_factory=lambda: {'flint': 1.0})
+
+nitrate: share carried by each type, per world
+  type               target   weight    n=785 s=42     n=785 s=1   n=785 s=149  n=785 s=31415927   ->   weight    n=785 s=42     n=785 s=1   n=785 s=149  n=785 s=31415927
+  nitrate              100%    1.000        100.0%        100.0%        100.0%        100.0%   ->   1.0000        100.0%        100.0%        100.0%        100.0%
+  land at 0.1 or more:   0.01%   1.35%   0.24%   4.71%   ->    0.01%   1.35%   0.24%   4.71%
+  nitrate: dict = dataclasses.field(default_factory=lambda: {'nitrate': 1.0})
+
+coal: share carried by each type, per world
+  type               target   weight    n=785 s=42     n=785 s=1   n=785 s=149  n=785 s=31415927   ->   weight    n=785 s=42     n=785 s=1   n=785 s=149  n=785 s=31415927
+  coal                 100%    1.000        100.0%        100.0%        100.0%        100.0%   ->   1.0000        100.0%        100.0%        100.0%        100.0%
+  land at 0.1 or more:  14.54%  13.41%  12.78%  15.43%   ->   14.54%  13.41%  12.78%  15.43%
+  coal: dict = dataclasses.field(default_factory=lambda: {'coal': 1.0})
+
+  amount: dict = dataclasses.field(default_factory=lambda: {"copper": 2.451e+06, "gold": 7296, "iron": 5.431e+07, "silver": 1.24e+05, "tin": 1.174e+07, "lead": 7.54e+06, "mercury": 3.799e+05, "coal": 2.485e+08})

@@ -428,14 +428,20 @@ def test_a_world_is_not_loaded_on_a_grid_of_another_radius(tmp_path):
     assert export.load_native(tmp_path / "old.npz", grid=small)[0] is small
 
 
-def test_the_mineral_tuner_refuses_an_earth_world(tmp_path):
-    """The weights are tuned on small-planet worlds; an Earth world measured on the small
-    grid would give wrong weights without a word."""
+def test_the_mineral_tuner_refuses_a_world_of_another_size(tmp_path):
+    """Each size has its own weights; a world measured on the other size's grid, under its
+    settings, would give wrong weights without a word."""
     import tune_mineral_weights
 
+    from terrain import scale
+
     _save(tmp_path, build_goldberg(16, radius_km=R_EARTH_KM))
-    with pytest.raises(SystemExit, match="small-planet"):
-        tune_mineral_weights.type_mass(tmp_path)
+    with pytest.raises(SystemExit, match="not at size 'small'"):
+        tune_mineral_weights.type_mass(tmp_path, scale.small())
+    small = tmp_path / "small"
+    _save(small, build_goldberg(16))
+    with pytest.raises(SystemExit, match="not at size 'earth'"):
+        tune_mineral_weights.type_mass(small, scale.earth())
 
 
 # --------------------------------------------------------------------------------------

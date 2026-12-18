@@ -6,9 +6,10 @@ whatever the two are weighted. This measures how much ground each type covers on
 worlds and prints the weights under which each carries the share in SHARES below. The
 weights in `minerals.MineralParams` are this script's output.
 
-Give it PRODUCTION small-planet worlds (`--size small`), n=785. It refuses an Earth-size
-world, which it would measure on the wrong grid. The routed types cannot be measured on
-anything smaller -- the reach of a river is a world-scale length and a river is a cell-scale
+Give it PRODUCTION worlds at n=785, all of one size. Small-planet worlds (`--size small`) tune
+`MineralParams`' defaults. Earth-size worlds tune `scale.earth().minerals`, whose belts are
+averaged over the boundaries near a cell (`minerals.nearby`) and so cover different ground;
+pass `--size earth` for those. The routed types cannot be measured on anything smaller -- the reach of a river is a world-scale length and a river is a cell-scale
 thing, so placer gold covers 20x less ground per unit of land at n=128 -- and neither can the
 climatic ones, which came out 2x off between n=128 and n=785 on the same seed.
 
@@ -72,27 +73,39 @@ OUTPUT = {
 }
 
 
-def type_mass(world_dir):
-    """Each deposit type's score summed over area, per unit of the world's land area.
+def type_mass(world_dir, size):
+    """Each deposit type's score summed over area, per unit of the world's land area, and
+    the scores themselves.
 
-    Small-planet worlds only: the weights are tuned on them, and this reads them on the
-    small grid. An Earth-size world is refused.
+    `size` is the `scale.Scale` the world was made at; a world of another size is refused,
+    since it would be read on the wrong grid and scored with the wrong settings.
     """
     radius = recorded_radius_km(world_dir)
-    if radius is not None:
-        raise SystemExit(f"{world_dir}: made at radius {radius:,.0f} km. The mineral weights "
-                         "are tuned on small-planet worlds (--size small) only; give it those.")
+    if (radius is None) != (size.radius_km is None) or (
+            radius is not None and not np.isclose(radius, size.radius_km)):
+        raise SystemExit(f"{world_dir}: made at radius "
+                         f"{'of 100 m cells' if radius is None else f'{radius:,.0f} km'}, not "
+                         f"at size '{size.name}'; give --size the size it was made at.")
     d = np.load(pathlib.Path(world_dir) / "world.npz", allow_pickle=False)
-    grid = load_or_build(int(d["_n"]), scale.small().radius_km)   # the worlds it tunes on
+    grid = load_or_build(int(d["_n"]), size.radius_km)
     _, fields, meta = export.load_native(pathlib.Path(world_dir) / "world.npz", grid=grid,
                                          monthly=False)
     # The belts this world was built with; a world may lack the newest parameters.
     known = {f.name for f in dataclasses.fields(plates.PlateParams)}
-    plate_params = plates.PlateParams(**{k: v for k, v in meta["params"]["plates"].items()
-                                         if k in known})
-    scores = minerals.score_world(grid, meta["seed"], fields, plate_params)
-    land = grid.area[fields["land_mask"].astype(bool)].sum()
-    return meta, {t: float((grid.area * s).sum() / land) for t, s in scores.items()}
+    plate_params = dataclasses.replace(size.plates, **{
+        k: v for k, v in meta["params"]["plates"].items() if k in known})
+    scores = minerals.score_world(grid, meta["seed"], fields, plate_params, size.minerals)
+    land_mask = fields["land_mask"].astype(bool)
+    land = grid.area[land_mask].sum()
+    mass = {t: float((grid.area * s).sum() / land) for t, s in scores.items()}
+    return meta, mass, (scores, grid.area, land_mask)
+
+
+def coverage(scores, area, land_mask, weights):
+    """Share of land on which a field made with `weights` reaches 0.1, as
+    `scripts/check_earth.py` counts it."""
+    field = sum(w * scores[t] for t, w in weights.items())
+    return float(area[land_mask & (field >= 0.1)].sum() / area[land_mask].sum())
 
 
 def carried(mass, weights):
@@ -100,19 +113,27 @@ def carried(mass, weights):
     return {t: weights[t] * mass[t] / total for t in weights}
 
 
+def current_cover(kept, weights):
+    return "  ".join(f"{coverage(*k, weights):6.2%}" for k in kept)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("worlds", nargs="+", help="world directories holding world.npz")
+    ap.add_argument("--size", choices=sorted(scale.SIZES), default="small",
+                    help="the size the worlds were made at (default %(default)s)")
     args = ap.parse_args()
+    size = scale.get(args.size)
 
-    runs = []
+    runs, kept = [], []
     for world in args.worlds:
-        meta, mass = type_mass(world)
+        meta, mass, scored = type_mass(world, size)
         runs.append((f"n={meta['n']} s={meta['seed']}", mass))
+        kept.append(scored)
         print(f"measured {world}  ({runs[-1][0]})")
     mean = {t: float(np.mean([m[t] for _, m in runs])) for t in runs[0][1]}
 
-    now = minerals.MineralParams()
+    now = size.minerals
     labels = "  ".join(f"{name:>12s}" for name, _ in runs)
     amounts = {}
     for resource, shares in SHARES.items():
@@ -129,6 +150,8 @@ def main():
             print(f"  {t:18s} {shares[t]:6.0%}   {current.get(t, 0.0):6.3f}  "
                   + "  ".join(f"{b.get(t, 0.0):12.1%}" for b in before)
                   + f"   ->   {tuned[t]:6.4f}  " + "  ".join(f"{a[t]:12.1%}" for a in after))
+        print(f"  land at 0.1 or more:  {current_cover(kept, current)}   ->   "
+              f"{current_cover(kept, tuned)}")
         print(f"  {resource}: dict = dataclasses.field(default_factory=lambda: {tuned})")
         if resource in OUTPUT:
             # The field's own mass, on the average world: it is fixed across worlds.

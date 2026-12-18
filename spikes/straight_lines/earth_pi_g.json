@@ -98,13 +98,13 @@
   "t_lowland_80_cold": -37.57430355096608,
   "land_fraction": 0.36687857360766013,
   "mineral_coal": 1.0215062660653116,
-  "mineral_copper": 0.8270175150412246,
+  "mineral_copper": 0.5730033018932151,
   "mineral_flint": 0.9296281726078219,
-  "mineral_gold": 0.963393565577383,
-  "mineral_iron": 1.638996335255745,
-  "mineral_lead": 0.6585210588619115,
-  "mineral_mercury": 0.8748626066529392,
+  "mineral_gold": 0.9754740842637191,
+  "mineral_iron": 1.5032864929288217,
+  "mineral_lead": 0.6897969837629652,
+  "mineral_mercury": 0.8786396608342949,
   "mineral_nitrate": 5.130707168632198,
-  "mineral_silver": 0.3163741152868082,
-  "mineral_tin": 0.9592042866476568
+  "mineral_silver": 0.060645936697654064,
+  "mineral_tin": 0.9592119460788103
 }

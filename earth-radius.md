@@ -1217,7 +1217,24 @@ Rain moves everywhere, not only on the seams, since cells' sides are uneven by a
 the whole grid: on land, a tenth of cells lose more than 23% and a tenth gain more than 19%,
 against the old weights on the same heights, and the pattern correlates at 0.991. The mineral
 rows are the cost: averaging takes the sharp peaks off single cells, and silver, which lived in
-them, keeps 0.16-0.45 of the `_v3` coverage. The amount weights have not been retuned.
+them, keeps 0.16-0.45 of the `_v3` coverage.
+
+**Mineral weights retuned for Earth size.** The weights and amounts in `MineralParams` were
+tuned on small-planet worlds, and Earth borrowed them. On the `_g` worlds they left bog iron
+carrying 57-69% of iron against a target of 40%, low-sulfidation veins 53-57% of silver against
+46%, and supergene ore 39-44% of copper against 35%. `scripts/tune_mineral_weights.py --size
+earth` now tunes on Earth worlds, and `scale.earth().minerals` has weights and amounts of its
+own from the four `_g` worlds. `scripts/rescore_minerals.py` wrote them into those worlds'
+resource fields without touching the terrain; scored under the old settings it gives the saved
+fields back exactly.
+
+Every type now carries its share within a few points, and each mineral's tonnes c. 1800
+average its target over the four worlds (gold, silver, copper, lead and mercury within about
+10% on each world; iron, tin and coal from about -17% to +26%). Land at 0.1 or more falls
+further, since the shares move weight onto the types spread widest. Against the `_v3` worlds,
+silver keeps 0.03-0.25 and copper 0.40-0.69, under `check_earth.py`'s floor of 0.5; iron
+1.12-1.60, lead 0.69-0.92, mercury 0.67-0.88. The user chose the shares and tonnes over the
+coverage on 2026-12-18: they are what a sim samples by and counts.
 
 ### What building it would take
 

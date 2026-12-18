@@ -45,12 +45,12 @@ polar (warmest month under 10 C): 10.0% of land, real 7.8% (CRU, no Antarctica)
 Koppen groups, share of land (reported): A 28.1%, B 36.4%, C 10.4%, D 16.0%, E 9.1%
 resource coverage against the baseline, passes 0.5x to 2x:
     coal         1.07x  ok
-    copper       0.97x  ok
+    copper       0.46x  MISSES
     flint        0.94x  ok
-    gold         0.39x  MISSES
-    iron         1.89x  ok
-    lead         0.73x  ok
+    gold         0.40x  MISSES
+    iron         1.60x  ok
+    lead         0.76x  ok
     mercury      0.68x  ok
     nitrate      0.05x  MISSES
-    silver       0.16x  MISSES
+    silver       0.03x  MISSES
     tin          1.08x  ok
